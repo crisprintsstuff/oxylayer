@@ -3,8 +3,10 @@ use oxylayer_filter::{gaussian_blur, pixelate, sharpen, ColorAdjustments};
 
 #[test]
 fn test_color_adjustments_invert() {
-    let mut adj = ColorAdjustments::default();
-    adj.invert = true;
+    let adj = ColorAdjustments {
+        invert: true,
+        ..Default::default()
+    };
 
     let col = Rgba32F::new(0.2, 0.4, 0.6, 1.0);
     let res = adj.apply_pixel(col);
@@ -16,8 +18,10 @@ fn test_color_adjustments_invert() {
 
 #[test]
 fn test_color_adjustments_black_and_white() {
-    let mut adj = ColorAdjustments::default();
-    adj.black_and_white = true;
+    let adj = ColorAdjustments {
+        black_and_white: true,
+        ..Default::default()
+    };
 
     let col = Rgba32F::new(0.5, 0.2, 0.8, 1.0);
     let res = adj.apply_pixel(col);

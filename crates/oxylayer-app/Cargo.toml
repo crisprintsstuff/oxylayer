@@ -14,3 +14,4 @@ oxylayer-io = { path = "../oxylayer-io" }
 eframe.workspace = true
 glam.workspace = true
 image.workspace = true
+rfd = "0.17"

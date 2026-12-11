@@ -1,0 +1,188 @@
+name: Release packages
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'Cargo.toml'
+      - 'docs/releases/**'
+      - 'packaging/**'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: version
+        name: Check the package version and release notes
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
+          test -s "docs/releases/v$version.md"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            test "$RELEASE_TAG" = "v$version"
+            if [[ "$version" == *-* ]]; then test "$PRERELEASE" = true; fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --profile dist -p oxylayer-app --target x86_64-pc-windows-msvc
+      - name: Build and check the portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "OxyLayer-$env:OXYLAYER_VERSION-windows-x86_64-portable"
+          $folder = New-Item -ItemType Directory "dist/$name" -Force
+          $binary = Join-Path $folder.FullName "OxyLayer.exe"
+          Copy-Item target/x86_64-pc-windows-msvc/dist/oxylayer-app.exe $binary
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $folder.FullName
+          if ((& $binary --version) -ne "OxyLayer $env:OXYLAYER_VERSION") { throw "Invalid package version" }
+          Compress-Archive -Path $folder.FullName -DestinationPath "dist/$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libwayland-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - run: cargo build --locked --profile dist -p oxylayer-app
+      - name: Build and check the portable tarball
+        run: |
+          name="OxyLayer-$OXYLAYER_VERSION-linux-x86_64"
+          mkdir -p "dist/$name"
+          cp target/dist/oxylayer-app "dist/$name/oxylayer"
+          cp README.md LICENSE-MIT LICENSE-APACHE "dist/$name"
+          test "$("dist/$name/oxylayer" --version)" = "OxyLayer $OXYLAYER_VERSION"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --profile dist -p oxylayer-app --target aarch64-apple-darwin
+      - run: cargo build --locked --profile dist -p oxylayer-app --target x86_64-apple-darwin
+      - run: packaging/macos/make_app.sh "$OXYLAYER_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  stage:
+    needs: [version, windows, linux, macos]
+    runs-on: ubuntu-latest
+    env:
+      OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Check release assets
+        working-directory: dist
+        run: |
+          stem="OxyLayer-$OXYLAYER_VERSION"
+          sha256sum "$stem-windows-x86_64-portable.zip" "$stem-linux-x86_64.tar.gz" \
+            "$stem-macos-universal.dmg" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/*
+          if-no-files-found: error
+
+  attach:
+    if: github.event_name == 'release'
+    needs: stage
+    concurrency: oxylayer-release-${{ github.event.release.tag_name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+      - name: Attach checked assets and release notes
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          existing="$RUNNER_TEMP/oxylayer-release-assets.tsv"
+          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" \
+            --jq 'select(.draft == false) | .assets[] | [.name, .digest] | @tsv' > "$existing"
+          missing=()
+          for asset in *; do
+            digest=$(sha256sum "$asset")
+            digest="${digest%% *}"
+            uploaded=$(awk -F '\t' -v file="$asset" '$1 == file {print $2}' "$existing")
+            if [[ -z "$uploaded" ]]; then
+              missing+=("$asset")
+            elif [[ "$uploaded" != "sha256:$digest" ]]; then
+              echo "::error::The release already contains a different $asset"
+              exit 1
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            gh release upload "$RELEASE_TAG" "${missing[@]}"
+          fi
+          cd ..
+          body=$(gh release view "$RELEASE_TAG" --json body --jq .body)
+          if [[ -z "${body//[[:space:]]/}" ]]; then
+            gh release edit "$RELEASE_TAG" --notes-file "docs/releases/$RELEASE_TAG.md"
+          fi

@@ -27,3 +27,7 @@ zstd = "0.13"
 bytemuck = { version = "1.18", features = ["derive"] }
 thiserror = "1.0"
 eframe = "0.37"
+
+[profile.dist]
+inherits = "release"
+strip = "debuginfo"

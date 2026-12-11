@@ -38,3 +38,61 @@ fn test_project_file_roundtrip() {
 
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn project_preserves_effects_and_exports_the_rendered_pixels() {
+    use oxylayer_io::Project;
+
+    let dir = tempfile::tempdir().unwrap();
+    let original = PixelBuffer::filled(12, 8, Rgba8::new(30, 60, 90, 128));
+    let mut project = Project::from_image("Portrait", original.clone());
+    project.effects.color_adjustments.invert = true;
+    project.effects.vignette_enabled = true;
+
+    let path = dir.path().join("portrait.oxy");
+    ProjectFile::save_project(&project, &path).unwrap();
+    let opened = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(opened, project);
+    assert_eq!(ProjectFile::load(&path).unwrap(), project.document);
+    assert_eq!(
+        opened.document.selected_layer().unwrap().as_raster(),
+        Some(&original)
+    );
+
+    let rendered = opened.effects.render(&opened.document);
+    assert_ne!(rendered, opened.document.composite());
+    assert_eq!(rendered.get_pixel(6, 4).unwrap().a, 128);
+    let export = dir.path().join("portrait.png");
+    ImageCodec::save_png(&rendered, &export).unwrap();
+    assert_eq!(ImageCodec::load_image(&export).unwrap(), rendered);
+}
+
+#[test]
+fn existing_oxy_documents_open_with_neutral_effects() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("previous.oxy");
+    let document = Document::new("Previous project", 2, 2);
+    ProjectFile::save(&document, &path).unwrap();
+
+    let project = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(project.document, document);
+    assert_eq!(
+        project.effects.render(&project.document),
+        document.composite()
+    );
+}
+
+#[test]
+fn invalid_raster_storage_is_rejected_before_the_editor_reads_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.oxy");
+    let mut doc = serde_json::to_value(Document::new("Malformed", 2, 2)).unwrap();
+    doc["layers"][0]["kind"]["Raster"]["data"] = serde_json::json!([0, 0, 0, 0]);
+    let mut encoded = b"OXY1".to_vec();
+    encoded.extend(zstd::encode_all(&serde_json::to_vec(&doc).unwrap()[..], 1).unwrap());
+    std::fs::write(&path, encoded).unwrap();
+    assert!(matches!(
+        ProjectFile::load_project(&path),
+        Err(oxylayer_io::IoError::InvalidFormat)
+    ));
+}
