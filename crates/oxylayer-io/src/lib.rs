@@ -31,18 +31,22 @@ impl ImageCodec {
     pub fn save_png<P: AsRef<Path>>(buffer: &PixelBuffer, path: P) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
-        let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec())
-            .expect("Valid buffer dimensions");
+        let img: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         img.save_with_format(path, ImageFormat::Png)?;
         Ok(())
     }
 
     /// Saves PixelBuffer as JPEG
-    pub fn save_jpeg<P: AsRef<Path>>(buffer: &PixelBuffer, path: P, _quality: u8) -> Result<(), IoError> {
+    pub fn save_jpeg<P: AsRef<Path>>(
+        buffer: &PixelBuffer,
+        path: P,
+        _quality: u8,
+    ) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
-        let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec())
-            .expect("Valid buffer dimensions");
+        let img: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         // Convert to RGB for standard JPEG
         let rgb_img = DynamicImage::ImageRgba8(img).to_rgb8();
         rgb_img.save_with_format(path, ImageFormat::Jpeg)?;
@@ -53,8 +57,8 @@ impl ImageCodec {
     pub fn save_webp<P: AsRef<Path>>(buffer: &PixelBuffer, path: P) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
-        let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec())
-            .expect("Valid buffer dimensions");
+        let img: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         img.save_with_format(path, ImageFormat::WebP)?;
         Ok(())
     }

@@ -13,7 +13,10 @@ fn test_image_png_roundtrip() {
     let loaded = ImageCodec::load_image(&path).expect("Load PNG");
     assert_eq!(loaded.width(), 32);
     assert_eq!(loaded.height(), 32);
-    assert_eq!(loaded.get_pixel(10, 10).unwrap(), Rgba8::new(255, 128, 64, 255));
+    assert_eq!(
+        loaded.get_pixel(10, 10).unwrap(),
+        Rgba8::new(255, 128, 64, 255)
+    );
 
     let _ = std::fs::remove_file(path);
 }

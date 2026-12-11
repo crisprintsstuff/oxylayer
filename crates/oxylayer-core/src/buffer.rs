@@ -31,7 +31,11 @@ impl PixelBuffer {
     /// Creates a buffer from existing RGBA bytes
     pub fn from_raw(width: u32, height: u32, data: Vec<u8>) -> Option<Self> {
         if data.len() == (width as usize) * (height as usize) * 4 {
-            Some(Self { width, height, data })
+            Some(Self {
+                width,
+                height,
+                data,
+            })
         } else {
             None
         }
@@ -166,7 +170,8 @@ impl PixelBuffer {
             let top_offset = y * row_bytes;
             let bot_offset = (h - 1 - y) * row_bytes;
             temp_row.copy_from_slice(&self.data[top_offset..top_offset + row_bytes]);
-            self.data.copy_within(bot_offset..bot_offset + row_bytes, top_offset);
+            self.data
+                .copy_within(bot_offset..bot_offset + row_bytes, top_offset);
             self.data[bot_offset..bot_offset + row_bytes].copy_from_slice(&temp_row);
         }
     }
@@ -187,9 +192,17 @@ impl PixelBuffer {
             .par_chunks_exact_mut((nw * 4) as usize)
             .enumerate()
             .for_each(|(y, row_chunk)| {
-                let v = if nh > 1 { y as f32 / (nh - 1) as f32 } else { 0.0 };
+                let v = if nh > 1 {
+                    y as f32 / (nh - 1) as f32
+                } else {
+                    0.0
+                };
                 for x in 0..nw {
-                    let u = if nw > 1 { x as f32 / (nw - 1) as f32 } else { 0.0 };
+                    let u = if nw > 1 {
+                        x as f32 / (nw - 1) as f32
+                    } else {
+                        0.0
+                    };
                     let sample = self_ref.sample_bilinear(u, v).to_rgba8();
                     let idx = (x * 4) as usize;
                     row_chunk[idx] = sample.r;

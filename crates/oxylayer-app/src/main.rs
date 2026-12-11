@@ -1,8 +1,6 @@
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use oxylayer_brush::{BrushEngine, BrushSettings};
-use oxylayer_core::{
-    BlendMode, Document, HistoryManager, Layer, PixelBuffer, Rgba8,
-};
+use oxylayer_core::{BlendMode, Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_filter::{gaussian_blur, vignette, ColorAdjustments};
 use std::path::PathBuf;
 
@@ -281,11 +279,8 @@ impl OxyLayerApp {
         if let Some(texture) = &mut self.canvas_texture {
             texture.set(image, egui::TextureOptions::LINEAR);
         } else {
-            self.canvas_texture = Some(ctx.load_texture(
-                "canvas_composite",
-                image,
-                egui::TextureOptions::LINEAR,
-            ));
+            self.canvas_texture =
+                Some(ctx.load_texture("canvas_composite", image, egui::TextureOptions::LINEAR));
         }
 
         // Preset thumbnail texture (aesthetic desert dunes simulation)
@@ -309,7 +304,8 @@ impl OxyLayerApp {
                 }
             }
             let p_img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &p_raw);
-            self.preset_texture = Some(ctx.load_texture("preset_thumb", p_img, egui::TextureOptions::LINEAR));
+            self.preset_texture =
+                Some(ctx.load_texture("preset_thumb", p_img, egui::TextureOptions::LINEAR));
         }
 
         self.needs_recomposite = false;
@@ -377,19 +373,32 @@ impl eframe::App for OxyLayerApp {
                     ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
 
                     // Pill button '...'
-                    if ui.add(egui::Button::new(egui::RichText::new("•••").size(12.0).strong()).corner_radius(CornerRadius::same(12))).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("•••").size(12.0).strong())
+                                .corner_radius(CornerRadius::same(12)),
+                        )
+                        .clicked()
+                    {
                         self.show_layers_panel = !self.show_layers_panel;
                     }
 
                     // Back arrow '<'
-                    if ui.add(egui::Button::new(egui::RichText::new("〈").size(14.0).strong()).corner_radius(CornerRadius::same(12))).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("〈").size(14.0).strong())
+                                .corner_radius(CornerRadius::same(12)),
+                        )
+                        .clicked()
+                    {
                         self.status_message = "Gallery / Projects view".to_string();
                     }
 
                     ui.add_space(4.0);
 
                     // Coral Document Icon pill
-                    let (doc_icon_rect, _resp) = ui.allocate_exact_size(Vec2::new(32.0, 26.0), Sense::hover());
+                    let (doc_icon_rect, _resp) =
+                        ui.allocate_exact_size(Vec2::new(32.0, 26.0), Sense::hover());
                     ui.painter().rect_filled(
                         doc_icon_rect,
                         CornerRadius::same(8),
@@ -404,12 +413,19 @@ impl eframe::App for OxyLayerApp {
                     );
 
                     // Add '+' button
-                    if ui.add(egui::Button::new(egui::RichText::new("+").size(16.0)).corner_radius(CornerRadius::same(12))).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new("+").size(16.0))
+                                .corner_radius(CornerRadius::same(12)),
+                        )
+                        .clicked()
+                    {
                         self.history.push_snapshot(&self.document);
                         let w = self.document.width;
                         let h = self.document.height;
                         let count = self.document.layer_count() + 1;
-                        let layer = Layer::new_raster(format!("Layer {}", count), PixelBuffer::new(w, h));
+                        let layer =
+                            Layer::new_raster(format!("Layer {}", count), PixelBuffer::new(w, h));
                         self.document.add_layer(layer);
                         self.needs_recomposite = true;
                     }
@@ -448,7 +464,13 @@ impl eframe::App for OxyLayerApp {
 
                         // Redo
                         let can_redo = self.history.can_redo();
-                        if ui.add_enabled(can_redo, egui::Button::new(egui::RichText::new("↷").size(16.0))).clicked() {
+                        if ui
+                            .add_enabled(
+                                can_redo,
+                                egui::Button::new(egui::RichText::new("↷").size(16.0)),
+                            )
+                            .clicked()
+                        {
                             if self.history.redo(&mut self.document) {
                                 self.needs_recomposite = true;
                             }
@@ -456,7 +478,13 @@ impl eframe::App for OxyLayerApp {
 
                         // Undo
                         let can_undo = self.history.can_undo();
-                        if ui.add_enabled(can_undo, egui::Button::new(egui::RichText::new("↶").size(16.0))).clicked() {
+                        if ui
+                            .add_enabled(
+                                can_undo,
+                                egui::Button::new(egui::RichText::new("↶").size(16.0)),
+                            )
+                            .clicked()
+                        {
                             if self.history.undo(&mut self.document) {
                                 self.needs_recomposite = true;
                             }
@@ -474,7 +502,9 @@ impl eframe::App for OxyLayerApp {
 
                 // Pan & Zoom with scroll wheel / middle click / space drag
                 let scroll_delta = ui.input(|i| i.smooth_scroll_delta.y);
-                if scroll_delta != 0.0 && viewport_rect.contains(response.hover_pos().unwrap_or_default()) {
+                if scroll_delta != 0.0
+                    && viewport_rect.contains(response.hover_pos().unwrap_or_default())
+                {
                     let zoom_factor = if scroll_delta > 0.0 { 1.08 } else { 0.92 };
                     self.zoom = (self.zoom * zoom_factor).clamp(0.1, 15.0);
                 }
@@ -491,7 +521,8 @@ impl eframe::App for OxyLayerApp {
                 let scaled_h = doc_h * self.zoom;
 
                 let canvas_center = viewport_rect.center() + self.pan;
-                let canvas_rect = Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
+                let canvas_rect =
+                    Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
 
                 // Checkerboard pattern
                 let painter = ui.painter_at(viewport_rect);
@@ -499,10 +530,14 @@ impl eframe::App for OxyLayerApp {
                 let clip_rect = canvas_rect.intersect(viewport_rect);
 
                 if clip_rect.is_positive() {
-                    let min_x = ((clip_rect.min.x - canvas_rect.min.x) / checker_size).floor() as i32;
-                    let max_x = ((clip_rect.max.x - canvas_rect.min.x) / checker_size).ceil() as i32;
-                    let min_y = ((clip_rect.min.y - canvas_rect.min.y) / checker_size).floor() as i32;
-                    let max_y = ((clip_rect.max.y - canvas_rect.min.y) / checker_size).ceil() as i32;
+                    let min_x =
+                        ((clip_rect.min.x - canvas_rect.min.x) / checker_size).floor() as i32;
+                    let max_x =
+                        ((clip_rect.max.x - canvas_rect.min.x) / checker_size).ceil() as i32;
+                    let min_y =
+                        ((clip_rect.min.y - canvas_rect.min.y) / checker_size).floor() as i32;
+                    let max_y =
+                        ((clip_rect.max.y - canvas_rect.min.y) / checker_size).ceil() as i32;
 
                     for y in min_y..max_y {
                         for x in min_x..max_x {
@@ -519,7 +554,11 @@ impl eframe::App for OxyLayerApp {
                                 ),
                                 Vec2::splat(checker_size),
                             );
-                            painter.rect_filled(tile_rect.intersect(clip_rect), CornerRadius::ZERO, color);
+                            painter.rect_filled(
+                                tile_rect.intersect(clip_rect),
+                                CornerRadius::ZERO,
+                                color,
+                            );
                         }
                     }
                 }
@@ -618,7 +657,10 @@ impl eframe::App for OxyLayerApp {
         egui::Frame::new()
             .fill(Color32::from_rgba_unmultiplied(26, 27, 31, 235))
             .corner_radius(CornerRadius::same(23))
-            .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 18)))
+            .stroke(Stroke::new(
+                1.0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 18),
+            ))
             .inner_margin(egui::Margin::symmetric(4, 8))
             .show(&mut tool_ui, |ui| {
                 ui.vertical_centered(|ui| {
@@ -626,9 +668,11 @@ impl eframe::App for OxyLayerApp {
 
                     let mut tool_icon = |tool: ActiveTool, icon: &str| {
                         let is_active = self.active_tool == tool;
-                        let text = egui::RichText::new(icon)
-                            .size(15.0)
-                            .color(if is_active { Color32::BLACK } else { Color32::from_rgb(200, 200, 210) });
+                        let text = egui::RichText::new(icon).size(15.0).color(if is_active {
+                            Color32::BLACK
+                        } else {
+                            Color32::from_rgb(200, 200, 210)
+                        });
 
                         let btn_bg = if is_active {
                             Color32::WHITE // Active tool glowing white pill, just like screenshot!
@@ -692,7 +736,10 @@ impl eframe::App for OxyLayerApp {
             egui::Frame::new()
                 .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 235))
                 .corner_radius(CornerRadius::same(18))
-                .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 20)))
+                .stroke(Stroke::new(
+                    1.0,
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 20),
+                ))
                 .inner_margin(12.0)
                 .show(&mut layers_ui, |ui| {
                     // Header: '•••', '🎛', 'Layers', '✕'
@@ -709,7 +756,14 @@ impl eframe::App for OxyLayerApp {
                         );
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(egui::RichText::new("✕").size(12.0).color(Color32::from_rgb(160, 160, 170))).clicked() {
+                            if ui
+                                .button(
+                                    egui::RichText::new("✕")
+                                        .size(12.0)
+                                        .color(Color32::from_rgb(160, 160, 170)),
+                                )
+                                .clicked()
+                            {
                                 self.show_layers_panel = false;
                             }
                         });
@@ -738,7 +792,10 @@ impl eframe::App for OxyLayerApp {
                             card_frame.show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     // Branch arrow '↳' for indented sub-layers
-                                    if layer.name.contains("Mask") || layer.name.contains("Ring") || layer.name.contains("Effect") {
+                                    if layer.name.contains("Mask")
+                                        || layer.name.contains("Ring")
+                                        || layer.name.contains("Effect")
+                                    {
                                         ui.label(
                                             egui::RichText::new("↳")
                                                 .size(13.0)
@@ -747,7 +804,8 @@ impl eframe::App for OxyLayerApp {
                                     }
 
                                     // Thumbnail glyph box
-                                    let (thumb_rect, _resp) = ui.allocate_exact_size(Vec2::new(36.0, 36.0), Sense::click());
+                                    let (thumb_rect, _resp) = ui
+                                        .allocate_exact_size(Vec2::new(36.0, 36.0), Sense::click());
                                     ui.painter().rect_filled(
                                         thumb_rect,
                                         CornerRadius::same(6),
@@ -756,7 +814,10 @@ impl eframe::App for OxyLayerApp {
                                     ui.painter().rect_stroke(
                                         thumb_rect,
                                         CornerRadius::same(6),
-                                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 15)),
+                                        Stroke::new(
+                                            1.0,
+                                            Color32::from_rgba_unmultiplied(255, 255, 255, 15),
+                                        ),
                                         StrokeKind::Inside,
                                     );
                                     let glyph = if layer.name.contains("Background") {
@@ -801,13 +862,24 @@ impl eframe::App for OxyLayerApp {
                                     });
 
                                     // Right controls: Lock icon or Chevron
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if layer.name.contains("Background") {
-                                            ui.label(egui::RichText::new("🔒").size(11.0).color(Color32::from_rgb(150, 150, 160)));
-                                        } else {
-                                            ui.label(egui::RichText::new("›").size(14.0).color(Color32::from_rgb(150, 150, 160)));
-                                        }
-                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if layer.name.contains("Background") {
+                                                ui.label(
+                                                    egui::RichText::new("🔒")
+                                                        .size(11.0)
+                                                        .color(Color32::from_rgb(150, 150, 160)),
+                                                );
+                                            } else {
+                                                ui.label(
+                                                    egui::RichText::new("›")
+                                                        .size(14.0)
+                                                        .color(Color32::from_rgb(150, 150, 160)),
+                                                );
+                                            }
+                                        },
+                                    );
                                 });
                             });
                         }
@@ -821,7 +893,11 @@ impl eframe::App for OxyLayerApp {
             let effects_panel_height = 580.0;
             let effects_panel_rect = Rect::from_min_size(
                 Pos2::new(
-                    total_rect.max.x - tool_strip_width - tool_strip_margin - effects_panel_width - 12.0,
+                    total_rect.max.x
+                        - tool_strip_width
+                        - tool_strip_margin
+                        - effects_panel_width
+                        - 12.0,
                     total_rect.min.y + 16.0,
                 ),
                 Vec2::new(effects_panel_width, effects_panel_height),
@@ -831,7 +907,10 @@ impl eframe::App for OxyLayerApp {
             egui::Frame::new()
                 .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 235))
                 .corner_radius(CornerRadius::same(18))
-                .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 20)))
+                .stroke(Stroke::new(
+                    1.0,
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 20),
+                ))
                 .inner_margin(14.0)
                 .show(&mut effects_ui, |ui| {
                     // Header: '+', '•••', 'Effects', '✕'
@@ -852,7 +931,14 @@ impl eframe::App for OxyLayerApp {
                         );
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button(egui::RichText::new("✕").size(12.0).color(Color32::from_rgb(160, 160, 170))).clicked() {
+                            if ui
+                                .button(
+                                    egui::RichText::new("✕")
+                                        .size(12.0)
+                                        .color(Color32::from_rgb(160, 160, 170)),
+                                )
+                                .clicked()
+                            {
                                 self.show_effects_panel = false;
                             }
                         });
@@ -873,12 +959,19 @@ impl eframe::App for OxyLayerApp {
                                         .color(Color32::from_rgb(230, 230, 235)),
                                 );
 
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.label(egui::RichText::new("›").size(14.0).color(Color32::from_rgb(160, 160, 170)));
-                                    if let Some(tex) = &self.preset_texture {
-                                        ui.image((tex.id(), Vec2::new(56.0, 32.0)));
-                                    }
-                                });
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            egui::RichText::new("›")
+                                                .size(14.0)
+                                                .color(Color32::from_rgb(160, 160, 170)),
+                                        );
+                                        if let Some(tex) = &self.preset_texture {
+                                            ui.image((tex.id(), Vec2::new(56.0, 32.0)));
+                                        }
+                                    },
+                                );
                             });
                         });
 
@@ -901,14 +994,22 @@ impl eframe::App for OxyLayerApp {
                                             .color(Color32::from_rgb(240, 240, 245)),
                                     );
 
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if Self::draw_toggle_switch(ui, &mut self.vignette_enabled) {
-                                            self.needs_recomposite = true;
-                                        }
-                                        ui.add_space(4.0);
-                                        let _ = ui.small_button(egui::RichText::new("🗑").size(12.0));
-                                        let _ = ui.small_button(egui::RichText::new("◎").size(12.0));
-                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if Self::draw_toggle_switch(
+                                                ui,
+                                                &mut self.vignette_enabled,
+                                            ) {
+                                                self.needs_recomposite = true;
+                                            }
+                                            ui.add_space(4.0);
+                                            let _ = ui
+                                                .small_button(egui::RichText::new("🗑").size(12.0));
+                                            let _ = ui
+                                                .small_button(egui::RichText::new("◎").size(12.0));
+                                        },
+                                    );
                                 });
 
                                 if self.vignette_enabled {
@@ -916,12 +1017,28 @@ impl eframe::App for OxyLayerApp {
 
                                     // Radius Slider
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new("Radius").size(12.5).color(Color32::from_rgb(190, 190, 200)));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.label(format!("{:.0}%", self.vignette_radius * 100.0));
-                                        });
+                                        ui.label(
+                                            egui::RichText::new("Radius")
+                                                .size(12.5)
+                                                .color(Color32::from_rgb(190, 190, 200)),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.label(format!(
+                                                    "{:.0}%",
+                                                    self.vignette_radius * 100.0
+                                                ));
+                                            },
+                                        );
                                     });
-                                    if ui.add(egui::Slider::new(&mut self.vignette_radius, 0.0..=1.0).show_value(false)).changed() {
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(&mut self.vignette_radius, 0.0..=1.0)
+                                                .show_value(false),
+                                        )
+                                        .changed()
+                                    {
                                         self.needs_recomposite = true;
                                     }
 
@@ -929,12 +1046,31 @@ impl eframe::App for OxyLayerApp {
 
                                     // Intensity Slider
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new("Intensity").size(12.5).color(Color32::from_rgb(190, 190, 200)));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.label(format!("{:.0}%", self.vignette_intensity * 100.0));
-                                        });
+                                        ui.label(
+                                            egui::RichText::new("Intensity")
+                                                .size(12.5)
+                                                .color(Color32::from_rgb(190, 190, 200)),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.label(format!(
+                                                    "{:.0}%",
+                                                    self.vignette_intensity * 100.0
+                                                ));
+                                            },
+                                        );
                                     });
-                                    if ui.add(egui::Slider::new(&mut self.vignette_intensity, 0.0..=1.0).show_value(false)).changed() {
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(
+                                                &mut self.vignette_intensity,
+                                                0.0..=1.0,
+                                            )
+                                            .show_value(false),
+                                        )
+                                        .changed()
+                                    {
                                         self.needs_recomposite = true;
                                     }
 
@@ -942,12 +1078,31 @@ impl eframe::App for OxyLayerApp {
 
                                     // Falloff Slider
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new("Falloff").size(12.5).color(Color32::from_rgb(190, 190, 200)));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.label(format!("{:.0}%", self.vignette_falloff * 100.0));
-                                        });
+                                        ui.label(
+                                            egui::RichText::new("Falloff")
+                                                .size(12.5)
+                                                .color(Color32::from_rgb(190, 190, 200)),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.label(format!(
+                                                    "{:.0}%",
+                                                    self.vignette_falloff * 100.0
+                                                ));
+                                            },
+                                        );
                                     });
-                                    if ui.add(egui::Slider::new(&mut self.vignette_falloff, 0.0..=1.0).show_value(false)).changed() {
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(
+                                                &mut self.vignette_falloff,
+                                                0.0..=1.0,
+                                            )
+                                            .show_value(false),
+                                        )
+                                        .changed()
+                                    {
                                         self.needs_recomposite = true;
                                     }
                                 }
@@ -967,14 +1122,20 @@ impl eframe::App for OxyLayerApp {
                                             .color(Color32::from_rgb(240, 240, 245)),
                                     );
 
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if Self::draw_toggle_switch(ui, &mut self.focus_enabled) {
-                                            self.needs_recomposite = true;
-                                        }
-                                        ui.add_space(4.0);
-                                        let _ = ui.small_button(egui::RichText::new("🗑").size(12.0));
-                                        let _ = ui.small_button(egui::RichText::new("◎").size(12.0));
-                                    });
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if Self::draw_toggle_switch(ui, &mut self.focus_enabled)
+                                            {
+                                                self.needs_recomposite = true;
+                                            }
+                                            ui.add_space(4.0);
+                                            let _ = ui
+                                                .small_button(egui::RichText::new("🗑").size(12.0));
+                                            let _ = ui
+                                                .small_button(egui::RichText::new("◎").size(12.0));
+                                        },
+                                    );
                                 });
 
                                 if self.focus_enabled {
@@ -982,12 +1143,25 @@ impl eframe::App for OxyLayerApp {
 
                                     // Blur Slider
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new("Blur").size(12.5).color(Color32::from_rgb(190, 190, 200)));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.label(format!("{:.1} px", self.focus_blur));
-                                        });
+                                        ui.label(
+                                            egui::RichText::new("Blur")
+                                                .size(12.5)
+                                                .color(Color32::from_rgb(190, 190, 200)),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.label(format!("{:.1} px", self.focus_blur));
+                                            },
+                                        );
                                     });
-                                    if ui.add(egui::Slider::new(&mut self.focus_blur, 0.0..=20.0).show_value(false)).changed() {
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(&mut self.focus_blur, 0.0..=20.0)
+                                                .show_value(false),
+                                        )
+                                        .changed()
+                                    {
                                         self.needs_recomposite = true;
                                     }
 
@@ -995,12 +1169,31 @@ impl eframe::App for OxyLayerApp {
 
                                     // Transition Slider
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new("Transition").size(12.5).color(Color32::from_rgb(190, 190, 200)));
-                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                            ui.label(format!("{:.0}%", self.focus_transition * 100.0));
-                                        });
+                                        ui.label(
+                                            egui::RichText::new("Transition")
+                                                .size(12.5)
+                                                .color(Color32::from_rgb(190, 190, 200)),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.label(format!(
+                                                    "{:.0}%",
+                                                    self.focus_transition * 100.0
+                                                ));
+                                            },
+                                        );
                                     });
-                                    if ui.add(egui::Slider::new(&mut self.focus_transition, 0.0..=1.0).show_value(false)).changed() {
+                                    if ui
+                                        .add(
+                                            egui::Slider::new(
+                                                &mut self.focus_transition,
+                                                0.0..=1.0,
+                                            )
+                                            .show_value(false),
+                                        )
+                                        .changed()
+                                    {
                                         self.needs_recomposite = true;
                                     }
                                 }
@@ -1025,27 +1218,55 @@ impl eframe::App for OxyLayerApp {
 
                                     ui.horizontal(|ui| {
                                         ui.label("Exposure:");
-                                        changed |= ui.add(egui::Slider::new(&mut self.color_adjustments.exposure, -3.0..=3.0).suffix(" EV")).changed();
+                                        changed |= ui
+                                            .add(
+                                                egui::Slider::new(
+                                                    &mut self.color_adjustments.exposure,
+                                                    -3.0..=3.0,
+                                                )
+                                                .suffix(" EV"),
+                                            )
+                                            .changed();
                                     });
 
                                     ui.horizontal(|ui| {
                                         ui.label("Brightness:");
-                                        changed |= ui.add(egui::Slider::new(&mut self.color_adjustments.brightness, -0.8..=0.8)).changed();
+                                        changed |= ui
+                                            .add(egui::Slider::new(
+                                                &mut self.color_adjustments.brightness,
+                                                -0.8..=0.8,
+                                            ))
+                                            .changed();
                                     });
 
                                     ui.horizontal(|ui| {
                                         ui.label("Contrast:");
-                                        changed |= ui.add(egui::Slider::new(&mut self.color_adjustments.contrast, -0.8..=0.8)).changed();
+                                        changed |= ui
+                                            .add(egui::Slider::new(
+                                                &mut self.color_adjustments.contrast,
+                                                -0.8..=0.8,
+                                            ))
+                                            .changed();
                                     });
 
                                     ui.horizontal(|ui| {
                                         ui.label("Saturation:");
-                                        changed |= ui.add(egui::Slider::new(&mut self.color_adjustments.saturation, -1.0..=1.0)).changed();
+                                        changed |= ui
+                                            .add(egui::Slider::new(
+                                                &mut self.color_adjustments.saturation,
+                                                -1.0..=1.0,
+                                            ))
+                                            .changed();
                                     });
 
                                     ui.horizontal(|ui| {
                                         ui.label("Temperature:");
-                                        changed |= ui.add(egui::Slider::new(&mut self.color_adjustments.temperature, -1.0..=1.0)).changed();
+                                        changed |= ui
+                                            .add(egui::Slider::new(
+                                                &mut self.color_adjustments.temperature,
+                                                -1.0..=1.0,
+                                            ))
+                                            .changed();
                                     });
 
                                     if changed {

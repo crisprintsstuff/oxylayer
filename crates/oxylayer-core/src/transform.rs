@@ -7,7 +7,7 @@ pub struct Transform2D {
     pub translation: Vec2,
     pub rotation: f32, // In radians
     pub scale: Vec2,
-    pub pivot: Vec2,   // Normalized pivot within layer bounds (0.5, 0.5 = center)
+    pub pivot: Vec2, // Normalized pivot within layer bounds (0.5, 0.5 = center)
 }
 
 impl Default for Transform2D {

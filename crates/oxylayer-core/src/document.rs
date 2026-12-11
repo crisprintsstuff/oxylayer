@@ -1,5 +1,5 @@
-use crate::color::Rgba8;
 use crate::buffer::PixelBuffer;
+use crate::color::Rgba8;
 use crate::layer::{Layer, LayerId, LayerKind};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,10 @@ impl Document {
         };
 
         // Create default background layer
-        let bg_layer = Layer::new_raster("Background", PixelBuffer::filled(width, height, Rgba8::WHITE));
+        let bg_layer = Layer::new_raster(
+            "Background",
+            PixelBuffer::filled(width, height, Rgba8::WHITE),
+        );
         let bg_id = bg_layer.id;
         doc.layers.push(bg_layer);
         doc.selected_layer_id = Some(bg_id);
@@ -192,7 +195,9 @@ impl Document {
                 });
         } else {
             // General transformed sampling using inverse 2D affine matrix
-            let inv_opt = layer.transform.to_inverse_affine2(buf_w as f32, buf_h as f32);
+            let inv_opt = layer
+                .transform
+                .to_inverse_affine2(buf_w as f32, buf_h as f32);
             let Some(inv) = inv_opt else { return };
 
             let out_data = output.as_raw_mut();
