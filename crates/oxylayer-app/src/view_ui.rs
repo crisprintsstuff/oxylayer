@@ -1,0 +1,118 @@
+use crate::layer_ui::LAYERS_WIDTH;
+use crate::project_ui::styled_menu;
+use crate::OxyLayerApp;
+use eframe::egui::{self, Rect, Vec2};
+
+pub(super) const EFFECTS_WIDTH: f32 = 320.0;
+pub(super) const TOOL_STRIP_WIDTH: f32 = 46.0;
+pub(super) const TOOL_STRIP_MARGIN: f32 = 14.0;
+
+pub(super) enum CanvasZoom {
+    Fit,
+    ActualSize,
+    Manual,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ViewCommand {
+    FitCanvas,
+    ActualSize,
+    Layers,
+    Effects,
+}
+
+pub(super) const VIEW_COMMANDS: [ViewCommand; 4] = [
+    ViewCommand::FitCanvas,
+    ViewCommand::ActualSize,
+    ViewCommand::Layers,
+    ViewCommand::Effects,
+];
+
+impl ViewCommand {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::FitCanvas => "Fit Canvas",
+            Self::ActualSize => "100% Zoom",
+            Self::Layers => "Layers",
+            Self::Effects => "Effects",
+        }
+    }
+}
+
+impl OxyLayerApp {
+    pub(super) fn view_menu(&mut self, ui: &mut egui::Ui) {
+        styled_menu(ui, "View", |ui| {
+            for command in VIEW_COMMANDS {
+                if matches!(command, ViewCommand::Layers) {
+                    ui.separator();
+                }
+                let clicked = match command {
+                    ViewCommand::Layers => ui
+                        .selectable_label(self.show_layers_panel, command.label())
+                        .clicked(),
+                    ViewCommand::Effects => ui
+                        .selectable_label(self.show_effects_panel, command.label())
+                        .clicked(),
+                    _ => ui.button(command.label()).clicked(),
+                };
+                if clicked {
+                    self.run_view_command(command);
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    pub(super) fn run_view_command(&mut self, command: ViewCommand) {
+        match command {
+            ViewCommand::FitCanvas => self.canvas_zoom = CanvasZoom::Fit,
+            ViewCommand::ActualSize => self.canvas_zoom = CanvasZoom::ActualSize,
+            ViewCommand::Layers => self.show_layers_panel = !self.show_layers_panel,
+            ViewCommand::Effects => self.show_effects_panel = !self.show_effects_panel,
+        }
+    }
+
+    pub(super) fn apply_canvas_view(&mut self, workspace: Rect, pixels_per_point: f32) {
+        let mut area = workspace.shrink(16.0);
+        if self.show_layers_panel {
+            area.min.x += LAYERS_WIDTH + 12.0;
+        }
+        area.max.x -= TOOL_STRIP_WIDTH + TOOL_STRIP_MARGIN;
+        if self.show_effects_panel {
+            area.max.x -= EFFECTS_WIDTH + 12.0;
+        }
+        let actual_size = 1.0 / pixels_per_point;
+        self.zoom = match self.canvas_zoom {
+            CanvasZoom::Manual => return,
+            CanvasZoom::ActualSize => actual_size,
+            CanvasZoom::Fit => {
+                let size = area.size().max(Vec2::splat(1.0));
+                (size.x / self.document.width as f32)
+                    .min(size.y / self.document.height as f32)
+                    .min(actual_size)
+            }
+        };
+        self.pan = area.center() - workspace.center();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fit_canvas_respects_side_panels_and_actual_size_respects_dpi() {
+        let mut app = OxyLayerApp::new(None);
+        let workspace = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(940.0, 600.0));
+        app.run_view_command(ViewCommand::FitCanvas);
+        app.apply_canvas_view(workspace, 2.0);
+        let canvas =
+            Rect::from_center_size(workspace.center() + app.pan, Vec2::splat(900.0 * app.zoom));
+        assert!(canvas.left() >= 316.0);
+        assert!(canvas.right() <= 548.0);
+
+        app.run_view_command(ViewCommand::ActualSize);
+        app.apply_canvas_view(workspace, 2.0);
+        assert_eq!(app.zoom, 0.5);
+    }
+}

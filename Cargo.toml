@@ -26,7 +26,7 @@ kurbo = "0.11"
 zstd = "0.13"
 bytemuck = { version = "1.18", features = ["derive"] }
 thiserror = "1.0"
-eframe = "0.37"
+eframe = { version = "0.37", features = ["persistence"] }
 
 [profile.dist]
 inherits = "release"
