@@ -51,6 +51,7 @@ Update the README and changelog when behavior changes.
    release from the merged commit on `main`, using the matching
    `v<version>` tag. Mark alpha and beta builds as prereleases.
 4. The published release triggers **Release packages**. It validates the tag,
-   builds the Windows portable ZIP, Linux portable tarball, and universal
-   macOS DMG, verifies SHA-256 checksums, and attaches the packages and
-   checksums to that release. Check the public downloads before announcing it.
+   builds Windows Setup and a portable ZIP, Linux tarball and Flatpak
+   packages, and a universal macOS DMG. It checks an installed copy of the
+   Windows and Flatpak packages and attaches the five downloads with
+   SHA-256 checksums. Check the public downloads before announcing it.

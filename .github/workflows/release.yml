@@ -50,7 +50,9 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --profile dist -p oxylayer-app --target x86_64-pc-windows-msvc
-      - name: Build and check the portable ZIP
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build Windows packages
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -59,12 +61,45 @@ jobs:
           $binary = Join-Path $folder.FullName "OxyLayer.exe"
           Copy-Item target/x86_64-pc-windows-msvc/dist/oxylayer-app.exe $binary
           Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $folder.FullName
-          if ((& $binary --version) -ne "OxyLayer $env:OXYLAYER_VERSION") { throw "Invalid package version" }
+          $out = Join-Path $env:RUNNER_TEMP "oxylayer-portable-version.txt"
+          $proc = Start-Process $binary -ArgumentList '--version' -RedirectStandardOutput $out -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Get-Content $out -Raw).Trim() -ne "OxyLayer $env:OXYLAYER_VERSION") {
+            throw "Portable executable failed its version check"
+          }
           Compress-Archive -Path $folder.FullName -DestinationPath "dist/$name.zip"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:OXYLAYER_VERSION" packaging\windows\oxylayer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke test Windows Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP "OxyLayer install"
+          $setup = Get-Item "dist/OxyLayer-$env:OXYLAYER_VERSION-windows-x86_64-setup.exe"
+          $proc = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw "Installer exited with $($proc.ExitCode)" }
+          $binary = Join-Path $dest "OxyLayer.exe"
+          $out = Join-Path $env:RUNNER_TEMP "oxylayer-installed-version.txt"
+          $proc = Start-Process $binary -ArgumentList '--version' -RedirectStandardOutput $out -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Get-Content $out -Raw).Trim() -ne "OxyLayer $env:OXYLAYER_VERSION") {
+            throw "Installed executable failed its version check"
+          }
+          # PE optional header Subsystem field: 2 is IMAGE_SUBSYSTEM_WINDOWS_GUI.
+          $image = [IO.File]::ReadAllBytes($binary)
+          $peHeader = [BitConverter]::ToUInt32($image, 0x3c)
+          if ([BitConverter]::ToUInt16($image, $peHeader + 24 + 68) -ne 2) {
+            throw "Release executable must use the Windows GUI subsystem"
+          }
+          $registration = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{FF9AE5D0-22BD-4E2A-824A-A675DF434CB8}_is1'
+          if ($registration.DisplayVersion -ne $env:OXYLAYER_VERSION -or $registration.InstallLocation.TrimEnd('\') -ne $dest) {
+            throw "Installer registration does not match the installed app"
+          }
+          if (-not (Test-Path "$dest/unins*.exe")) { throw "The uninstaller is missing" }
       - uses: actions/upload-artifact@v4
         with:
           name: package-windows
-          path: dist/*.zip
+          path: |
+            dist/*.exe
+            dist/*.zip
           if-no-files-found: error
 
   linux:
@@ -94,6 +129,11 @@ jobs:
           name: package-linux
           path: dist/*.tar.gz
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-binary
+          path: target/dist/oxylayer-app
+          if-no-files-found: error
 
   macos:
     needs: version
@@ -116,8 +156,47 @@ jobs:
           path: dist/*.dmg
           if-no-files-found: error
 
+  flatpak:
+    needs: [version, linux]
+    runs-on: ubuntu-24.04
+    env:
+      OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
+      OXYLAYER_ID: io.github.crisprintsstuff.OxyLayer
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-binary
+          path: linux-build
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Build Flatpak bundle
+        run: |
+          desktop-file-validate "packaging/flatpak/$OXYLAYER_ID.desktop"
+          appstreamcli validate --no-net "packaging/flatpak/$OXYLAYER_ID.metainfo.xml"
+          install -m755 linux-build/oxylayer-app packaging/flatpak/oxylayer
+          flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse \
+            --repo=flatpak-repo flatpak-build "packaging/flatpak/$OXYLAYER_ID.yml"
+          mkdir -p dist
+          flatpak build-bundle flatpak-repo "dist/OxyLayer-$OXYLAYER_VERSION-linux-x86_64.flatpak" "$OXYLAYER_ID" \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Smoke test Flatpak bundle
+        run: |
+          flatpak install --user -y --noninteractive dist/*.flatpak
+          dbus-run-session -- bash -eu -c '
+            test "$(flatpak run --user "$OXYLAYER_ID" --version)" = "OxyLayer $OXYLAYER_VERSION"
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+
   stage:
-    needs: [version, windows, linux, macos]
+    needs: [version, windows, linux, macos, flatpak]
     runs-on: ubuntu-latest
     env:
       OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
@@ -131,8 +210,14 @@ jobs:
         working-directory: dist
         run: |
           stem="OxyLayer-$OXYLAYER_VERSION"
-          sha256sum "$stem-windows-x86_64-portable.zip" "$stem-linux-x86_64.tar.gz" \
-            "$stem-macos-universal.dmg" > SHA256SUMS.txt
+          assets=(
+            "$stem-windows-x86_64-setup.exe"
+            "$stem-windows-x86_64-portable.zip"
+            "$stem-linux-x86_64.tar.gz"
+            "$stem-linux-x86_64.flatpak"
+            "$stem-macos-universal.dmg"
+          )
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
