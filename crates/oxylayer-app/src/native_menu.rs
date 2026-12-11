@@ -1,23 +1,31 @@
 //! macOS system menus. Run editor commands after AppKit finishes menu tracking.
 
-use crate::project_ui::{Command, COMMANDS};
+use crate::project_ui::{recent_project_label, Command, COMMANDS};
+use crate::view_ui::{ViewCommand, VIEW_COMMANDS};
 use eframe::egui::{self, Key};
 use muda::{
     accelerator::{Accelerator, Code, Modifiers},
-    AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+    AboutMetadata, CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
 };
-use std::sync::mpsc;
+use std::{path::PathBuf, sync::mpsc};
 
 const QUIT: &str = "oxylayer.quit";
+const RECENT_PREFIX: &str = "oxylayer.recent.";
 
 pub(super) enum Action {
     File(Command),
+    Recent(PathBuf),
+    View(ViewCommand),
     Quit,
 }
 
 pub(super) struct NativeMenu {
     _menu: Menu,
     events: mpsc::Receiver<Action>,
+    recent: Submenu,
+    recent_paths: Vec<PathBuf>,
+    layers: CheckMenuItem,
+    effects: CheckMenuItem,
 }
 
 impl NativeMenu {
@@ -49,6 +57,7 @@ impl NativeMenu {
         ])?;
 
         let file = Submenu::new("File", true);
+        let recent = Submenu::new("Recent Projects", false);
         for command in COMMANDS {
             if command.starts_group() {
                 file.append(&PredefinedMenuItem::separator())?;
@@ -60,6 +69,26 @@ impl NativeMenu {
                 true,
                 Some(file_accelerator(command)),
             ))?;
+            if matches!(command, Command::Open) {
+                file.append(&recent)?;
+            }
+        }
+
+        let view = Submenu::new("View", true);
+        let layers = CheckMenuItem::with_id("Layers", "Layers", true, true, None);
+        let effects = CheckMenuItem::with_id("Effects", "Effects", true, true, None);
+        for command in VIEW_COMMANDS {
+            match command {
+                ViewCommand::Layers => {
+                    view.append(&PredefinedMenuItem::separator())?;
+                    view.append(&layers)?;
+                }
+                ViewCommand::Effects => view.append(&effects)?,
+                _ => {
+                    let label = command.label();
+                    view.append(&MenuItem::with_id(label, label, true, None))?;
+                }
+            }
         }
 
         let window = Submenu::new("Window", true);
@@ -70,13 +99,20 @@ impl NativeMenu {
             &PredefinedMenuItem::separator(),
             &PredefinedMenuItem::bring_all_to_front(None),
         ])?;
-        menu.append_items(&[&app, &file, &window])?;
+        menu.append_items(&[&app, &file, &view, &window])?;
 
         let (sender, events) = mpsc::channel();
         let ctx = ctx.clone();
         MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
             let action = if event.id.0 == QUIT {
                 Some(Action::Quit)
+            } else if let Some(path) = event.id.0.strip_prefix(RECENT_PREFIX) {
+                Some(Action::Recent(PathBuf::from(path)))
+            } else if let Some(command) = VIEW_COMMANDS
+                .into_iter()
+                .find(|command| command.label() == event.id.0)
+            {
+                Some(Action::View(command))
             } else {
                 COMMANDS
                     .into_iter()
@@ -92,7 +128,35 @@ impl NativeMenu {
         Ok(Self {
             _menu: menu,
             events,
+            recent,
+            recent_paths: Vec::new(),
+            layers,
+            effects,
         })
+    }
+
+    pub(super) fn sync(&mut self, paths: &[PathBuf], layers: bool, effects: bool) {
+        if self.layers.is_checked() != layers {
+            self.layers.set_checked(layers);
+        }
+        if self.effects.is_checked() != effects {
+            self.effects.set_checked(effects);
+        }
+        if self.recent_paths == paths {
+            return;
+        }
+        while self.recent.remove_at(0).is_some() {}
+        for path in paths {
+            let id = format!("{RECENT_PREFIX}{}", path.display());
+            let _ = self.recent.append(&MenuItem::with_id(
+                id,
+                recent_project_label(path, paths),
+                true,
+                None,
+            ));
+        }
+        self.recent.set_enabled(!paths.is_empty());
+        self.recent_paths = paths.to_vec();
     }
 
     pub(super) fn next_action(&self) -> Option<Action> {

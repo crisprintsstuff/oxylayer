@@ -4,24 +4,21 @@ use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
+mod layer_ui;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod project_ui;
+mod view_ui;
+
+use project_ui::{RECENT_PROJECTS_KEY, RECENT_PROJECTS_LIMIT};
+use view_ui::{CanvasZoom, EFFECTS_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTool {
-    Select,
-    Wand,
-    ColorGrading,
-    Effects,
-    Marquee,
-    Retouch,
     Brush,
     Eraser,
-    ColorPicker,
-    Pen,
-    Text,
-    Crop,
+    Effects,
+    ColorGrading,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +36,9 @@ pub struct OxyLayerApp {
     effects: Effects,
     saved_project: Project,
     project_path: Option<PathBuf>,
+    recent_projects: Vec<PathBuf>,
+    document_dirty: bool,
+    layer_rename: Option<layer_ui::RenameLayer>,
     close_confirmed: bool,
     #[cfg(target_os = "macos")]
     native_menu: Option<native_menu::NativeMenu>,
@@ -49,14 +49,13 @@ pub struct OxyLayerApp {
 
     // Viewport pan & zoom
     zoom: f32,
-    fit_canvas: bool,
+    canvas_zoom: CanvasZoom,
     pan: Vec2,
     last_mouse_pos: Option<glam::Vec2>,
     brush_residual_dist: f32,
 
     // Render cache
     canvas_texture: Option<egui::TextureHandle>,
-    preset_texture: Option<egui::TextureHandle>,
     needs_recomposite: bool,
 
     // Status
@@ -64,7 +63,7 @@ pub struct OxyLayerApp {
 }
 
 impl OxyLayerApp {
-    fn new(_ctx: &egui::Context) -> Self {
+    fn new(storage: Option<&dyn eframe::Storage>) -> Self {
         let width = 900;
         let height = 900;
         let mut document = Document::new("Viewfinder", width, height);
@@ -83,6 +82,11 @@ impl OxyLayerApp {
             effects: effects.clone(),
         };
 
+        let mut recent_projects: Vec<PathBuf> = storage
+            .and_then(|storage| eframe::get_value(storage, RECENT_PROJECTS_KEY))
+            .unwrap_or_default();
+        recent_projects.truncate(RECENT_PROJECTS_LIMIT);
+
         Self {
             document,
             history,
@@ -100,26 +104,92 @@ impl OxyLayerApp {
             effects,
             saved_project,
             project_path: None,
+            recent_projects,
+            document_dirty: false,
+            layer_rename: None,
             close_confirmed: false,
             #[cfg(target_os = "macos")]
-            native_menu: native_menu::NativeMenu::install(_ctx)
-                .inspect_err(|error| eprintln!("Could not install the macOS menu: {error}"))
-                .ok(),
+            native_menu: None,
 
             show_layers_panel: true,
             show_effects_panel: true,
 
-            zoom: 0.85,
-            fit_canvas: false,
+            zoom: 1.0,
+            canvas_zoom: CanvasZoom::Fit,
             pan: Vec2::ZERO,
             last_mouse_pos: None,
             brush_residual_dist: 0.0,
 
             canvas_texture: None,
-            preset_texture: None,
             needs_recomposite: true,
 
             status_message: "Ready".to_string(),
+        }
+    }
+
+    fn install_platform_menu(&mut self, _ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        {
+            self.native_menu = native_menu::NativeMenu::install(_ctx)
+                .inspect_err(|error| eprintln!("Could not install the macOS menu: {error}"))
+                .ok();
+            self.sync_platform_menu();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn sync_platform_menu(&mut self) {
+        if let Some(menu) = self.native_menu.as_mut() {
+            menu.sync(
+                &self.recent_projects,
+                self.show_layers_panel,
+                self.show_effects_panel,
+            );
+        }
+    }
+
+    fn document_changed(&mut self) {
+        self.document_dirty = true;
+        self.needs_recomposite = true;
+    }
+
+    fn history_changed(&mut self) {
+        // Layer edits and brush strokes are the document operations in history.
+        self.document_dirty = self.document.layers != self.saved_project.document.layers;
+        self.needs_recomposite = true;
+    }
+
+    fn paint_at(&mut self, position: glam::Vec2) {
+        let can_paint = self
+            .document
+            .selected_layer()
+            .is_some_and(|layer| layer.visible && !layer.locked && layer.as_raster().is_some());
+        if !can_paint {
+            self.status_message = "Select a visible, unlocked raster layer to paint".into();
+            return;
+        }
+        if self.last_mouse_pos.is_none() {
+            self.history.push_snapshot(&self.document);
+        }
+        if let Some(buffer) = self
+            .document
+            .selected_layer_mut()
+            .and_then(Layer::as_raster_mut)
+        {
+            if let Some(previous) = self.last_mouse_pos {
+                BrushEngine::stroke_segment(
+                    buffer,
+                    previous,
+                    position,
+                    &self.brush_settings,
+                    &mut self.brush_residual_dist,
+                );
+            } else {
+                BrushEngine::stamp(buffer, position, &self.brush_settings);
+                self.status_message = "Ready".into();
+            }
+            self.last_mouse_pos = Some(position);
+            self.document_changed();
         }
     }
 
@@ -265,31 +335,6 @@ impl OxyLayerApp {
                 Some(ctx.load_texture("canvas_composite", image, egui::TextureOptions::LINEAR));
         }
 
-        // Preset thumbnail texture (aesthetic desert dunes simulation)
-        if self.preset_texture.is_none() {
-            let pw = 64;
-            let ph = 40;
-            let mut p_raw = vec![0u8; pw * ph * 4];
-            for y in 0..ph {
-                let ty = y as f32 / ph as f32;
-                for x in 0..pw {
-                    let tx = x as f32 / pw as f32;
-                    let idx = (y * pw + x) * 4;
-                    let wave = (tx * 4.0 + ty * 2.0).sin() * 0.2;
-                    let r = ((0.85 + wave) * 255.0).clamp(0.0, 255.0) as u8;
-                    let g = ((0.52 + wave * 0.5) * 255.0).clamp(0.0, 255.0) as u8;
-                    let b = (0.28 * 255.0) as u8;
-                    p_raw[idx] = r;
-                    p_raw[idx + 1] = g;
-                    p_raw[idx + 2] = b;
-                    p_raw[idx + 3] = 255;
-                }
-            }
-            let p_img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &p_raw);
-            self.preset_texture =
-                Some(ctx.load_texture("preset_thumb", p_img, egui::TextureOptions::LINEAR));
-        }
-
         self.needs_recomposite = false;
     }
 
@@ -328,6 +373,10 @@ impl OxyLayerApp {
 }
 
 impl eframe::App for OxyLayerApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, RECENT_PROJECTS_KEY, &self.recent_projects);
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.confirm_close(ctx);
         #[cfg(target_os = "macos")]
@@ -339,6 +388,8 @@ impl eframe::App for OxyLayerApp {
             {
                 match action {
                     native_menu::Action::File(command) => self.run_file_command(command, ctx),
+                    native_menu::Action::Recent(path) => self.open_with_confirmation(&path, ctx),
+                    native_menu::Action::View(command) => self.run_view_command(command),
                     native_menu::Action::Quit => {
                         self.quit_from_menu(ctx);
                         break;
@@ -355,7 +406,6 @@ impl eframe::App for OxyLayerApp {
             self.file_shortcuts(&ctx);
         }
 
-        // 1. Editor theme
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = Color32::from_rgb(20, 20, 23);
         visuals.window_fill = Color32::from_rgba_unmultiplied(28, 29, 34, 240);
@@ -366,7 +416,6 @@ impl eframe::App for OxyLayerApp {
         visuals.selection.bg_fill = Color32::from_rgb(255, 59, 92);
         ctx.set_visuals(visuals);
 
-        // 2. Seamless Top Bar (Pills, Title, Navigation, Undo/Redo/Share)
         egui::Panel::top("top_navigation_bar")
             .frame(
                 egui::Frame::new()
@@ -375,28 +424,13 @@ impl eframe::App for OxyLayerApp {
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    // Left items: pill '...', '<' back, coral document icon, '+', title 'Viewfinder ⌄'
-                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
-
-                    // Pill button '...'
-                    if ui
-                        .add(
-                            egui::Button::new(egui::RichText::new("•••").size(12.0).strong())
-                                .corner_radius(CornerRadius::same(12)),
-                        )
-                        .clicked()
-                    {
-                        self.show_layers_panel = !self.show_layers_panel;
-                    }
-
+                    ui.spacing_mut().item_spacing.x = 8.0;
                     if in_window_menu {
                         self.file_menu(ui);
+                        self.view_menu(ui);
                     }
 
-                    ui.add_space(4.0);
-
-                    // Coral Document Icon pill
-                    let (doc_icon_rect, _resp) =
+                    let (doc_icon_rect, _) =
                         ui.allocate_exact_size(Vec2::new(32.0, 26.0), Sense::hover());
                     ui.painter().rect_filled(
                         doc_icon_rect,
@@ -411,79 +445,104 @@ impl eframe::App for OxyLayerApp {
                         Color32::WHITE,
                     );
 
-                    // Add '+' button
-                    if ui
-                        .add(
-                            egui::Button::new(egui::RichText::new("+").size(16.0))
-                                .corner_radius(CornerRadius::same(12)),
-                        )
-                        .clicked()
-                    {
-                        self.history.push_snapshot(&self.document);
-                        let w = self.document.width;
-                        let h = self.document.height;
-                        let count = self.document.layer_count() + 1;
-                        let layer =
-                            Layer::new_raster(format!("Layer {}", count), PixelBuffer::new(w, h));
-                        self.document.add_layer(layer);
-                        self.needs_recomposite = true;
+                    if ui.button("+").on_hover_text("Add raster layer").clicked() {
+                        self.add_layer();
                     }
 
-                    ui.add_space(4.0);
-
-                    // Document Title with chevron
-                    ui.horizontal(|ui| {
+                    let title = self.project_name();
+                    let title_width = ui
+                        .fonts_mut(|fonts| {
+                            fonts
+                                .layout_no_wrap(
+                                    title.to_owned(),
+                                    egui::FontId::proportional(15.0),
+                                    Color32::WHITE,
+                                )
+                                .size()
+                                .x
+                                + 4.0
+                        })
+                        .min(180.0);
+                    ui.add_sized(
+                        [title_width, 22.0],
+                        egui::Label::new(egui::RichText::new(title).size(15.0).strong()).truncate(),
+                    )
+                    .on_hover_text(title);
+                    if self.has_unsaved_changes() {
                         ui.label(
-                            egui::RichText::new(&self.document.title)
-                                .size(15.0)
-                                .strong()
-                                .color(Color32::from_rgb(240, 240, 245)),
+                            egui::RichText::new("●")
+                                .size(10.0)
+                                .color(Color32::from_rgb(255, 75, 105)),
+                        )
+                        .on_hover_text("Unsaved changes");
+                    }
+
+                    if matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser) {
+                        ui.separator();
+                        ui.label("Size");
+                        ui.add(
+                            egui::DragValue::new(&mut self.brush_settings.size)
+                                .range(1.0..=512.0)
+                                .speed(0.5)
+                                .suffix(" px"),
                         );
-                        ui.label(
-                            egui::RichText::new("⌄")
-                                .size(13.0)
-                                .color(Color32::from_rgb(160, 160, 170)),
-                        );
-                    });
-
-                    // Right items: Undo, Redo, Share/Export, '...'
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(10.0, 0.0);
-
-                        // Document options '...'
-                        let _ = ui.button(egui::RichText::new("•••").size(12.0));
-
-                        // Redo
-                        let can_redo = self.history.can_redo();
+                        ui.label("Opacity");
+                        let mut percent = self.brush_settings.opacity * 100.0;
                         if ui
-                            .add_enabled(
-                                can_redo,
-                                egui::Button::new(egui::RichText::new("↷").size(16.0)),
+                            .add(
+                                egui::DragValue::new(&mut percent)
+                                    .range(1.0..=100.0)
+                                    .suffix("%"),
                             )
+                            .changed()
+                        {
+                            self.brush_settings.opacity = percent / 100.0;
+                        }
+                    }
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(self.history.can_redo(), egui::Button::new("↷"))
+                            .on_hover_text("Redo")
                             .clicked()
                             && self.history.redo(&mut self.document)
                         {
-                            self.needs_recomposite = true;
+                            self.history_changed();
+                            ctx.request_repaint();
                         }
-
-                        // Undo
-                        let can_undo = self.history.can_undo();
                         if ui
-                            .add_enabled(
-                                can_undo,
-                                egui::Button::new(egui::RichText::new("↶").size(16.0)),
-                            )
+                            .add_enabled(self.history.can_undo(), egui::Button::new("↶"))
+                            .on_hover_text("Undo")
                             .clicked()
                             && self.history.undo(&mut self.document)
                         {
-                            self.needs_recomposite = true;
+                            self.history_changed();
+                            ctx.request_repaint();
                         }
                     });
                 });
             });
 
         egui::Panel::bottom("document_status").show(ui, |ui| {
-            ui.label(egui::RichText::new(&self.status_message).small());
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} × {} px  ·  {:.0}%",
+                            self.document.width,
+                            self.document.height,
+                            self.zoom * ctx.pixels_per_point() * 100.0,
+                        ))
+                        .small(),
+                    );
+                    ui.separator();
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&self.status_message).small())
+                            .truncate(),
+                    )
+                    .on_hover_text(&self.status_message);
+                });
+            });
         });
 
         // 3. Central Canvas Viewport Area
@@ -493,11 +552,15 @@ impl eframe::App for OxyLayerApp {
                 let (viewport_rect, response) =
                     ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
 
-                // Pan & Zoom with scroll wheel / middle click / space drag
+                let last_zoom = self.zoom;
+                self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
+
+                // Pan and zoom with scroll wheel, middle click, or space-drag.
                 let scroll_delta = ui.input(|i| i.smooth_scroll_delta.y);
                 if scroll_delta != 0.0
                     && viewport_rect.contains(response.hover_pos().unwrap_or_default())
                 {
+                    self.canvas_zoom = CanvasZoom::Manual;
                     let zoom_factor = if scroll_delta > 0.0 { 1.08 } else { 0.92 };
                     self.zoom = (self.zoom * zoom_factor).clamp(0.01, 15.0);
                 }
@@ -505,19 +568,14 @@ impl eframe::App for OxyLayerApp {
                 if response.dragged_by(egui::PointerButton::Middle)
                     || (response.dragged() && ui.input(|i| i.key_down(egui::Key::Space)))
                 {
+                    self.canvas_zoom = CanvasZoom::Manual;
                     self.pan += response.drag_delta();
                 }
-
+                if self.zoom != last_zoom {
+                    ctx.request_repaint();
+                }
                 let doc_w = self.document.width as f32;
                 let doc_h = self.document.height as f32;
-                if self.fit_canvas {
-                    let available =
-                        (viewport_rect.size() - Vec2::splat(40.0)).max(Vec2::splat(1.0));
-                    self.zoom = (available.x / doc_w)
-                        .min(available.y / doc_h)
-                        .clamp(0.01, 1.0);
-                    self.fit_canvas = false;
-                }
                 let scaled_w = doc_w * self.zoom;
                 let scaled_h = doc_h * self.zoom;
 
@@ -587,53 +645,22 @@ impl eframe::App for OxyLayerApp {
                     StrokeKind::Inside,
                 );
 
-                // Drawing with Brush / Eraser on canvas
-                let pointer_pos = response.hover_pos();
-                let is_drawing = response.dragged_by(egui::PointerButton::Primary)
-                    && !ui.input(|i| i.key_down(egui::Key::Space));
-
-                if is_drawing {
-                    if let Some(pos) = pointer_pos {
-                        if canvas_rect.contains(pos) {
-                            let norm_x = (pos.x - canvas_rect.min.x) / canvas_rect.width();
-                            let norm_y = (pos.y - canvas_rect.min.y) / canvas_rect.height();
-                            let canvas_pt = glam::Vec2::new(norm_x * doc_w, norm_y * doc_h);
-
-                            match self.active_tool {
-                                ActiveTool::Brush | ActiveTool::Eraser => {
-                                    if let Some(last_pt) = self.last_mouse_pos {
-                                        if let Some(layer) = self.document.selected_layer_mut() {
-                                            if let Some(buf) = layer.as_raster_mut() {
-                                                BrushEngine::stroke_segment(
-                                                    buf,
-                                                    last_pt,
-                                                    canvas_pt,
-                                                    &self.brush_settings,
-                                                    &mut self.brush_residual_dist,
-                                                );
-                                                self.needs_recomposite = true;
-                                            }
-                                        }
-                                    } else {
-                                        self.history.push_snapshot(&self.document);
-                                        if let Some(layer) = self.document.selected_layer_mut() {
-                                            if let Some(buf) = layer.as_raster_mut() {
-                                                BrushEngine::stamp(
-                                                    buf,
-                                                    canvas_pt,
-                                                    &self.brush_settings,
-                                                );
-                                                self.needs_recomposite = true;
-                                            }
-                                        }
-                                    }
-                                    self.last_mouse_pos = Some(canvas_pt);
-                                }
-                                _ => {}
-                            }
-                        }
+                let paint_tool = matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser);
+                let dragging = response.dragged_by(egui::PointerButton::Primary);
+                let paint_input = dragging || response.clicked_by(egui::PointerButton::Primary);
+                if paint_tool && paint_input && !ui.input(|input| input.key_down(egui::Key::Space))
+                {
+                    if let Some(pos) = response
+                        .hover_pos()
+                        .filter(|pos| canvas_rect.contains(*pos))
+                    {
+                        self.paint_at(glam::Vec2::new(
+                            (pos.x - canvas_rect.min.x) / self.zoom,
+                            (pos.y - canvas_rect.min.y) / self.zoom,
+                        ));
                     }
-                } else {
+                }
+                if !dragging {
                     self.last_mouse_pos = None;
                     self.brush_residual_dist = 0.0;
                 }
@@ -644,14 +671,12 @@ impl eframe::App for OxyLayerApp {
         let total_rect = central_panel_response.inner;
 
         // 4. FLOATING FAR-RIGHT TOOL STRIP (The signature dark vertical pill bar)
-        let tool_strip_width = 46.0;
-        let tool_strip_margin = 14.0;
         let tool_strip_rect = Rect::from_min_size(
             Pos2::new(
-                total_rect.max.x - tool_strip_width - tool_strip_margin,
+                total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(tool_strip_width, 490.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 160.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
@@ -667,7 +692,7 @@ impl eframe::App for OxyLayerApp {
                 ui.vertical_centered(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(0.0, 5.0);
 
-                    let mut tool_icon = |tool: ActiveTool, icon: &str| {
+                    let mut tool_icon = |tool: ActiveTool, icon: &str, label: &str| {
                         let is_active = self.active_tool == tool;
                         let text = egui::RichText::new(icon).size(15.0).color(if is_active {
                             Color32::BLACK
@@ -676,7 +701,7 @@ impl eframe::App for OxyLayerApp {
                         });
 
                         let btn_bg = if is_active {
-                            Color32::WHITE // Active tool glowing white pill, just like screenshot!
+                            Color32::WHITE
                         } else {
                             Color32::TRANSPARENT
                         };
@@ -686,7 +711,8 @@ impl eframe::App for OxyLayerApp {
                             .corner_radius(CornerRadius::same(17))
                             .min_size(Vec2::new(34.0, 32.0));
 
-                        if ui.add(btn).clicked() {
+                        if ui.add(btn).on_hover_text(label).clicked() {
+                            ctx.request_repaint();
                             self.active_tool = tool;
                             match tool {
                                 ActiveTool::Effects => {
@@ -703,209 +729,28 @@ impl eframe::App for OxyLayerApp {
                                 ActiveTool::Eraser => {
                                     self.brush_settings.is_eraser = true;
                                 }
-                                _ => {}
                             }
                         }
                     };
 
-                    tool_icon(ActiveTool::Select, "↖");
-                    tool_icon(ActiveTool::Wand, "🪄");
-                    tool_icon(ActiveTool::ColorGrading, "◐");
-                    tool_icon(ActiveTool::Effects, "✻");
-                    tool_icon(ActiveTool::Marquee, "⬚");
-                    tool_icon(ActiveTool::Retouch, "🩹");
-                    tool_icon(ActiveTool::Brush, "🖌");
-                    tool_icon(ActiveTool::Eraser, "⌫");
-                    tool_icon(ActiveTool::ColorPicker, "💧");
-                    tool_icon(ActiveTool::Pen, "✒");
-                    tool_icon(ActiveTool::Text, "T");
-                    tool_icon(ActiveTool::Crop, "⯐");
-                    tool_icon(ActiveTool::Select, "•••");
+                    tool_icon(ActiveTool::Brush, "🖌", "Brush");
+                    tool_icon(ActiveTool::Eraser, "⌫", "Eraser");
+                    tool_icon(ActiveTool::Effects, "✻", "Effects");
+                    tool_icon(ActiveTool::ColorGrading, "◐", "Color Adjustments");
                 });
             });
 
-        // 5. FLOATING LEFT PANEL: "LAYERS" (Exactly matching the screenshot)
-        if self.show_layers_panel {
-            let layers_panel_width = 300.0;
-            let layers_panel_height = 560.0;
-            let layers_panel_rect = Rect::from_min_size(
-                Pos2::new(total_rect.min.x + 16.0, total_rect.min.y + 16.0),
-                Vec2::new(layers_panel_width, layers_panel_height),
-            );
-
-            let mut layers_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt("layers_panel")
-                    .max_rect(layers_panel_rect),
-            );
-            egui::Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 235))
-                .corner_radius(CornerRadius::same(18))
-                .stroke(Stroke::new(
-                    1.0,
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 20),
-                ))
-                .inner_margin(12.0)
-                .show(&mut layers_ui, |ui| {
-                    // Header: '•••', '🎛', 'Layers', '✕'
-                    ui.horizontal(|ui| {
-                        let _ = ui.button(egui::RichText::new("•••").size(11.0));
-                        let _ = ui.button(egui::RichText::new("🎛").size(12.0));
-
-                        ui.add_space(30.0);
-                        ui.label(
-                            egui::RichText::new("Layers")
-                                .size(15.0)
-                                .strong()
-                                .color(Color32::from_rgb(240, 240, 245)),
-                        );
-
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .button(
-                                    egui::RichText::new("✕")
-                                        .size(12.0)
-                                        .color(Color32::from_rgb(160, 160, 170)),
-                                )
-                                .clicked()
-                            {
-                                self.show_layers_panel = false;
-                            }
-                        });
-                    });
-
-                    ui.add_space(8.0);
-
-                    // Layer Cards List
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(0.0, 6.0);
-
-                        // Render layers in hierarchy matching reference screenshot
-                        for layer in &self.document.layers {
-                            let is_selected = self.document.selected_layer_id == Some(layer.id);
-                            let bg_card = if is_selected {
-                                Color32::from_rgba_unmultiplied(52, 54, 63, 240)
-                            } else {
-                                Color32::from_rgba_unmultiplied(38, 39, 45, 180)
-                            };
-
-                            let card_frame = egui::Frame::new()
-                                .fill(bg_card)
-                                .corner_radius(CornerRadius::same(12))
-                                .inner_margin(8.0);
-
-                            card_frame.show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    // Branch arrow '↳' for indented sub-layers
-                                    if layer.name.contains("Mask")
-                                        || layer.name.contains("Ring")
-                                        || layer.name.contains("Effect")
-                                    {
-                                        ui.label(
-                                            egui::RichText::new("↳")
-                                                .size(13.0)
-                                                .color(Color32::from_rgb(140, 140, 150)),
-                                        );
-                                    }
-
-                                    // Thumbnail glyph box
-                                    let (thumb_rect, _resp) = ui
-                                        .allocate_exact_size(Vec2::new(36.0, 36.0), Sense::click());
-                                    ui.painter().rect_filled(
-                                        thumb_rect,
-                                        CornerRadius::same(6),
-                                        Color32::from_rgb(24, 25, 29),
-                                    );
-                                    ui.painter().rect_stroke(
-                                        thumb_rect,
-                                        CornerRadius::same(6),
-                                        Stroke::new(
-                                            1.0,
-                                            Color32::from_rgba_unmultiplied(255, 255, 255, 15),
-                                        ),
-                                        StrokeKind::Inside,
-                                    );
-                                    let glyph = if layer.name.contains("Background") {
-                                        "▨"
-                                    } else if layer.name.contains("Frame") {
-                                        "⌜⌟"
-                                    } else if layer.name.contains("Focus") {
-                                        "◎"
-                                    } else {
-                                        "❐"
-                                    };
-                                    ui.painter().text(
-                                        thumb_rect.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        glyph,
-                                        egui::FontId::proportional(14.0),
-                                        Color32::from_rgb(200, 200, 210),
-                                    );
-
-                                    ui.add_space(4.0);
-
-                                    // Title & subtitle
-                                    ui.vertical(|ui| {
-                                        ui.label(
-                                            egui::RichText::new(&layer.name)
-                                                .size(13.0)
-                                                .strong()
-                                                .color(Color32::from_rgb(235, 235, 240)),
-                                        );
-                                        let sub = if layer.name.contains("Background") {
-                                            "Grain, Color Fill"
-                                        } else if layer.name.contains("Focus") {
-                                            "Gaussian"
-                                        } else {
-                                            "900 × 900 px, Effects"
-                                        };
-                                        ui.label(
-                                            egui::RichText::new(sub)
-                                                .size(10.5)
-                                                .color(Color32::from_rgb(140, 140, 150)),
-                                        );
-                                    });
-
-                                    // Right controls: Lock icon or Chevron
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if layer.name.contains("Background") {
-                                                ui.label(
-                                                    egui::RichText::new("🔒")
-                                                        .size(11.0)
-                                                        .color(Color32::from_rgb(150, 150, 160)),
-                                                );
-                                            } else {
-                                                ui.label(
-                                                    egui::RichText::new("›")
-                                                        .size(14.0)
-                                                        .color(Color32::from_rgb(150, 150, 160)),
-                                                );
-                                            }
-                                        },
-                                    );
-                                });
-                            });
-                        }
-                    });
-                });
-        }
+        self.layers_panel(ui, total_rect);
 
         // 6. Effects and color controls
         if self.show_effects_panel {
-            let effects_panel_width = 320.0;
-            let effects_panel_height = 580.0;
+            let effects_panel_height = (total_rect.height() - 32.0).clamp(110.0, 580.0);
             let effects_panel_rect = Rect::from_min_size(
                 Pos2::new(
-                    total_rect.max.x
-                        - tool_strip_width
-                        - tool_strip_margin
-                        - effects_panel_width
-                        - 12.0,
+                    total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN - EFFECTS_WIDTH - 12.0,
                     total_rect.min.y + 16.0,
                 ),
-                Vec2::new(effects_panel_width, effects_panel_height),
+                Vec2::new(EFFECTS_WIDTH, effects_panel_height),
             );
 
             let mut effects_ui = ui.new_child(
@@ -922,12 +767,7 @@ impl eframe::App for OxyLayerApp {
                 ))
                 .inner_margin(14.0)
                 .show(&mut effects_ui, |ui| {
-                    // Header: '+', '•••', 'Effects', '✕'
                     ui.horizontal(|ui| {
-                        let _ = ui.button(egui::RichText::new("+").size(14.0));
-                        let _ = ui.button(egui::RichText::new("•••").size(11.0));
-
-                        ui.add_space(38.0);
                         let title = match self.active_sidebar_tab {
                             SidebarTab::Effects => "Effects",
                             SidebarTab::ColorAdjustments => "Color",
@@ -955,38 +795,9 @@ impl eframe::App for OxyLayerApp {
 
                     ui.add_space(8.0);
 
-                    // Preset Selector Card (e.g. desert dunes thumbnail + '>')
-                    egui::Frame::new()
-                        .fill(Color32::from_rgba_unmultiplied(40, 41, 48, 180))
-                        .corner_radius(CornerRadius::same(12))
-                        .inner_margin(8.0)
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(
-                                    egui::RichText::new("Preset")
-                                        .size(13.0)
-                                        .color(Color32::from_rgb(230, 230, 235)),
-                                );
-
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.label(
-                                            egui::RichText::new("›")
-                                                .size(14.0)
-                                                .color(Color32::from_rgb(160, 160, 170)),
-                                        );
-                                        if let Some(tex) = &self.preset_texture {
-                                            ui.image((tex.id(), Vec2::new(56.0, 32.0)));
-                                        }
-                                    },
-                                );
-                            });
-                        });
-
-                    ui.add_space(8.0);
-
-                    egui::ScrollArea::vertical().show(ui, |ui| {
+                    let scroll = egui::ScrollArea::vertical()
+                        .max_height((effects_panel_height - 64.0).max(24.0));
+                    scroll.show(ui, |ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(0.0, 10.0);
 
                         // Vignette
@@ -1012,11 +823,6 @@ impl eframe::App for OxyLayerApp {
                                             ) {
                                                 self.needs_recomposite = true;
                                             }
-                                            ui.add_space(4.0);
-                                            let _ = ui
-                                                .small_button(egui::RichText::new("🗑").size(12.0));
-                                            let _ = ui
-                                                .small_button(egui::RichText::new("◎").size(12.0));
                                         },
                                     );
                                 });
@@ -1143,11 +949,6 @@ impl eframe::App for OxyLayerApp {
                                             ) {
                                                 self.needs_recomposite = true;
                                             }
-                                            ui.add_space(4.0);
-                                            let _ = ui
-                                                .small_button(egui::RichText::new("🗑").size(12.0));
-                                            let _ = ui
-                                                .small_button(egui::RichText::new("◎").size(12.0));
                                         },
                                     );
                                 });
@@ -1297,6 +1098,12 @@ impl eframe::App for OxyLayerApp {
                     });
                 });
         }
+        self.rename_layer_dialog(&ctx);
+        if self.needs_recomposite {
+            ctx.request_repaint();
+        }
+        #[cfg(target_os = "macos")]
+        self.sync_platform_menu();
     }
 }
 
@@ -1334,6 +1141,10 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "oxylayer",
         options,
-        Box::new(|creation| Ok(Box::new(OxyLayerApp::new(&creation.egui_ctx)))),
+        Box::new(|creation| {
+            let mut app = OxyLayerApp::new(creation.storage);
+            app.install_platform_menu(&creation.egui_ctx);
+            Ok(Box::new(app))
+        }),
     )
 }

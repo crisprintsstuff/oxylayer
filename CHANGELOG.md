@@ -12,3 +12,8 @@
   duplicate-ID warnings from debug builds.
 - Match the suite File menu styling on Windows and Linux and use the native
   macOS menu bar with Command shortcuts.
+- Make layer selection, renaming, visibility, and stacking order editable.
+  Show usable tools in the rail and expose brush and eraser size and opacity.
+- Add canvas fit, 100% zoom, and panel toggles to the View menu.
+- Remember recent projects locally. Show unsaved changes in the editor and
+  offer Save, Discard, or Cancel before replacing or closing an edited project.
