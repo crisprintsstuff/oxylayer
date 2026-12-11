@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OxyLayer
+Comment=Edit layered images and export PNGs
+Exec=oxylayer
+Icon=io.github.crisprintsstuff.OxyLayer
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
