@@ -1,12 +1,12 @@
 use crate::OxyLayerApp;
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers};
 use oxylayer_core::{Document, PixelBuffer};
 use oxylayer_io::{ImageCodec, Project, ProjectFile};
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy)]
-enum Command {
+pub(super) enum Command {
     New,
     Open,
     Save,
@@ -14,16 +14,16 @@ enum Command {
     ExportPng,
 }
 
-const COMMANDS: [Command; 5] = [
+pub(super) const COMMANDS: [Command; 5] = [
     Command::New,
     Command::Open,
-    Command::SaveAs,
     Command::Save,
+    Command::SaveAs,
     Command::ExportPng,
 ];
 
 impl Command {
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Self::New => "New",
             Self::Open => "Open…",
@@ -33,7 +33,11 @@ impl Command {
         }
     }
 
-    fn shortcut(self) -> KeyboardShortcut {
+    pub(super) fn starts_group(self) -> bool {
+        matches!(self, Self::Save | Self::ExportPng)
+    }
+
+    pub(super) fn shortcut(self) -> KeyboardShortcut {
         let mut modifiers = Modifiers::COMMAND;
         let key = match self {
             Self::New => Key::N,
@@ -51,17 +55,26 @@ impl Command {
 
 impl OxyLayerApp {
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("File", |ui| {
-            for command in COMMANDS {
-                let shortcut = ui.ctx().format_shortcut(&command.shortcut());
-                if ui
-                    .add(egui::Button::new(command.label()).shortcut_text(shortcut))
-                    .clicked()
-                {
-                    ui.close();
-                    self.run_file_command(command, ui.ctx());
-                }
-            }
+        ui.scope(|ui| {
+            style_file_menu(ui.style_mut());
+            let config = egui::menu::MenuConfig::new().style(style_file_menu);
+            egui::menu::MenuButton::new("File")
+                .config(config)
+                .ui(ui, |ui| {
+                    for command in COMMANDS {
+                        if command.starts_group() {
+                            ui.separator();
+                        }
+                        let shortcut = ui.ctx().format_shortcut(&command.shortcut());
+                        if ui
+                            .add(egui::Button::new(command.label()).shortcut_text(shortcut))
+                            .clicked()
+                        {
+                            ui.close();
+                            self.run_file_command(command, ui.ctx());
+                        }
+                    }
+                });
         });
     }
 
@@ -71,7 +84,7 @@ impl OxyLayerApp {
         }
 
         // Save As is matched first because command shortcuts allow extra modifiers.
-        for command in COMMANDS {
+        for command in COMMANDS.into_iter().rev() {
             if ctx.input_mut(|input| input.consume_shortcut(&command.shortcut())) {
                 self.run_file_command(command, ctx);
                 break;
@@ -92,7 +105,15 @@ impl OxyLayerApp {
         }
     }
 
-    fn run_file_command(&mut self, command: Command, ctx: &egui::Context) {
+    #[cfg(target_os = "macos")]
+    pub(super) fn quit_from_menu(&mut self, ctx: &egui::Context) {
+        if self.confirm_discard() {
+            self.close_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    pub(super) fn run_file_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
             Command::New => {
                 if self.confirm_discard() {
@@ -253,6 +274,42 @@ impl OxyLayerApp {
                 self.status_message = format!("Could not export {}. {error}", path.display())
             }
         }
+    }
+}
+
+// OxyCharacter's menu palette, applied locally so the editing workspace keeps its theme.
+fn style_file_menu(style: &mut egui::Style) {
+    let text = Color32::from_rgb(224, 229, 236);
+    let accent = Color32::from_rgb(224, 122, 79);
+    let hover = Color32::from_rgb(43, 51, 64);
+
+    egui::menu::menu_style(style);
+    style.spacing.menu_margin = egui::Margin::same(6);
+    style.spacing.button_padding = egui::vec2(8.0, 3.0);
+    style.spacing.interact_size.y = 20.0;
+    style
+        .text_styles
+        .insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
+
+    let visuals = &mut style.visuals;
+    visuals.window_fill = Color32::from_rgb(25, 30, 39);
+    visuals.window_stroke = egui::Stroke::new(1.0, Color32::from_rgb(51, 62, 76));
+    visuals.menu_corner_radius = egui::CornerRadius::same(4);
+    visuals.widgets.noninteractive.bg_stroke = visuals.window_stroke;
+    visuals.widgets.inactive.fg_stroke.color = text;
+    visuals.widgets.hovered.weak_bg_fill = hover;
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, accent.linear_multiply(0.65));
+    visuals.widgets.active.weak_bg_fill = hover;
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, accent);
+    visuals.widgets.open.weak_bg_fill = hover;
+    for widget in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.open,
+    ] {
+        widget.corner_radius = egui::CornerRadius::same(4);
+        widget.expansion = 0.0;
     }
 }
 

@@ -29,7 +29,8 @@ Use the **File** menu to start a transparent canvas, open a project or an
 image, save an editable project, or export PNG. Supported image inputs are
 PNG, JPEG, WebP, TIFF, and BMP. Opened images keep their transparency and
 start as a single layer. **Save As** writes a separate `.oxy` project. The
-editor asks before discarding unsaved changes.
+editor asks before discarding unsaved changes. On macOS, File is in the
+system menu bar.
 
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |

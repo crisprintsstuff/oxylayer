@@ -4,6 +4,8 @@ use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
+#[cfg(target_os = "macos")]
+mod native_menu;
 mod project_ui;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +40,8 @@ pub struct OxyLayerApp {
     saved_project: Project,
     project_path: Option<PathBuf>,
     close_confirmed: bool,
+    #[cfg(target_os = "macos")]
+    native_menu: Option<native_menu::NativeMenu>,
 
     // Panels visibility
     show_layers_panel: bool,
@@ -60,7 +64,7 @@ pub struct OxyLayerApp {
 }
 
 impl OxyLayerApp {
-    fn new() -> Self {
+    fn new(_ctx: &egui::Context) -> Self {
         let width = 900;
         let height = 900;
         let mut document = Document::new("Viewfinder", width, height);
@@ -97,6 +101,10 @@ impl OxyLayerApp {
             saved_project,
             project_path: None,
             close_confirmed: false,
+            #[cfg(target_os = "macos")]
+            native_menu: native_menu::NativeMenu::install(_ctx)
+                .inspect_err(|error| eprintln!("Could not install the macOS menu: {error}"))
+                .ok(),
 
             show_layers_panel: true,
             show_effects_panel: true,
@@ -112,6 +120,17 @@ impl OxyLayerApp {
             needs_recomposite: true,
 
             status_message: "Ready".to_string(),
+        }
+    }
+
+    fn use_in_window_menu(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.native_menu.is_none()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            true
         }
     }
 
@@ -309,10 +328,32 @@ impl OxyLayerApp {
 }
 
 impl eframe::App for OxyLayerApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.confirm_close(ctx);
+        #[cfg(target_os = "macos")]
+        if !self.close_confirmed {
+            while let Some(action) = self
+                .native_menu
+                .as_ref()
+                .and_then(native_menu::NativeMenu::next_action)
+            {
+                match action {
+                    native_menu::Action::File(command) => self.run_file_command(command, ctx),
+                    native_menu::Action::Quit => {
+                        self.quit_from_menu(ctx);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.confirm_close(&ctx);
-        self.file_shortcuts(&ctx);
+        let in_window_menu = self.use_in_window_menu();
+        if in_window_menu {
+            self.file_shortcuts(&ctx);
+        }
 
         // 1. Editor theme
         let mut visuals = egui::Visuals::dark();
@@ -348,7 +389,9 @@ impl eframe::App for OxyLayerApp {
                         self.show_layers_panel = !self.show_layers_panel;
                     }
 
-                    self.file_menu(ui);
+                    if in_window_menu {
+                        self.file_menu(ui);
+                    }
 
                     ui.add_space(4.0);
 
@@ -1291,6 +1334,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "oxylayer",
         options,
-        Box::new(|_| Ok(Box::new(OxyLayerApp::new()))),
+        Box::new(|creation| Ok(Box::new(OxyLayerApp::new(&creation.egui_ctx)))),
     )
 }

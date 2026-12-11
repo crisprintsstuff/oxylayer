@@ -10,3 +10,5 @@
   checksum-verified release packaging.
 - Give the Layers and Effects panels independent scroll state and remove the
   duplicate-ID warnings from debug builds.
+- Match the suite File menu styling on Windows and Linux and use the native
+  macOS menu bar with Command shortcuts.
