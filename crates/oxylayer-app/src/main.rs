@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use oxylayer_brush::{BrushEngine, BrushSettings};
 use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};

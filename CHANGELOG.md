@@ -5,6 +5,7 @@
 ## 0.1.1
 
 - Add a per-user Windows setup executable with Start menu and optional desktop shortcuts.
+- Launch the Windows release executable without opening a console window.
 - Add a Linux Flatpak bundle and verify the installed build in the release workflow.
 
 ## 0.1.0

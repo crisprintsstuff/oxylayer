@@ -61,7 +61,11 @@ jobs:
           $binary = Join-Path $folder.FullName "OxyLayer.exe"
           Copy-Item target/x86_64-pc-windows-msvc/dist/oxylayer-app.exe $binary
           Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $folder.FullName
-          if ((& $binary --version) -ne "OxyLayer $env:OXYLAYER_VERSION") { throw "Invalid package version" }
+          $out = Join-Path $env:RUNNER_TEMP "oxylayer-portable-version.txt"
+          $proc = Start-Process $binary -ArgumentList '--version' -RedirectStandardOutput $out -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Get-Content $out -Raw).Trim() -ne "OxyLayer $env:OXYLAYER_VERSION") {
+            throw "Portable executable failed its version check"
+          }
           Compress-Archive -Path $folder.FullName -DestinationPath "dist/$name.zip"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:OXYLAYER_VERSION" packaging\windows\oxylayer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -74,7 +78,17 @@ jobs:
           $proc = Start-Process $setup.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`"" -PassThru -Wait
           if ($proc.ExitCode -ne 0) { throw "Installer exited with $($proc.ExitCode)" }
           $binary = Join-Path $dest "OxyLayer.exe"
-          if ((& $binary --version) -ne "OxyLayer $env:OXYLAYER_VERSION") { throw "Invalid installed version" }
+          $out = Join-Path $env:RUNNER_TEMP "oxylayer-installed-version.txt"
+          $proc = Start-Process $binary -ArgumentList '--version' -RedirectStandardOutput $out -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Get-Content $out -Raw).Trim() -ne "OxyLayer $env:OXYLAYER_VERSION") {
+            throw "Installed executable failed its version check"
+          }
+          # PE optional header Subsystem field: 2 is IMAGE_SUBSYSTEM_WINDOWS_GUI.
+          $image = [IO.File]::ReadAllBytes($binary)
+          $peHeader = [BitConverter]::ToUInt32($image, 0x3c)
+          if ([BitConverter]::ToUInt16($image, $peHeader + 24 + 68) -ne 2) {
+            throw "Release executable must use the Windows GUI subsystem"
+          }
           $registration = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{FF9AE5D0-22BD-4E2A-824A-A675DF434CB8}_is1'
           if ($registration.DisplayVersion -ne $env:OXYLAYER_VERSION -or $registration.InstallLocation.TrimEnd('\') -ne $dest) {
             throw "Installer registration does not match the installed app"
