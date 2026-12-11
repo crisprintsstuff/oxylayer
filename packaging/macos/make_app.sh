@@ -11,7 +11,7 @@ lipo -create \
   target/aarch64-apple-darwin/dist/oxylayer-app \
   target/x86_64-apple-darwin/dist/oxylayer-app \
   -output "$executable"
-lipo -verify_arch arm64 x86_64 "$executable"
+lipo "$executable" -verify_arch arm64 x86_64
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
