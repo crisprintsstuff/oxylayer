@@ -146,18 +146,21 @@ impl ColorAdjustments {
             return;
         }
 
-        buffer.as_raw_mut().par_chunks_exact_mut(4).for_each(|chunk| {
-            let px = Rgba8 {
-                r: chunk[0],
-                g: chunk[1],
-                b: chunk[2],
-                a: chunk[3],
-            };
-            let adj = self.apply_pixel(px.to_f32()).to_rgba8();
-            chunk[0] = adj.r;
-            chunk[1] = adj.g;
-            chunk[2] = adj.b;
-            chunk[3] = adj.a;
-        });
+        buffer
+            .as_raw_mut()
+            .par_chunks_exact_mut(4)
+            .for_each(|chunk| {
+                let px = Rgba8 {
+                    r: chunk[0],
+                    g: chunk[1],
+                    b: chunk[2],
+                    a: chunk[3],
+                };
+                let adj = self.apply_pixel(px.to_f32()).to_rgba8();
+                chunk[0] = adj.r;
+                chunk[1] = adj.g;
+                chunk[2] = adj.b;
+                chunk[3] = adj.a;
+            });
     }
 }

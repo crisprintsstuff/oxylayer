@@ -1,5 +1,9 @@
+mod project;
+pub use project::{Effects, Project};
+
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
 use oxylayer_core::{Document, PixelBuffer};
+use serde::{de::DeserializeOwned, Serialize};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -31,18 +35,24 @@ impl ImageCodec {
     pub fn save_png<P: AsRef<Path>>(buffer: &PixelBuffer, path: P) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
-        let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec())
-            .expect("Valid buffer dimensions");
-        img.save_with_format(path, ImageFormat::Png)?;
-        Ok(())
+        let img: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
+        write_atomic(path.as_ref(), |file| {
+            img.write_to(file, ImageFormat::Png)?;
+            Ok(())
+        })
     }
 
     /// Saves PixelBuffer as JPEG
-    pub fn save_jpeg<P: AsRef<Path>>(buffer: &PixelBuffer, path: P, _quality: u8) -> Result<(), IoError> {
+    pub fn save_jpeg<P: AsRef<Path>>(
+        buffer: &PixelBuffer,
+        path: P,
+        _quality: u8,
+    ) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
-        let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec())
-            .expect("Valid buffer dimensions");
+        let img: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         // Convert to RGB for standard JPEG
         let rgb_img = DynamicImage::ImageRgba8(img).to_rgb8();
         rgb_img.save_with_format(path, ImageFormat::Jpeg)?;
@@ -53,8 +63,8 @@ impl ImageCodec {
     pub fn save_webp<P: AsRef<Path>>(buffer: &PixelBuffer, path: P) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
-        let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec())
-            .expect("Valid buffer dimensions");
+        let img: ImageBuffer<Rgba<u8>, _> =
+            ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         img.save_with_format(path, ImageFormat::WebP)?;
         Ok(())
     }
@@ -67,19 +77,47 @@ impl ProjectFile {
 
     /// Saves full non-destructive document to compressed `.oxy` archive
     pub fn save<P: AsRef<Path>>(doc: &Document, path: P) -> Result<(), IoError> {
-        let json_bytes = serde_json::to_vec(doc)?;
-        let compressed = zstd::encode_all(&json_bytes[..], 3)?;
-
-        let mut file = File::create(path)?;
-        file.write_all(Self::MAGIC)?;
-        file.write_all(&compressed)?;
-        file.flush()?;
-
-        Ok(())
+        Self::write(doc, path.as_ref())
     }
 
-    /// Loads document from `.oxy` archive
+    /// Load a layered document from an OXY1 archive.
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Document, IoError> {
+        Self::read(path.as_ref())
+    }
+
+    /// Save a project with the optional document effects.
+    pub fn save_project<P: AsRef<Path>>(project: &Project, path: P) -> Result<(), IoError> {
+        Self::write(project, path.as_ref())
+    }
+
+    /// Open a project. Older OXY1 documents default to disabled effects.
+    pub fn load_project<P: AsRef<Path>>(path: P) -> Result<Project, IoError> {
+        let project: Project = Self::read(path.as_ref())?;
+        let doc = &project.document;
+        let valid_buffer =
+            |buf: &PixelBuffer| pixel_bytes(buf.width(), buf.height()) == Some(buf.as_raw().len());
+        if pixel_bytes(doc.width, doc.height).is_none()
+            || doc.layers.iter().any(|layer| {
+                layer.as_raster().is_some_and(|buf| !valid_buffer(buf))
+                    || layer.mask.as_ref().is_some_and(|buf| !valid_buffer(buf))
+            })
+        {
+            return Err(IoError::InvalidFormat);
+        }
+        Ok(project)
+    }
+
+    fn write(value: &impl Serialize, path: &Path) -> Result<(), IoError> {
+        let json_bytes = serde_json::to_vec(value)?;
+        let compressed = zstd::encode_all(&json_bytes[..], 3)?;
+        write_atomic(path, |file| {
+            file.write_all(Self::MAGIC)?;
+            file.write_all(&compressed)?;
+            Ok(())
+        })
+    }
+
+    fn read<T: DeserializeOwned>(path: &Path) -> Result<T, IoError> {
         let mut file = File::open(path)?;
         let mut magic = [0u8; 4];
         file.read_exact(&mut magic)?;
@@ -92,8 +130,51 @@ impl ProjectFile {
         file.read_to_end(&mut compressed)?;
 
         let json_bytes = zstd::decode_all(&compressed[..])?;
-        let doc: Document = serde_json::from_slice(&json_bytes)?;
+        Ok(serde_json::from_slice(&json_bytes)?)
+    }
+}
 
-        Ok(doc)
+fn pixel_bytes(width: u32, height: u32) -> Option<usize> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)
+}
+
+fn write_atomic(
+    path: &Path,
+    write: impl FnOnce(&mut File) -> Result<(), IoError>,
+) -> Result<(), IoError> {
+    let directory = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+    write(temporary.as_file_mut())?;
+    temporary.as_file().sync_all()?;
+    temporary.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_atomic_write_preserves_the_previous_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preserved.oxy");
+        std::fs::write(&path, b"original").unwrap();
+
+        let result = write_atomic(&path, |file| {
+            file.write_all(b"partial")?;
+            Err(std::io::Error::other("interrupted write").into())
+        });
+
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

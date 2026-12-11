@@ -4,11 +4,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BrushSettings {
-    pub size: f32,       // Diameter in pixels
-    pub hardness: f32,   // 0.0 (fuzzy airbrush) to 1.0 (crisp edge)
-    pub opacity: f32,    // 0.0 to 1.0
-    pub flow: f32,       // 0.0 to 1.0
-    pub spacing: f32,    // Fraction of brush radius (default ~0.15)
+    pub size: f32,     // Diameter in pixels
+    pub hardness: f32, // 0.0 (fuzzy airbrush) to 1.0 (crisp edge)
+    pub opacity: f32,  // 0.0 to 1.0
+    pub flow: f32,     // 0.0 to 1.0
+    pub spacing: f32,  // Fraction of brush radius (default ~0.15)
     pub color: Rgba8,
     pub is_eraser: bool,
 }

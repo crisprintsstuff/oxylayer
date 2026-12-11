@@ -219,9 +219,21 @@ impl BlendMode {
                 (dst.b - src.b).max(0.0),
             ),
             BlendMode::Divide => (
-                if src.r > 1e-5 { (dst.r / src.r).min(1.0) } else { 1.0 },
-                if src.g > 1e-5 { (dst.g / src.g).min(1.0) } else { 1.0 },
-                if src.b > 1e-5 { (dst.b / src.b).min(1.0) } else { 1.0 },
+                if src.r > 1e-5 {
+                    (dst.r / src.r).min(1.0)
+                } else {
+                    1.0
+                },
+                if src.g > 1e-5 {
+                    (dst.g / src.g).min(1.0)
+                } else {
+                    1.0
+                },
+                if src.b > 1e-5 {
+                    (dst.b / src.b).min(1.0)
+                } else {
+                    1.0
+                },
             ),
             BlendMode::Hue => {
                 let (h_src, _, _, _) = src.to_hsl();

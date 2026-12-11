@@ -7,8 +7,10 @@ license.workspace = true
 
 [dependencies]
 oxylayer-core = { path = "../oxylayer-core" }
+oxylayer-filter = { path = "../oxylayer-filter" }
 image.workspace = true
 zstd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tempfile = "3"

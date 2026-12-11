@@ -1,6 +1,4 @@
-use oxylayer_core::{
-    BlendMode, Document, HistoryManager, Layer, PixelBuffer, Rgba32F, Rgba8,
-};
+use oxylayer_core::{BlendMode, Document, HistoryManager, Layer, PixelBuffer, Rgba32F, Rgba8};
 
 #[test]
 fn test_color_srgb_linear_roundtrip() {

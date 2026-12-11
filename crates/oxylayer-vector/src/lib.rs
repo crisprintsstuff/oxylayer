@@ -4,10 +4,23 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum VectorShape {
-    Rectangle { width: f64, height: f64, corner_radius: f64 },
-    Circle { radius: f64 },
-    Ellipse { rx: f64, ry: f64 },
-    Star { points: u32, inner_radius: f64, outer_radius: f64 },
+    Rectangle {
+        width: f64,
+        height: f64,
+        corner_radius: f64,
+    },
+    Circle {
+        radius: f64,
+    },
+    Ellipse {
+        rx: f64,
+        ry: f64,
+    },
+    Star {
+        points: u32,
+        inner_radius: f64,
+        outer_radius: f64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,7 +36,11 @@ pub struct VectorElement {
 impl VectorElement {
     pub fn new_rectangle(x: f64, y: f64, width: f64, height: f64, corner_radius: f64) -> Self {
         Self {
-            shape: VectorShape::Rectangle { width, height, corner_radius },
+            shape: VectorShape::Rectangle {
+                width,
+                height,
+                corner_radius,
+            },
             fill_color: Some(Rgba8::new(0, 122, 255, 255)), // System Blue
             stroke_color: Some(Rgba8::WHITE),
             stroke_width: 2.0,
@@ -43,9 +60,19 @@ impl VectorElement {
         }
     }
 
-    pub fn new_star(center_x: f64, center_y: f64, points: u32, inner_radius: f64, outer_radius: f64) -> Self {
+    pub fn new_star(
+        center_x: f64,
+        center_y: f64,
+        points: u32,
+        inner_radius: f64,
+        outer_radius: f64,
+    ) -> Self {
         Self {
-            shape: VectorShape::Star { points, inner_radius, outer_radius },
+            shape: VectorShape::Star {
+                points,
+                inner_radius,
+                outer_radius,
+            },
             fill_color: Some(Rgba8::new(255, 204, 0, 255)), // System Yellow
             stroke_color: Some(Rgba8::BLACK),
             stroke_width: 1.5,
@@ -57,8 +84,17 @@ impl VectorElement {
     /// Converts to kurbo BezPath
     pub fn to_bez_path(&self) -> BezPath {
         match &self.shape {
-            VectorShape::Rectangle { width, height, corner_radius } => {
-                let rect = Rect::new(self.pos_x, self.pos_y, self.pos_x + width, self.pos_y + height);
+            VectorShape::Rectangle {
+                width,
+                height,
+                corner_radius,
+            } => {
+                let rect = Rect::new(
+                    self.pos_x,
+                    self.pos_y,
+                    self.pos_x + width,
+                    self.pos_y + height,
+                );
                 if *corner_radius > 0.0 {
                     RoundedRect::from_rect(rect, *corner_radius).to_path(0.1)
                 } else {
@@ -71,13 +107,21 @@ impl VectorElement {
             VectorShape::Ellipse { rx, ry } => {
                 Ellipse::new(Point::new(self.pos_x, self.pos_y), (*rx, *ry), 0.0).to_path(0.1)
             }
-            VectorShape::Star { points, inner_radius, outer_radius } => {
+            VectorShape::Star {
+                points,
+                inner_radius,
+                outer_radius,
+            } => {
                 let mut path = BezPath::new();
                 let pts = *points.max(&3);
                 let step = std::f64::consts::PI / pts as f64;
 
                 for i in 0..(pts * 2) {
-                    let r = if i % 2 == 0 { *outer_radius } else { *inner_radius };
+                    let r = if i % 2 == 0 {
+                        *outer_radius
+                    } else {
+                        *inner_radius
+                    };
                     let angle = i as f64 * step - std::f64::consts::FRAC_PI_2;
                     let x = self.pos_x + r * angle.cos();
                     let y = self.pos_y + r * angle.sin();
@@ -103,19 +147,18 @@ impl VectorElement {
         let path = self.to_bez_path();
         let bbox = path.bounding_box();
         let min_x = (bbox.x0 - self.stroke_width).floor().max(0.0) as u32;
-        let max_x = (bbox.x1 + self.stroke_width).ceil().min(target.width() as f64 - 1.0) as u32;
+        let max_x = (bbox.x1 + self.stroke_width)
+            .ceil()
+            .min(target.width() as f64 - 1.0) as u32;
         let min_y = (bbox.y0 - self.stroke_width).floor().max(0.0) as u32;
-        let max_y = (bbox.y1 + self.stroke_width).ceil().min(target.height() as f64 - 1.0) as u32;
+        let max_y = (bbox.y1 + self.stroke_width)
+            .ceil()
+            .min(target.height() as f64 - 1.0) as u32;
 
         let fill_color = self.fill_color.map(|c| c.to_f32());
 
         // 2x2 sub-pixel super-sampling for anti-aliasing
-        let sub_offsets = [
-            (0.25, 0.25),
-            (0.75, 0.25),
-            (0.25, 0.75),
-            (0.75, 0.75),
-        ];
+        let sub_offsets = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
 
         for y in min_y..=max_y {
             for x in min_x..=max_x {
