@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Adjust exposure, tone and color on one image layer or the whole canvas. Compare edits against the original and preview changes in layer thumbnails.
+- Edit Levels and RGB or individual channel Curves over a histogram. Stack, reorder, mix and bypass these controls alongside Gaussian blur, Sharpen, Pixelate and Vignette.
+- Save layer and canvas effects in editable OXY1 projects. Preserve existing canvas vignette rendering and allow continuous intensity changes. Keep transparent edges free of hidden colors when blurring and pixelating.
+
 - Select rectangles, ellipses or freehand areas, feather and invert the selection, and constrain brush, eraser and clear operations to it.
 - Create editable raster layer masks from selections or paint on a white mask. Masks follow transformed layers and persist in OXY1 projects.
 - Preview and apply a crop with a thirds grid, corner handles, aspect ratios or selection bounds. Keep off-canvas pixels and undo canvas size changes.

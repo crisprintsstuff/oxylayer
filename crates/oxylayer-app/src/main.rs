@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 mod arrange;
 mod crop;
+mod enhance;
 mod inspector;
 mod layer_ui;
 #[cfg(target_os = "macos")]
@@ -45,6 +46,7 @@ pub struct OxyLayerApp {
     rendered: Option<PixelBuffer>,
     brush_settings: BrushSettings,
     effects: Effects,
+    enhance: enhance::Enhance,
     saved_project: Project,
     project_path: Option<PathBuf>,
     recent_projects: Vec<PathBuf>,
@@ -122,6 +124,7 @@ impl OxyLayerApp {
                 is_eraser: false,
             },
             effects,
+            enhance: Default::default(),
             saved_project,
             project_path: None,
             recent_projects,
@@ -429,11 +432,21 @@ impl OxyLayerApp {
 
     /// Rerenders the document layer composite into an egui TextureHandle
     fn update_texture(&mut self, ctx: &egui::Context) {
-        let preview = self.gesture.is_some() && ctx.input(|i| i.pointer.primary_down());
+        let preview = (self.gesture.is_some() || self.editing_control)
+            && ctx.input(|i| i.pointer.primary_down());
+        let mut view = self.snapshot();
+        if self.enhance.comparing {
+            if self.enhance.canvas {
+                view.effects = Effects::default();
+            } else if let Some(layer) = view.document.selected_layer_mut() {
+                layer.effects.clear();
+                layer.adjustments = Default::default();
+            }
+        }
         let composite = if preview {
-            self.effects.render_preview(&self.document, 640)
+            view.effects.render_preview(&view.document, 640)
         } else {
-            self.effects.render(&self.document)
+            view.effects.render(&view.document)
         };
 
         let w = composite.width() as usize;
@@ -707,7 +720,10 @@ impl eframe::App for OxyLayerApp {
 
                 // A gesture may stop between motion events. Always restore the
                 // full-resolution canvas on release, even at the same position.
-                if self.gesture.is_some() && !ctx.input(|i| i.pointer.primary_down()) {
+                if (self.gesture.is_some() || self.editing_control || self.enhance.comparing)
+                    && !ctx.input(|i| i.pointer.primary_down())
+                {
+                    self.enhance.comparing = false;
                     self.needs_recomposite = true;
                 }
                 // Recomposite document if needed

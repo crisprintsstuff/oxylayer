@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine and Crop are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop and Adjust & Enhance are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -46,11 +46,25 @@ Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. The 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
+## Adjust & Enhance
+
+Select an unlocked image layer and open **Color Adjustments**. Start with exposure, highlights and shadows. Choose **Layer** to edit just that image or **Canvas** to finish the whole composition. Press and hold **Hold to compare** to see the result without the current target’s edits.
+
+![Curves and a vignette applied to a mountain illustration in the Effects inspector](docs/images/curves.png)
+
+- **Levels** sets the input black and white points, midtone gamma and output range. The histogram samples the visible canvas output.
+- **Curves** adjusts RGB together or red, green and blue separately. Click to add a point, drag to move it and right-click an interior point to remove it. Use **Reset channel** to start that channel over.
+- **Effects** runs from top to bottom. Use **+ Add effect** for another Levels or Curves entry, Gaussian blur, Sharpen, Pixelate or Vignette. Reorder with the arrows, uncheck an effect to bypass it or lower **Mix** to blend it with the previous result.
+
+Layer color adjustments and effects run before the layer mask, transform and blend. Canvas vignette and focus run after compositing, followed by canvas color adjustments and the canvas stack. A slider drag previews at reduced resolution on large images and counts as one undo step.
+
+Save an **.oxy** project to keep the original pixels and editable settings. Older OXY1 projects open with their existing canvas effects. Older builds may discard new settings if they resave the file. **Export PNG** uses the full-resolution result.
+
 ## Editor
 
 - **Layers** shows previews in stacking order. Drag a name to reorder, double-click to rename or right-click for layer actions. Click the circle to change visibility or the padlock to prevent editing. Drag the opacity value or click to type a percentage.
 - **Arrange** selects the top visible unlocked layer with a nontransparent pixel at the pointer. Use the Layers panel to select empty layers. Hold Alt (Option on macOS) to bypass snapping. Escape cancels a drag. Large canvases preview at reduced resolution during a drag and return to full resolution on release.
-- **Inspector** follows the active tool. Effects and Color Adjustments affect the entire composition. Undo and redo cover strokes, layer edits, transforms and effects together.
+- **Inspector** follows the active tool. Undo and redo cover strokes, layer edits, transforms and effects together.
 - **View** offers Fit Canvas, 100% Zoom and controls to reopen Layers or Inspector. **File → Recent Projects** remembers the last eight opened or saved projects locally.
 
 | Action | Windows and Linux | macOS |

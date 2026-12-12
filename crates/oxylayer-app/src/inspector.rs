@@ -423,47 +423,6 @@ impl OxyLayerApp {
             response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
     }
-
-    fn effects_controls(&mut self, ui: &mut egui::Ui) {
-        let before = self.snapshot();
-        let e = &mut self.effects;
-        ui.weak("Applies to the whole canvas");
-        if self.active_tool == ActiveTool::Effects {
-            ui.checkbox(&mut e.vignette_enabled, "Vignette");
-            if e.vignette_enabled {
-                ui.add(egui::Slider::new(&mut e.vignette_radius, 0.0..=1.).text("Radius"));
-                ui.add(egui::Slider::new(&mut e.vignette_intensity, 0.0..=1.).text("Intensity"));
-                ui.add(egui::Slider::new(&mut e.vignette_falloff, 0.0..=1.).text("Falloff"));
-            }
-            ui.separator();
-            ui.checkbox(&mut e.focus_enabled, "Focus");
-            if e.focus_enabled {
-                ui.add(
-                    egui::Slider::new(&mut e.focus_blur, 0.0..=20.)
-                        .text("Blur")
-                        .suffix(" px"),
-                );
-                ui.add(egui::Slider::new(&mut e.focus_transition, 0.0..=1.).text("Transition"));
-            }
-        } else {
-            let c = &mut e.color_adjustments;
-            ui.add(
-                egui::Slider::new(&mut c.exposure, -3.0..=3.)
-                    .text("Exposure")
-                    .suffix(" EV"),
-            );
-            ui.add(egui::Slider::new(&mut c.brightness, -0.8..=0.8).text("Brightness"));
-            ui.add(egui::Slider::new(&mut c.contrast, -0.8..=0.8).text("Contrast"));
-            ui.add(egui::Slider::new(&mut c.saturation, -1.0..=1.).text("Saturation"));
-            ui.add(egui::Slider::new(&mut c.temperature, -1.0..=1.).text("Temperature"));
-            if ui.button("Reset adjustments").clicked() {
-                *c = Default::default();
-            }
-        }
-        if self.effects != before.effects {
-            self.record_control(&before, ui.ctx());
-        }
-    }
 }
 
 #[cfg(test)]

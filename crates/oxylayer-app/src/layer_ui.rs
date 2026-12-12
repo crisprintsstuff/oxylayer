@@ -23,12 +23,18 @@ pub(super) enum Action {
     Reorder(LayerId),
 }
 
-fn thumbnail(ctx: &egui::Context, buffer: &PixelBuffer, mask: bool) -> egui::TextureHandle {
+fn thumbnail(
+    ctx: &egui::Context,
+    buffer: &PixelBuffer,
+    layer: Option<&Layer>,
+) -> egui::TextureHandle {
     let scale = 64. / buffer.width().max(buffer.height()) as f32;
     let w = (buffer.width() as f32 * scale).round().max(1.) as u32;
     let h = (buffer.height() as f32 * scale).round().max(1.) as u32;
     let mut small = buffer.resize_bilinear(w, h);
-    if mask {
+    if let Some(layer) = layer {
+        layer.apply_effects(&mut small, scale.min(1.));
+    } else {
         for px in small.as_raw_mut().as_chunks_mut::<4>().0 {
             let a = px[3];
             *px = [a, a, a, 255];
@@ -212,7 +218,7 @@ impl OxyLayerApp {
                                         let tex = self
                                             .thumbnails
                                             .entry(id)
-                                            .or_insert_with(|| thumbnail(ui.ctx(), b, false));
+                                            .or_insert_with(|| thumbnail(ui.ctx(), b, Some(layer)));
                                         let preview = egui::Image::new((tex.id(), tex.size_vec2()))
                                             .fit_to_exact_size(Vec2::splat(32.))
                                             .maintain_aspect_ratio(true)
@@ -225,7 +231,7 @@ impl OxyLayerApp {
                                         let tex = self
                                             .mask_previews
                                             .entry(id)
-                                            .or_insert_with(|| thumbnail(ui.ctx(), mask, true));
+                                            .or_insert_with(|| thumbnail(ui.ctx(), mask, None));
                                         let active = self.select.editing == Some(id);
                                         let row = ui
                                             .add(
@@ -271,10 +277,17 @@ impl OxyLayerApp {
                                         }
                                     } else {
                                         let selected = self.document.selected_layer_id == Some(id);
+                                        let name = if !layer.effects.is_empty()
+                                            || !layer.adjustments.is_identity()
+                                        {
+                                            format!("fx  ·  {}", layer.name)
+                                        } else {
+                                            layer.name.clone()
+                                        };
                                         let row = ui
                                             .add_sized(
                                                 [width, 32.],
-                                                egui::Button::selectable(selected, &layer.name)
+                                                egui::Button::selectable(selected, name)
                                                     .truncate()
                                                     .sense(egui::Sense::click_and_drag()),
                                             )

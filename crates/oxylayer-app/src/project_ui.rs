@@ -306,6 +306,7 @@ impl OxyLayerApp {
         self.document_dirty = false;
         self.history.clear();
         self.select = Default::default();
+        self.enhance = Default::default();
         self.crop = Default::default();
         self.thumbnails.clear();
         self.mask_previews.clear();
