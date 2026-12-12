@@ -340,7 +340,13 @@ impl TextData {
             .filter(|_| track.is_some())
             .map_or(Vec2::new(width, height), |b| b.size);
         TextLayout {
-            drawing: Drawing::new(pen.path.finish(), size.x, size.y, self.color, self.style),
+            drawing: Drawing::new(
+                pen.path.finish(),
+                size.x,
+                size.y,
+                self.color,
+                self.style.clone(),
+            ),
             carets,
         }
     }

@@ -1,13 +1,16 @@
 use kurbo::{BezPath, Circle, Ellipse, Point, Rect, RoundedRect, Shape};
 use oxylayer_pixels::{PixelBuffer, Rgba8};
 mod design;
+mod fill;
+mod lighting;
+pub use fill::{ColorStop, Gradient, GradientKind, Pattern, PatternKind, Spread};
 mod path;
 pub use path::{Command, NodeEdit, PathData};
 mod boolean;
 pub use boolean::Boolean;
 mod fonts;
 mod text;
-pub use design::{Drawing, Gradient, Outline, Shadow, ShapeData, Style};
+pub use design::{Drawing, Outline, Shadow, ShapeData, StrokePosition, Style};
 pub use fonts::{system_fonts, Typeface};
 use serde::{Deserialize, Serialize};
 pub use text::{Alignment, Caret, Font, TextData, TextLayout};

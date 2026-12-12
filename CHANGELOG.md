@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Edit linear, radial and angular gradients on text and shapes. Drag endpoints and stops on the canvas, adjust stop opacity and choose presets or repeating patterns.
+- Position strokes inside, outside or centered. Add inner shadows and outer glows. Copy, paste and clear styles without flattening the layer.
+- Preserve supported linear and centered radial gradients in SVG, including stop positions, opacity and spread. Keep older two-color OXY1 gradients editable.
+
 - Search installed fonts, preview text and save favorites. Preserve font requests in OXY1 projects and warn when a bundled substitute is needed.
 - Select and edit text on the canvas. Resize auto-height text boxes and adjust kerning, baseline shift and paragraph spacing. Scroll the font list and inspector without zooming the canvas.
 - Place live type on a copy of a shape’s first contour, adjust the baseline with the node tools and convert lettering to editable outlines.

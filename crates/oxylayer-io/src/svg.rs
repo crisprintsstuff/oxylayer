@@ -3,14 +3,18 @@ mod write;
 use crate::{IoError, Project};
 use glam::Vec2;
 use oxylayer_core::{Document, Layer, LayerKind, Rgba8};
-use oxylayer_vector::{Gradient, Outline, PathData, ShapeData, Style, VectorShape};
+use oxylayer_vector::{
+    ColorStop, Gradient, GradientKind, Outline, PathData, ShapeData, Spread, StrokePosition, Style,
+    VectorShape,
+};
 use std::{fs::File, io::Read, path::Path};
 use usvg::{roxmltree, Group, Node, Paint};
 
 const LIMIT: u64 = 8 * 1024 * 1024;
 const COMPLEX: IoError = IoError::Svg("Artwork exceeds the SVG size or complexity limits");
-const UNSUPPORTED: IoError =
-    IoError::Svg("Use paths and basic shapes with solid colors or two-stop linear gradients");
+const UNSUPPORTED: IoError = IoError::Svg(
+    "Use paths and basic shapes with solid colors, linear or centered radial gradients",
+);
 
 pub(super) fn open(path: &Path, title: &str) -> Result<Project, IoError> {
     let mut bytes = Vec::new();
@@ -33,8 +37,8 @@ pub(super) fn open(path: &Path, title: &str) -> Result<Project, IoError> {
         }
         match element.tag_name().name() {
             "svg" | "g" | "path" | "rect" | "line" | "circle" | "ellipse" | "polygon"
-            | "polyline" | "defs" | "linearGradient" | "stop" | "title" | "desc" | "style"
-            | "metadata" => {}
+            | "polyline" | "defs" | "linearGradient" | "radialGradient" | "stop" | "title"
+            | "desc" | "style" | "metadata" => {}
             "text" | "tspan" => {
                 return Err(IoError::Svg("Convert text to outlines before importing"))
             }
@@ -159,6 +163,76 @@ fn rgba(c: usvg::Color, alpha: f32) -> Rgba8 {
     Rgba8::new(c.red, c.green, c.blue, (alpha * 255.).round() as u8)
 }
 
+fn gradient(p: &usvg::Path, paint: &Paint, opacity: f32) -> Result<(Rgba8, Gradient), IoError> {
+    let (base, kind, from, axis): (&usvg::BaseGradient, _, _, _) = match paint {
+        Paint::LinearGradient(g) => (
+            g,
+            GradientKind::Linear,
+            Vec2::new(g.x1(), g.y1()),
+            Vec2::new(g.x2() - g.x1(), g.y2() - g.y1()),
+        ),
+        Paint::RadialGradient(g) if g.fx() == g.cx() && g.fy() == g.cy() => (
+            g,
+            GradientKind::Radial,
+            Vec2::new(g.cx(), g.cy()),
+            Vec2::X * g.r().get(),
+        ),
+        _ => return Err(UNSUPPORTED),
+    };
+    let t = base.transform();
+    let matrix = glam::Mat2::from_cols(Vec2::new(t.sx, t.ky), Vec2::new(t.kx, t.sy));
+    let a = matrix * from + Vec2::new(t.tx, t.ty);
+    let mut aspect = 1.;
+    let direction = if kind == GradientKind::Linear {
+        // Gradient values are constant along the transformed perpendicular.
+        // Projecting onto its normal also handles non-square SVG object boxes.
+        let normal = (matrix * axis.perp()).perp().normalize_or_zero();
+        normal * normal.dot(matrix * axis)
+    } else {
+        let x = matrix * axis;
+        let y = matrix * axis.perp();
+        if x.normalize().dot(y.normalize()).abs() > 1e-5 {
+            return Err(UNSUPPORTED);
+        }
+        aspect = y.length() / x.length();
+        x
+    };
+    let stops = base.stops();
+    let first = stops.first().ok_or(UNSUPPORTED)?;
+    let last = stops.last().ok_or(UNSUPPORTED)?;
+    let color = |s: &usvg::Stop| rgba(s.color(), opacity * s.opacity().get());
+    let mut g = Gradient {
+        end: color(last),
+        kind,
+        aspect,
+        spread: match base.spread_method() {
+            usvg::SpreadMethod::Pad => Spread::Pad,
+            usvg::SpreadMethod::Repeat => Spread::Repeat,
+            usvg::SpreadMethod::Reflect => Spread::Reflect,
+        },
+        ..Default::default()
+    };
+    for (i, s) in stops.iter().enumerate() {
+        let position = s.offset().get();
+        if (i == 0 && position == 0.) || (i + 1 == stops.len() && position == 1.) {
+            continue;
+        }
+        if g.stops.len() >= Gradient::MAX_INTERIOR {
+            return Err(IoError::Svg(
+                "Use up to 16 gradient stops including both endpoints",
+            ));
+        }
+        g.stops.push(ColorStop {
+            position,
+            color: color(s),
+        });
+    }
+    if !g.place(p.data().bounds(), [a, a + direction]) || !g.valid() {
+        return Err(UNSUPPORTED);
+    }
+    Ok((color(first), g))
+}
+
 fn path_layer(p: &usvg::Path, number: usize) -> Result<Layer, IoError> {
     let mut color = Rgba8::TRANSPARENT;
     let mut style = Style::default();
@@ -166,18 +240,10 @@ fn path_layer(p: &usvg::Path, number: usize) -> Result<Layer, IoError> {
         let opacity = fill.opacity().get();
         match fill.paint() {
             Paint::Color(c) => color = rgba(*c, opacity),
-            Paint::LinearGradient(g) if g.stops().len() == 2 => {
-                let start = &g.stops()[0];
-                let end = &g.stops()[1];
-                let mut a = tiny_skia::Point::from_xy(g.x1(), g.y1());
-                let mut b = tiny_skia::Point::from_xy(g.x2(), g.y2());
-                g.transform().map_point(&mut a);
-                g.transform().map_point(&mut b);
-                color = rgba(start.color(), opacity * start.opacity().get());
-                style.gradient = Some(Gradient {
-                    end: rgba(end.color(), opacity * end.opacity().get()),
-                    angle: (b.y - a.y).atan2(b.x - a.x).to_degrees(),
-                });
+            Paint::LinearGradient(_) | Paint::RadialGradient(_) => {
+                let (start, g) = gradient(p, fill.paint(), opacity)?;
+                color = start;
+                style.gradient = Some(g);
             }
             _ => return Err(UNSUPPORTED),
         }

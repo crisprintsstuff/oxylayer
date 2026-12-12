@@ -1,3 +1,4 @@
+mod appearance;
 mod combine;
 mod fonts;
 mod nodes;
@@ -68,6 +69,7 @@ pub(super) struct Design {
     focus: Option<LayerId>,
     typing: Option<LayerId>,
     type_tool: type_tool::TypeTool,
+    appearance: appearance::Editor,
 }
 
 impl Design {
@@ -77,6 +79,7 @@ impl Design {
         self.pen = Default::default();
         self.node = None;
         self.type_tool.reset();
+        self.appearance.reset();
         self.focus = None;
         self.typing = None;
     }
@@ -173,6 +176,12 @@ impl OxyLayerApp {
             self.design.start = None;
             self.design.node = None;
             self.design.type_tool.cancel_drag();
+            if escape {
+                self.design.appearance.reset();
+            }
+            return;
+        }
+        if self.gradient_canvas(response, painter, canvas) {
             return;
         }
         if self.active_tool == ActiveTool::Text && self.text_overlay(response, painter, canvas) {
@@ -322,11 +331,15 @@ impl OxyLayerApp {
                 if edited.name == title(&old) {
                     edited.name = title(&t.text);
                 }
-                style_controls(ui, &mut t.color, &mut t.style);
+                self.design
+                    .appearance
+                    .controls(ui, layer.id, &mut t.color, &mut t.style);
             }
             LayerKind::Shape(s) => {
                 geometry(ui, &mut s.shape);
-                style_controls(ui, &mut s.color, &mut s.style);
+                self.design
+                    .appearance
+                    .controls(ui, layer.id, &mut s.color, &mut s.style);
             }
             _ => {}
         });
@@ -552,90 +565,6 @@ fn toggle<T>(ui: &mut egui::Ui, label: &str, value: &mut Option<T>, default: T) 
     let mut active = value.is_some();
     if ui.checkbox(&mut active, label).changed() {
         *value = active.then_some(default);
-    }
-}
-
-fn style_controls(ui: &mut egui::Ui, fill: &mut Rgba8, s: &mut Style) {
-    ui.separator();
-    ui.horizontal(|ui| {
-        ui.strong("Fill");
-        swatch(ui, fill);
-        toggle(
-            ui,
-            "Gradient",
-            &mut s.gradient,
-            Gradient {
-                end: Rgba8::new(255, 184, 78, 255),
-                angle: 45.,
-            },
-        );
-        if let Some(g) = &mut s.gradient {
-            swatch(ui, &mut g.end);
-        }
-    });
-    if let Some(g) = &mut s.gradient {
-        ui.add(
-            egui::Slider::new(&mut g.angle, -180.0..=180.)
-                .suffix("°")
-                .text("Angle"),
-        );
-    }
-    ui.horizontal(|ui| {
-        toggle(
-            ui,
-            "Stroke",
-            &mut s.stroke,
-            Outline {
-                color: Rgba8::new(34, 31, 60, 255),
-                width: 2.,
-            },
-        );
-        if let Some(line) = &mut s.stroke {
-            swatch(ui, &mut line.color);
-        }
-    });
-    if let Some(line) = &mut s.stroke {
-        ui.add(
-            egui::Slider::new(&mut line.width, 0.1..=64.)
-                .suffix(" px")
-                .text("Width"),
-        );
-    }
-    ui.horizontal(|ui| {
-        toggle(
-            ui,
-            "Shadow",
-            &mut s.shadow,
-            Shadow {
-                color: Rgba8::new(0, 0, 0, 145),
-                offset: Vec2::new(4., 8.),
-                blur: 10.,
-            },
-        );
-        if let Some(shadow) = &mut s.shadow {
-            swatch(ui, &mut shadow.color);
-        }
-    });
-    if let Some(shadow) = &mut s.shadow {
-        ui.horizontal(|ui| {
-            ui.label("X");
-            ui.add(
-                egui::DragValue::new(&mut shadow.offset.x)
-                    .range(-512.0..=512.)
-                    .suffix(" px"),
-            );
-            ui.label("Y");
-            ui.add(
-                egui::DragValue::new(&mut shadow.offset.y)
-                    .range(-512.0..=512.)
-                    .suffix(" px"),
-            );
-        });
-        ui.add(
-            egui::Slider::new(&mut shadow.blur, 0.0..=64.)
-                .suffix(" px")
-                .text("Blur"),
-        );
     }
 }
 
