@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <defs>
+    <radialGradient id="afterglow" cx=".49" cy=".53" r=".7">
+      <stop offset="0" stop-color="#ffcf89"/>
+      <stop offset=".28" stop-color="#ff8262"/>
+      <stop offset=".52" stop-color="#ce4e89"/>
+      <stop offset=".79" stop-color="#573986"/>
+      <stop offset="1" stop-color="#201e55"/>
+    </radialGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffd3"/>
+      <stop offset=".56" stop-color="#ffdf84"/>
+      <stop offset="1" stop-color="#ff8b52"/>
+    </linearGradient>
+    <linearGradient id="range" x1="0" y1="0" x2=".28" y2="1">
+      <stop offset="0" stop-color="#81337d"/>
+      <stop offset=".52" stop-color="#b94677"/>
+      <stop offset="1" stop-color="#fc826f"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffa36b"/>
+      <stop offset=".33" stop-color="#e05c91"/>
+      <stop offset=".63" stop-color="#8a4f9c"/>
+      <stop offset="1" stop-color="#373072"/>
+    </linearGradient>
+    <linearGradient id="glitter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff0a8"/>
+      <stop offset=".48" stop-color="#ffcd89" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#ffd4ae" stop-opacity=".18"/>
+    </linearGradient>
+  </defs>
+  <rect id="Twilight" width="800" height="800" fill="url(#afterglow)"/>
+  <g id="Stars" fill="#ffefc7">
+    <path id="North" d="M208 76Q210 97 225 98Q210 99 208 120Q206 99 191 98Q206 97 208 76Z"/>
+    <path id="East" d="M639 157Q641 175 655 177Q641 179 639 197Q637 179 623 177Q637 175 639 157Z"/>
+    <path id="Dust" d="M106 149h4v4h-4z M342 68h3v3h-3z M502 116h5v5h-5z M596 62h4v4h-4z M712 113h3v3h-3z M274 178h4v4h-4z M131 235h4v4h-4z M747 201h4v4h-4z M406 96h3v3h-3z"/>
+  </g>
+  <circle id="Halo" cx="396" cy="344" r="203" fill="#ffdf95" fill-opacity=".14"/>
+  <circle id="Sun" cx="396" cy="344" r="166" fill="url(#light)"/>
+  <path id="Clouds" d="M0 283Q40 280 78 268Q101 260 119 269Q139 277 202 283Z M543 256Q581 253 610 246Q642 239 670 247Q690 254 749 256Z M126 310Q174 298 202 300L309 310Z" fill="#ffdbad" fill-opacity=".48"/>
+  <path id="Peaks" d="M0 300L137 348L193 333L260 377L312 369L393 416L457 390L516 341L549 348L656 280L690 294L800 244V495H0Z" fill="url(#range)"/>
+  <path id="Foothills" d="M0 343Q79 321 167 390T329 441L435 470Q518 411 581 409T698 367L800 305V498H0Z" fill="#783779"/>
+  <path id="Lake" d="M0 485H800V800H0Z" fill="url(#water)"/>
+  <path id="Reflections" fill="url(#glitter)" d="M262 486H543L518 493H278Z M308 501H498L458 508H298Z M261 519H452L495 524H307Z M362 533H529L492 540H346Z M275 553H455L425 559H294Z M427 562H511L488 567H408Z M319 578H512L409 586H300Z M269 596H397L362 603H284Z M369 613H484L507 619H363Z M307 633H461L412 642H291Z M409 660H530L492 666H387Z M317 688H450L372 694H325Z M396 720H487L442 724H387Z"/>
+  <path id="Shore" fill="#422862" d="M0 362L92 402L137 431L230 445L251 458L340 470L390 485H0Z M800 369Q745 412 692 411T590 449L476 469L437 485H800Z"/>
+  <path id="Islands" fill="#302357" d="M0 441L54 463L163 483L196 492L298 502H0Z M800 434L729 469L582 495L637 500L526 511H800Z"/>
+  <path id="Headlands" fill="#201c49" d="M0 534L201 574L121 582L216 603L59 619L0 615Z M800 515L686 542L593 556L747 564L669 580L800 587Z"/>
+  <path id="Pines" fill="#151533" d="M0 800V590L59 620L74 567L57 571L76 533L65 536L86 475L106 538L95 532L116 576L101 570L121 634L145 643L163 602L153 606L174 546L193 607L183 603L209 660L243 677L340 717L236 717L479 800Z M800 800V552L781 579L751 495L770 501L742 436L756 441L724 343L693 441L706 436L675 507L698 496L658 595L609 626L594 574L604 580L581 516L559 581L569 577L541 648L429 691L570 687L497 719L656 708L483 757L361 800Z"/>
+</svg>

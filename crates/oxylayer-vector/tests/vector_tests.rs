@@ -62,6 +62,7 @@ fn gradient_stroke_and_shadow_are_local_and_not_clipped() {
     shape.style.gradient = Some(Gradient {
         end: Rgba8::BLUE,
         angle: 0.,
+        ..Default::default()
     });
     shape.style.stroke = Some(Outline {
         color: Rgba8::WHITE,

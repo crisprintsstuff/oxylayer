@@ -45,3 +45,9 @@ The [SVG 2 specification](https://www.w3.org/TR/SVG2/) describes path commands, 
 [fontdb 0.24](https://docs.rs/fontdb/0.24.0/fontdb/) discovers installed faces using the filesystem and the Rust [fontconfig-parser](https://docs.rs/fontconfig-parser/) on supported systems. The project stores OpenType [PostScript names](https://learn.microsoft.com/en-us/typography/opentype/spec/name) (name ID 6). HarfRust applies the [kern feature](https://learn.microsoft.com/en-us/typography/opentype/spec/features_ko#tag-kern) and provides cluster indices and advances. The editor maps those clusters to character selections and positions outlines along a flattened Kurbo contour.
 
 The curved title screenshot uses the original Orchard illustration with a copy of its sky circle as the baseline and the bundled Ubuntu Light face. No system font files are included.
+
+## Fills and layer styles
+
+The [SVG 2 paint servers specification](https://www.w3.org/TR/SVG2/pservers.html) defines gradient units, transforms, stop offsets and spread methods. The SVG reader uses the resolved gradient geometry from usvg. The editor expresses the handles relative to the local outline and uses the same geometry for tiny-skia rendering and SVG export.
+
+The [Solstice illustration](../crates/oxylayer-io/tests/fixtures/Solstice.svg) is original SVG artwork for this project. It exercises multicolor linear and radial gradients, partially transparent stops, silhouettes and group placement. The screenshot shows a radial gradient added to the sun with the editor's canvas handles. Pattern tiles, angular paint, lighting and the four palette presets are generated locally in Rust.

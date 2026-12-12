@@ -1,17 +1,16 @@
-use crate::{VectorElement, VectorShape};
+use crate::{Gradient, GradientKind, Pattern, VectorElement, VectorShape};
 use glam::Vec2;
 use kurbo::PathEl;
 use oxylayer_pixels::{PixelBuffer, Rgba8};
 use serde::{Deserialize, Serialize};
-use tiny_skia::{
-    Color, FillRule, GradientStop, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point,
-    SpreadMode, Stroke, Transform,
-};
+use tiny_skia::{Color, FillRule, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Gradient {
-    pub end: Rgba8,
-    pub angle: f32,
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub enum StrokePosition {
+    #[default]
+    Center,
+    Inside,
+    Outside,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Outline {
@@ -24,8 +23,13 @@ pub struct Shadow {
     pub offset: Vec2,
     pub blur: f32,
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Style {
+    pub pattern: Option<Pattern>,
+    pub stroke_position: StrokePosition,
+    pub inner_shadow: Option<Shadow>,
+    pub glow: Option<Outline>,
     pub gradient: Option<Gradient>,
     pub stroke: Option<Outline>,
     pub shadow: Option<Shadow>,
@@ -60,14 +64,18 @@ pub(crate) fn from_bezier(path: &kurbo::BezPath) -> Option<Path> {
 impl Style {
     pub fn valid(&self) -> bool {
         self.stroke.is_none_or(|s| (0.1..=64.).contains(&s.width))
-            && self
-                .gradient
-                .is_none_or(|g| (-180.0..=180.).contains(&g.angle))
-            && self.shadow.is_none_or(|s| {
-                s.offset.is_finite()
-                    && s.offset.abs().max_element() <= 512.
-                    && (0.0..=64.).contains(&s.blur)
-            })
+            && self.glow.is_none_or(|s| (1.0..=128.).contains(&s.width))
+            && self.gradient.as_ref().is_none_or(Gradient::valid)
+            && self.pattern.as_ref().is_none_or(Pattern::valid)
+            && !(self.gradient.is_some() && self.pattern.is_some())
+            && [self.shadow, self.inner_shadow]
+                .into_iter()
+                .flatten()
+                .all(|s| {
+                    s.offset.is_finite()
+                        && s.offset.abs().max_element() <= 512.
+                        && (0.0..=64.).contains(&s.blur)
+                })
     }
 }
 
@@ -124,14 +132,14 @@ impl ShapeData {
             width as f32,
             height as f32,
             self.color,
-            self.style,
+            self.style.clone(),
         );
         drawing.rule = fill_rule(&self.shape);
         drawing
     }
 }
 
-fn color(c: Rgba8) -> Color {
+pub(crate) fn color(c: Rgba8) -> Color {
     Color::from_rgba8(c.r, c.g, c.b, c.a)
 }
 
@@ -147,43 +155,52 @@ fn draw(
     map: &mut Pixmap,
     path: &Path,
     fill: Option<Rgba8>,
-    style: Style,
+    style: &Style,
     transform: Transform,
     rule: FillRule,
 ) {
     let mut paint = Paint::default();
     if let Some(fill) = fill {
-        paint.set_color(color(fill));
-        if let Some(g) = style.gradient {
-            let bounds = path.bounds();
-            let center = Vec2::new(bounds.x(), bounds.y())
-                + Vec2::new(bounds.width(), bounds.height()) * 0.5;
-            let axis = Vec2::from_angle(g.angle.to_radians());
-            let delta = axis * axis.abs().dot(Vec2::new(bounds.width(), bounds.height())) * 0.5;
-            let point = |v: Vec2| Point::from_xy(v.x, v.y);
-            if let Some(shader) = LinearGradient::new(
-                point(center - delta),
-                point(center + delta),
-                vec![
-                    GradientStop::new(0., color(fill)),
-                    GradientStop::new(1., color(g.end)),
-                ],
-                SpreadMode::Pad,
-                Transform::identity(),
-            ) {
-                paint.shader = shader;
-            }
+        let procedural = style.pattern.is_some()
+            || style
+                .gradient
+                .as_ref()
+                .is_some_and(|g| g.kind == GradientKind::Angular);
+        paint.set_color(if procedural {
+            Color::WHITE
+        } else {
+            color(fill)
+        });
+        if let Some(shader) = style
+            .gradient
+            .as_ref()
+            .and_then(|g| g.shader(fill, path.bounds()))
+        {
+            paint.shader = shader;
         }
         map.fill_path(path, &paint, rule, transform, None);
+        if procedural {
+            crate::fill::paint_pixels(map, style, fill, path.bounds(), transform);
+        }
     }
     if let Some(line) = style.stroke.filter(|s| s.width > 0.) {
+        let mask = if style.stroke_position == StrokePosition::Center {
+            None
+        } else {
+            let mut mask = tiny_skia::Mask::new(map.width(), map.height()).unwrap();
+            mask.fill_path(path, rule, true, transform);
+            if style.stroke_position == StrokePosition::Outside {
+                mask.invert();
+            }
+            Some(mask)
+        };
         paint.set_color(color(line.color));
         let stroke = Stroke {
-            width: line.width,
+            width: line.width * if mask.is_some() { 2. } else { 1. },
             line_join: tiny_skia::LineJoin::Round,
             ..Default::default()
         };
-        map.stroke_path(path, &paint, &stroke, transform, None);
+        map.stroke_path(path, &paint, &stroke, transform, mask.as_ref());
     }
 }
 
@@ -213,7 +230,7 @@ pub(crate) fn paint_element(element: &VectorElement, target: &mut PixelBuffer) {
         &mut map,
         &path,
         element.fill_color,
-        Style {
+        &Style {
             stroke,
             ..Default::default()
         },
@@ -285,7 +302,12 @@ impl Drawing {
         style: Style,
     ) -> Self {
         let dimensions = Vec2::new(width, height).max(Vec2::ONE);
-        let mut pad = Vec2::splat(style.stroke.map_or(0., |s| s.width * 0.5));
+        let stroke_pad = style.stroke.map_or(0., |s| match style.stroke_position {
+            StrokePosition::Center => s.width * 0.5,
+            StrokePosition::Outside => s.width,
+            StrokePosition::Inside => 0.,
+        });
+        let mut pad = Vec2::splat(stroke_pad + style.glow.map_or(0., |s| s.width));
         if let Some(shadow) = style.shadow {
             pad += shadow.offset.abs() + Vec2::splat(shadow.blur);
         }
@@ -326,10 +348,11 @@ impl Drawing {
             &mut map,
             path,
             Some(self.color),
-            self.style,
+            &self.style,
             transform,
             self.rule,
         );
+        crate::lighting::apply(&mut map, &self.style, scale, ratio);
         if let Some(shadow) = self.style.shadow {
             // Blur the silhouette only. The shadow includes both fill and stroke.
             let offset = (shadow.offset * ratio).round().as_ivec2();

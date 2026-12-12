@@ -90,8 +90,8 @@ impl OxyLayerApp {
             return;
         };
         let (color, style) = match &layer.kind {
-            LayerKind::Shape(s) => (s.color, s.style),
-            LayerKind::Text(t) => (t.color, t.style),
+            LayerKind::Shape(s) => (s.color, s.style.clone()),
+            LayerKind::Text(t) => (t.color, t.style.clone()),
             _ => return,
         };
         let Some(path) = layer.drawing().and_then(|d| d.editable_path()) else {

@@ -504,6 +504,7 @@ mod tests {
                     gradient: Some(Gradient {
                         end: Rgba8::new(255, 190, 80, 255),
                         angle: 45.,
+                        ..Default::default()
                     }),
                     ..Default::default()
                 },

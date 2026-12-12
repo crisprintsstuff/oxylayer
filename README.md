@@ -60,9 +60,9 @@ Try the [Orchard SVG](crates/oxylayer-io/tests/fixtures/Orchard.svg). Choose **F
 
 **Open** reads supported SVG artwork as paths and groups. **Place Image…**, **Replace…** and dropping SVG onto the canvas render one image layer. Save an `.oxy` project to keep the full editor state.
 
-- The reader supports paths, rectangles, circles, ellipses, lines, polygons and polylines with transforms, opacity, solid colors, simple strokes and two-stop linear fills. Gradients span the shape bounds. Stop offsets, stroke caps and joins can look different. Some groups may be simplified.
-- Convert text to outlines first. Linked content, images, scripts, masks, clipping, filters, dashed strokes, patterns and radial gradients are unsupported. OxyLayer reads UTF-8 SVG locally with external image loading disabled. Limits include 8 MiB per file, 4,096 layers, 131,072 path commands, 16,384 pixels per side and 33,554,432 canvas pixels.
-- Choose **Export… → SVG** for visible artwork. **Selected layers only** preserves placement on the original canvas and omits unrelated layers, canvas effects and the canvas background. Text becomes outlines. Export generates new SVG IDs. Transparent layers and solid canvas backgrounds are supported. For photos, shadows, effects, masks, clipping or non-Normal blending, use a flattened image export.
+- The reader supports paths, rectangles, circles, ellipses, lines, polygons and polylines with transforms, opacity, solid colors, simple strokes and gradients. Linear and centered radial fills support up to 16 stops including endpoints, with stop opacity, positioning and spread. Stroke caps and joins can look different. Some groups may be simplified.
+- Convert text to outlines first. Linked content, images, scripts, masks, clipping, filters, dashed strokes, patterns, skewed radial fills and radial fills with a separate focal point are unsupported. OxyLayer reads UTF-8 SVG locally with external image loading disabled. Limits include 8 MiB per file, 4,096 layers, 131,072 path commands, 16,384 pixels per side and 33,554,432 canvas pixels.
+- Choose **Export… → SVG** for visible artwork. **Selected layers only** preserves placement on the original canvas and omits unrelated layers, canvas effects and the canvas background. Text becomes outlines. Export generates new SVG IDs. Transparent layers and solid canvas backgrounds are supported. For photos, shadows, glow, angular gradients, patterns, inside or outside strokes, effects, masks, clipping or non-Normal blending, use a flattened image export.
 
 ## Import and edit EPS artwork
 
@@ -149,10 +149,22 @@ Each layer supports one face and style and up to 4,096 characters. Projects stor
 ![Two editable text layers and a gradient ellipse above a mountain illustration](docs/images/typography.png)
 
 - Choose **Shape** (U), pick Rectangle, Ellipse or Star and drag on the canvas. Hold Shift for a square or circle. Drag in either direction and press Escape to cancel. Adjust corner radius, dimensions or star points in the inspector.
-- Set **Fill** on text or shapes. Enable **Gradient** for a second color and angle, **Stroke** for a colored outline or **Shadow** for offset and blur. Open a color swatch to adjust transparency.
 - Choose **Arrange** (V) to move, resize, rotate or flip a layer. Double-click the artwork to edit its contents again, or select the layer and click **Edit…** in Layers. Color adjustments and effects work on text and shapes. To paint a mask over text or shapes, put them in a group and add a group mask.
 
 Save as **.oxy** to keep live text, shape geometry and styling. Open these projects with a build that supports Design & Typography. Older builds cannot read shape layers and may lose text styling. Export a PNG to share a flattened copy.
+
+## Fills and layer styles
+
+Select an unlocked shape or text layer and click **Edit…** in Layers. Scroll to **Fill**. Try the [Solstice example](crates/oxylayer-io/tests/fixtures/Solstice.svg) and select **Sun** to edit its colors.
+
+- **Gradient** offers Linear, Radial and Angular fills. Click a preset or add a stop by clicking the color bar. Select a stop to change its color and alpha. Drag it or enter a percentage to move it. Click overlapping stops to cycle through them. **+ Stop** splits the widest gap. Use **−** to remove an interior stop, or **Reverse** to swap the direction of the colors.
+- Enable **Edit on canvas** to drag the two endpoints and interior stops. With a radial fill, the first handle is the center and the second sets the radius. **Aspect** stretches the circle into an ellipse. Linear and radial fills can extend, repeat or mirror at their edges. **Fit to layer** restores automatic placement. Turn off canvas editing to resume node or text editing.
+- **Pattern** repeats stripes, dots or checks. Set both colors, spacing and angle. Make one swatch transparent to reveal the layer below.
+- Choose **Inside**, **Center** or **Outside** for the stroke of a closed shape. Use **Center** for open paths. Add a drop shadow, inner shadow or outer glow. **Copy style** and **Paste style** transfer fills, outlines and lighting between text and shapes. **Clear style** returns to the solid base color.
+
+Save as **.oxy** to keep the styles editable. Older versions can discard these settings. Use PNG, WebP or JPEG to share the full rendered appearance.
+
+![Moving gradient stops on the sun in the Solstice illustration](docs/images/gradient-editor.png)
 
 ## Editor
 

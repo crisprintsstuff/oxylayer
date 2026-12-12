@@ -106,6 +106,7 @@ fn gradient(
         Gradient {
             end,
             angle: dy.atan2(dx).to_degrees(),
+            ..Default::default()
         },
     ))
 }

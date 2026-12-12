@@ -101,3 +101,112 @@ fn reject_unsupported_or_oversized_artwork_without_partial_import() {
     fs::write(&file,r#"<svg xmlns="http://www.w3.org/2000/svg" width="60000" height="40"><circle r="20"/></svg>"#).unwrap();
     assert!(ImageCodec::open_image(&file).is_err());
 }
+
+#[test]
+fn solstice_preserves_radial_linear_and_translucent_stops() {
+    use oxylayer_vector::GradientKind;
+    let (project, _) = ImageCodec::open_image(Path::new("tests/fixtures/Solstice.svg")).unwrap();
+    let get = |name: &str| {
+        let layer = project
+            .document
+            .layers
+            .iter()
+            .find(|l| l.name == name)
+            .unwrap();
+        let LayerKind::Shape(s) = &layer.kind else {
+            panic!()
+        };
+        s.style.gradient.as_ref().unwrap()
+    };
+    let sky = get("Twilight");
+    assert_eq!(sky.kind, GradientKind::Radial);
+    assert_eq!(sky.stops.len(), 3);
+    assert!((sky.handles.unwrap()[0].x - 0.49).abs() < 1e-5);
+    assert_eq!(get("Lake").stops[0].position, 0.33);
+    assert_eq!(get("Reflections").end.a, 46);
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("solstice.svg");
+    ImageCodec::save_svg(&project, false, &file).unwrap();
+    let (round, _) = ImageCodec::open_image(&file).unwrap();
+    let expected = project.document.composite();
+    let actual = round.document.composite();
+    let delta = expected
+        .as_raw()
+        .iter()
+        .zip(actual.as_raw())
+        .map(|(x, y)| x.abs_diff(*y))
+        .max()
+        .unwrap();
+    assert!(delta <= 2, "maximum channel difference was {delta}");
+}
+
+#[test]
+fn native_effects_round_trip_while_unsupported_svg_leaves_destination_intact() {
+    use oxylayer_vector::{
+        Gradient, GradientKind, Outline, Pattern, PatternKind, Shadow, StrokePosition,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("styled.svg");
+    let oxy = dir.path().join("styled.oxy");
+    let mut project = Project::from_image("Styles", PixelBuffer::new(180, 100));
+    let mut layer = Layer::new_text("Title", "Oxy", 28.);
+    if let LayerKind::Text(t) = &mut layer.kind {
+        t.style.gradient = Some(Gradient {
+            kind: GradientKind::Angular,
+            ..Default::default()
+        });
+    }
+    project.document.add_layer(layer);
+    fs::write(&file, "before").unwrap();
+    assert!(ImageCodec::save_svg(&project, false, &file).is_err());
+    if let LayerKind::Text(t) = &mut project.document.layers[1].kind {
+        t.style.gradient = None;
+        t.style.pattern = Some(Pattern {
+            kind: PatternKind::Dots,
+            spacing: 10.,
+            angle: 30.,
+            alternate: Rgba8::BLUE,
+        });
+        let ink = Outline {
+            color: Rgba8::RED,
+            width: 4.,
+        };
+        t.style.stroke = Some(ink);
+        t.style.stroke_position = StrokePosition::Outside;
+        t.style.glow = Some(ink);
+        t.style.inner_shadow = Some(Shadow {
+            color: Rgba8::BLACK,
+            offset: glam::vec2(2., 1.),
+            blur: 4.,
+        });
+    }
+    ProjectFile::save_project(&project, &oxy).unwrap();
+    let round = ProjectFile::load_project(&oxy).unwrap();
+    assert_eq!(project, round);
+    assert_eq!(project.document.composite(), round.document.composite());
+    assert!(ImageCodec::save_svg(&project, false, &file).is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), "before");
+}
+
+#[test]
+fn legacy_gradient_and_invalid_native_stops() {
+    use oxylayer_vector::{ColorStop, GradientKind, Style};
+    let old:Style=serde_json::from_str(r#"{"gradient":{"end":{"r":0,"g":0,"b":255,"a":255},"angle":90.0},"stroke":null,"shadow":null}"#).unwrap();
+    let g = old.gradient.as_ref().unwrap();
+    assert!(old.valid() && g.handles.is_none() && g.stops.is_empty());
+    assert_eq!(g.kind, GradientKind::Linear);
+    let mut project = Project::from_image("Invalid", PixelBuffer::new(40, 40));
+    let mut layer = Layer::new_text("Label", "A", 24.);
+    if let LayerKind::Text(t) = &mut layer.kind {
+        t.style = old;
+        t.style.gradient.as_mut().unwrap().stops.push(ColorStop {
+            color: Rgba8::RED,
+            position: 1.2,
+        });
+    }
+    project.document.add_layer(layer);
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("invalid.oxy");
+    ProjectFile::save_project(&project, &file).unwrap();
+    assert!(ProjectFile::load_project(&file).is_err());
+}

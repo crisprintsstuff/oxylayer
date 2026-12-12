@@ -4,7 +4,7 @@ use oxylayer_core::{BlendMode, LayerInfo};
 use std::io::Write;
 
 const APPEARANCE: IoError = IoError::Svg(
-    "Select plain vector layers or use PNG for effects, shadows, clipping, masks and blend modes",
+    "Use PNG for effects, shadows, glow, patterns, angular fills, non-centered strokes, clipping, masks or blend modes",
 );
 
 fn color(c: Rgba8) -> String {
@@ -121,10 +121,15 @@ fn write_layers(
                     "Hide photos or export only selected vector layers",
                 ));
             }
-            LayerKind::Shape(s) => (s.color, s.style),
-            LayerKind::Text(t) => (t.color, t.style),
+            LayerKind::Shape(s) => (s.color, &s.style),
+            LayerKind::Text(t) => (t.color, &t.style),
         };
-        if style.shadow.is_some() {
+        if style.shadow.is_some()
+            || style.inner_shadow.is_some()
+            || style.glow.is_some()
+            || style.pattern.is_some()
+            || (style.stroke.is_some() && style.stroke_position != StrokePosition::Center)
+        {
             return Err(APPEARANCE);
         }
         let drawing = layer.drawing().unwrap();
@@ -140,27 +145,43 @@ fn write_layers(
         }
         let [a, b, c, e, x, y] = m.to_cols_array();
         let rule = if path.even_odd { "evenodd" } else { "nonzero" };
-        let paint = if let Some(g) = style.gradient {
+        let paint = if let Some(g) = &style.gradient {
             let bounds = outline.bounds();
-            let size = Vec2::new(bounds.width(), bounds.height());
-            let center = Vec2::new(bounds.x(), bounds.y()) + size * 0.5;
-            let axis = Vec2::from_angle(g.angle.to_radians());
-            let delta = axis * axis.abs().dot(size) * 0.5;
-            let (from, to) = (center - delta, center + delta);
-            writeln!(
-                out,
-                r#"<defs><linearGradient id="paint-{i}" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}">"#,
-                from.x, from.y, to.x, to.y
-            )?;
-            for (n, stop) in [fill, g.end].iter().enumerate() {
+            let spread = match g.spread {
+                Spread::Pad => "pad",
+                Spread::Repeat => "repeat",
+                Spread::Reflect => "reflect",
+            };
+            let tag = match g.kind {
+                GradientKind::Linear => {
+                    let [from, to] = g.endpoints(bounds);
+                    writeln!(
+                        out,
+                        r#"<defs><linearGradient id="paint-{i}" gradientUnits="userSpaceOnUse" spreadMethod="{spread}" x1="{}" y1="{}" x2="{}" y2="{}">"#,
+                        from.x, from.y, to.x, to.y
+                    )?;
+                    "linearGradient"
+                }
+                GradientKind::Radial => {
+                    let [a, b, c, d, x, y] = g.radial_matrix(bounds);
+                    writeln!(
+                        out,
+                        r#"<defs><radialGradient id="paint-{i}" gradientUnits="userSpaceOnUse" spreadMethod="{spread}" cx="0" cy="0" r="1" gradientTransform="matrix({a} {b} {c} {d} {x} {y})">"#
+                    )?;
+                    "radialGradient"
+                }
+                GradientKind::Angular => return Err(APPEARANCE),
+            };
+            for stop in g.colors(fill) {
                 writeln!(
                     out,
-                    r#"<stop offset="{n}" stop-color="{}" stop-opacity="{}"/>"#,
-                    color(*stop),
-                    stop.a as f32 / 255.
+                    r#"<stop offset="{}" stop-color="{}" stop-opacity="{}"/>"#,
+                    stop.position,
+                    color(stop.color),
+                    stop.color.a as f32 / 255.
                 )?;
             }
-            writeln!(out, "</linearGradient></defs>")?;
+            writeln!(out, "</{tag}></defs>")?;
             format!(r#"fill="url(#paint-{i})""#)
         } else {
             format!(
