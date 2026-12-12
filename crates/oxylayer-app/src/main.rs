@@ -19,6 +19,7 @@ mod organization;
 mod placement;
 mod project_ui;
 mod recovery;
+mod retouch;
 mod select;
 mod tabs;
 mod view_ui;
@@ -37,6 +38,7 @@ pub enum ActiveTool {
     Eyedropper,
     Brush,
     Eraser,
+    Retouch,
     Effects,
     ColorGrading,
 }
@@ -58,6 +60,7 @@ pub struct OxyLayerApp {
     active_tool: ActiveTool,
     rendered: Option<PixelBuffer>,
     brush_settings: BrushSettings,
+    retouch: retouch::Retouch,
     effects: Effects,
     enhance: enhance::Enhance,
     saved_project: Project,
@@ -164,6 +167,7 @@ impl OxyLayerApp {
             zoom: 1.0,
             canvas_zoom: CanvasZoom::Fit,
             pan: Vec2::ZERO,
+            retouch: Default::default(),
             last_mouse_pos: None,
             brush_residual_dist: 0.0,
             stroke_recorded: false,
@@ -583,7 +587,10 @@ impl eframe::App for OxyLayerApp {
                     }
 
                     self.tab_bar(ui);
-                    if matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser) {
+                    if matches!(
+                        self.active_tool,
+                        ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Retouch
+                    ) {
                         ui.separator();
                         ui.label("Size");
                         ui.add(
@@ -799,6 +806,9 @@ impl eframe::App for OxyLayerApp {
                         ));
                     }
                 }
+                if self.active_tool == ActiveTool::Retouch {
+                    self.retouch_canvas(&response, &painter, canvas_rect);
+                }
                 self.paint_cursor(&response, &painter, canvas_rect);
                 if !dragging {
                     self.last_mouse_pos = None;
@@ -816,7 +826,7 @@ impl eframe::App for OxyLayerApp {
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 423.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 460.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
@@ -865,6 +875,11 @@ impl eframe::App for OxyLayerApp {
                     tool_icon(ActiveTool::Pen, "✎", "Pen (P)");
                     tool_icon(ActiveTool::Brush, "🖌", "Brush (B)");
                     tool_icon(ActiveTool::Eraser, "⌫", "Eraser (E)");
+                    tool_icon(
+                        ActiveTool::Retouch,
+                        "✚",
+                        "Retouch · Repair (J) · Heal (H) · Clone (S)",
+                    );
                     tool_icon(ActiveTool::Eyedropper, "◩", "Eyedropper (I)");
                     tool_icon(ActiveTool::Effects, "✻", "Effects");
                     tool_icon(ActiveTool::ColorGrading, "◐", "Color Adjustments");

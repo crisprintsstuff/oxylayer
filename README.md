@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups, clipping masks, the Pen tool and SVG support are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Retouch, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups, clipping masks, the Pen tool and SVG support are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -138,6 +138,20 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
+## Retouch
+
+Choose **Retouch** (✚) and a visible, unlocked image layer. To keep the original untouched, add a blank layer above it with **+** and turn on **Sample visible layers**. Hide that layer to compare your changes.
+
+![Healing Brush adding a feather highlight on a separate layer](docs/images/retouch.png)
+
+- **Spot Repair (J)** finds a nearby patch with a similar edge. Use a brush slightly larger than a small spot. If there is too little surrounding detail, reduce the size or choose a source with Heal.
+- **Healing Brush (H)** transfers detail and adjusts its color to match the area around the brush.
+- **Clone Stamp (S)** copies the sampled pixels directly.
+
+For Heal and Clone, choose **Pick source** and click the canvas, or Alt-click (Option-click on Mac). Drag to paint. The crosshair marks the source. **Aligned** keeps the same offset between strokes. Turn it off to start each stroke at the original source.
+
+Adjust **Size**, **Hardness** and **Opacity** in the inspector. The size is in layer pixels. Selections limit where the brush writes. Each stroke samples the image as it was when the stroke began and undoes in one step. Visible sampling includes layer effects and masks, before canvas-wide effects. Retouch writes raster pixels to the selected layer and leaves its mask intact.
+
 ## Adjust & Enhance
 
 Select an unlocked layer or group and open **Color Adjustments**. Start with exposure, highlights and shadows. Choose **Layer** or **Group** to edit the selection, or **Canvas** to finish the whole composition. Press and hold **Hold to compare** to see the result without the current target’s edits.
@@ -207,6 +221,7 @@ Save as **.oxy** to keep the styles editable. Older versions can discard these s
 | Clear selected pixels | Delete | Delete |
 | Apply / cancel crop | Enter / Esc | Return / Esc |
 | Nudge 1 px / 10 px | Arrows / Shift+arrows | Arrows / Shift+arrows |
+| Spot Repair / Healing Brush / Clone Stamp | J / H / S | J / H / S |
 | Brush size | [ and ] | [ and ] |
 | Search layers | Ctrl+F | Command+F |
 | Toggle layer / select range in Layers | Ctrl+click / Shift+click | Command+click / Shift+click |

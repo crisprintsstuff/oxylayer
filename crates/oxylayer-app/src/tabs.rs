@@ -186,7 +186,10 @@ impl OxyLayerApp {
         let mut close = false;
         let active = self.tabs.active;
         let width = (ui.available_width()
-            - if matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser) {
+            - if matches!(
+                self.active_tool,
+                ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Retouch
+            ) {
                 500.
             } else {
                 268.

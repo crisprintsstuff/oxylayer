@@ -40,6 +40,7 @@ impl OxyLayerApp {
                             ActiveTool::Text => "Text",
                             ActiveTool::Shape => "Shape",
                             ActiveTool::Pen => "Pen",
+                            ActiveTool::Retouch => "Retouch",
                             ActiveTool::Brush => "Brush",
                             ActiveTool::Eraser => "Eraser",
                             ActiveTool::Eyedropper => "Eyedropper",
@@ -80,6 +81,7 @@ impl OxyLayerApp {
                             ActiveTool::Crop => self.crop_controls(ui),
                             ActiveTool::Text | ActiveTool::Shape => self.design_controls(ui),
                             ActiveTool::Pen => self.pen_controls(ui),
+                            ActiveTool::Retouch => self.retouch_controls(ui),
                             ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Eyedropper => {
                                 self.paint_controls(ui)
                             }
@@ -107,6 +109,9 @@ impl OxyLayerApp {
         }
         self.design.cancel();
         self.select.cancel_drag();
+        if tool != ActiveTool::Retouch {
+            self.retouch.reset_source();
+        }
         self.active_tool = tool;
         self.show_inspector = true;
         self.brush_settings.is_eraser = tool == ActiveTool::Eraser;
@@ -116,6 +121,7 @@ impl OxyLayerApp {
         if ctx.egui_wants_keyboard_input()
             || egui::Popup::is_any_open(ctx)
             || self.last_mouse_pos.is_some()
+            || self.retouch.painting()
         {
             return;
         }
@@ -227,6 +233,9 @@ impl OxyLayerApp {
             Key::U => self.choose_tool(ActiveTool::Shape),
             Key::C => self.choose_tool(ActiveTool::Crop),
             Key::V => self.choose_tool(ActiveTool::Arrange),
+            Key::J => self.choose_retouch(crate::retouch::Mode::Repair),
+            Key::H => self.choose_retouch(crate::retouch::Mode::Heal),
+            Key::S => self.choose_retouch(crate::retouch::Mode::Clone),
             Key::B => self.choose_tool(ActiveTool::Brush),
             Key::E => self.choose_tool(ActiveTool::Eraser),
             Key::I => self.choose_tool(ActiveTool::Eyedropper),
@@ -461,6 +470,12 @@ impl OxyLayerApp {
             ui.weak("Click the canvas to sample a color and return to Brush.");
             return;
         }
+        self.brush_sliders(ui);
+        ui.add(egui::Slider::new(&mut self.brush_settings.flow, 0.0..=1.).text("Flow"));
+    }
+
+    pub(super) fn brush_sliders(&mut self, ui: &mut egui::Ui) {
+        let b = &mut self.brush_settings;
         ui.add(
             egui::Slider::new(&mut b.size, 1.0..=512.)
                 .text("Size")
@@ -468,7 +483,6 @@ impl OxyLayerApp {
         );
         ui.add(egui::Slider::new(&mut b.hardness, 0.0..=1.).text("Hardness"));
         ui.add(egui::Slider::new(&mut b.opacity, 0.0..=1.).text("Opacity"));
-        ui.add(egui::Slider::new(&mut b.flow, 0.0..=1.).text("Flow"));
     }
 
     pub(super) fn paint_cursor(
@@ -496,7 +510,10 @@ impl OxyLayerApp {
                     self.choose_tool(ActiveTool::Brush);
                 }
             }
-        } else if matches!(self.active_tool, ActiveTool::Eraser | ActiveTool::Brush) {
+        } else if matches!(
+            self.active_tool,
+            ActiveTool::Eraser | ActiveTool::Brush | ActiveTool::Retouch
+        ) {
             let Some(l) = self.document.selected_layer() else {
                 return;
             };
