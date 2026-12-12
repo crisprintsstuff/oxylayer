@@ -2,8 +2,6 @@ use crate::OxyLayerApp;
 use eframe::egui::{self, Color32, Rect, Stroke, Vec2};
 use oxylayer_core::{BlendMode, Layer, LayerId, LayerKind, PixelBuffer, StackEdit};
 
-pub(super) const LAYERS_WIDTH: f32 = 300.;
-
 pub(super) struct RenameLayer {
     id: LayerId,
     name: String,
@@ -260,14 +258,17 @@ impl OxyLayerApp {
         }
         let rect = Rect::from_min_size(
             workspace.min + Vec2::splat(16.),
-            Vec2::new(LAYERS_WIDTH, (workspace.height() - 32.).clamp(110., 560.)),
+            Vec2::new(
+                crate::workspace::widths(self.panel_widths, workspace.width())[0],
+                (workspace.height() - 32.).clamp(110., 560.),
+            ),
         );
         let mut panel = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt("layers_panel")
                 .max_rect(rect),
         );
-        egui::Frame::new()
+        let frame = egui::Frame::new()
             .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 246))
             .corner_radius(18)
             .stroke(Stroke::new(1., Color32::from_white_alpha(20)))
@@ -300,7 +301,7 @@ impl OxyLayerApp {
                     let search = ui.add(
                         egui::TextEdit::singleline(&mut self.browser.query)
                             .hint_text("Search layers by name or type")
-                            .desired_width(230.),
+                            .desired_width((ui.available_width() - 42.).max(140.)),
                     );
                     if search.changed() {
                         self.layer_rename = None;
@@ -327,9 +328,9 @@ impl OxyLayerApp {
                 let count = visible.len();
                 if count == 0 {
                     ui.weak(if self.document.layers.is_empty() {
-                        "No layers"
+                        "No layers yet. Click + to paint or place an image."
                     } else {
-                        "No matching layers"
+                        "No matching layers. Clear the search to see all."
                     });
                 }
                 let filtering = !self.browser.query.trim().is_empty();
@@ -442,6 +443,19 @@ impl OxyLayerApp {
                                         .maintain_aspect_ratio(true)
                                         .sense(egui::Sense::click());
                                     let response = ui.add(preview);
+                                    ui.painter().rect_stroke(
+                                        response.rect,
+                                        2.,
+                                        Stroke::new(
+                                            1.,
+                                            if state.selected {
+                                                Color32::from_rgb(255, 123, 149)
+                                            } else {
+                                                Color32::from_white_alpha(38)
+                                            },
+                                        ),
+                                        egui::StrokeKind::Outside,
+                                    );
                                     if response.double_clicked()
                                         && crate::design::editor(layer).is_some()
                                     {
@@ -476,7 +490,10 @@ impl OxyLayerApp {
                                         action = Some((id, Action::EditMask));
                                     }
                                 }
-                                let width = (ui.available_width() - 34.).clamp(60., 149.);
+                                // The scroll area's content can extend past the panel.
+                                // Reserve room for the lock and the right margin.
+                                let width =
+                                    (rect.right() - ui.next_widget_position().x - 56.).max(36.);
                                 if let Some(edit) =
                                     self.layer_rename.as_mut().filter(|e| e.id == id)
                                 {
@@ -544,20 +561,39 @@ impl OxyLayerApp {
                                                 (p.y - row.rect.center().y).abs() < 10.
                                             })
                                         });
-                                    if row.dnd_hover_payload::<LayerId>().is_some() {
+                                    if let Some(source) = row.dnd_hover_payload::<LayerId>() {
+                                        let accent = Color32::from_rgb(115, 200, 255);
                                         if inside {
                                             ui.painter().rect_filled(
                                                 row.rect,
                                                 4.,
-                                                Color32::from_rgba_unmultiplied(80, 170, 255, 55),
+                                                accent.gamma_multiply(0.28),
                                             );
+                                            ui.painter().rect_stroke(
+                                                row.rect,
+                                                4.,
+                                                Stroke::new(1., accent),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                        } else if let Some(from) = self
+                                            .document
+                                            .layers
+                                            .iter()
+                                            .position(|l| l.id == *source)
+                                        {
+                                            if tree[from].parent == state.parent && from != slot {
+                                                let y = if from < slot {
+                                                    row.rect.top()
+                                                } else {
+                                                    row.rect.bottom()
+                                                };
+                                                ui.painter().hline(
+                                                    row.rect.x_range(),
+                                                    y,
+                                                    Stroke::new(2., accent),
+                                                );
+                                            }
                                         }
-                                        ui.painter().rect_stroke(
-                                            row.rect,
-                                            4.,
-                                            Stroke::new(1., Color32::LIGHT_BLUE),
-                                            egui::StrokeKind::Inside,
-                                        );
                                     }
                                     if let Some(source) = row.dnd_release_payload::<LayerId>() {
                                         action = Some((
@@ -689,6 +725,13 @@ impl OxyLayerApp {
                     }
                 }
             });
+        crate::workspace::resize(
+            ui,
+            frame.response.rect,
+            0,
+            &mut self.panel_widths,
+            workspace.width(),
+        );
     }
     fn toggle_layer_visibility(&mut self, id: LayerId) {
         if let Some(index) = self.document.layers.iter().position(|layer| layer.id == id) {

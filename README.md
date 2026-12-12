@@ -28,7 +28,7 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 
 ## Quick start
 
-1. In the Viewfinder sample, choose **Replace…** to put your own image in the selected placeholder. The frame and ring stay above it. To start from scratch, use **File → New** for a transparent or solid canvas, or **File → Open** for an existing image or project.
+1. In the Viewfinder sample, choose **Replace…** to put your own image in the selected placeholder. The frame and ring stay above it. To start from scratch, use **File → New** and choose Square, Portrait, HD, 4K or custom dimensions. Swap width and height to change orientation. Use **File → Open** for an existing image or project.
 2. Choose **File → Place Image…**, drop a file, or paste a clipboard image to add it above the selected layer. OxyLayer supports PNG, JPEG, WebP, TIFF and BMP files, plus the SVG and EPS formats described below.
 3. Use **Arrange** to drag the artwork, resize with any square handle or rotate with the round handle. The inspector offers precise position, proportional size, rotation, flips and alignment. The original pixels stay intact as you arrange.
 4. Add a layer with **+** in Layers, switch to **Brush** and choose a color, or sample from the rendered canvas with **Eyedropper**. Brush size is measured in layer pixels.
@@ -217,6 +217,10 @@ Save as **.oxy** to keep the styles editable. Older versions can discard these s
 
 ## Editor
 
+Drag the inner edge of Layers or Inspector to change its width. OxyLayer remembers the layout. Double-click an edge to restore its default width, or choose **View → Reset Workspace** to bring both panels back at their original widths.
+
+The status bar offers a hint for the active tool. Click **Shortcuts** there, press **F1** or choose **View → Keyboard Shortcuts** for a quick reference.
+
 - **Layers** shows previews in stacking order. Drag a name to reorder, double-click to rename or right-click for layer actions. Click the circle to change visibility or the padlock to prevent editing. Drag the opacity value or click to type a percentage.
 - **Arrange** selects the top visible unlocked layer at the pointer. Text also responds in the spaces between letters. Use the Layers panel to select empty layers. Hold Alt (Option on macOS) to bypass snapping. Escape cancels a drag. Large canvases preview at reduced resolution during a drag and return to full resolution on release.
 - **Inspector** follows the active tool. Undo and redo cover strokes, layer edits, transforms and effects together.
@@ -224,6 +228,7 @@ Save as **.oxy** to keep the styles editable. Older versions can discard these s
 
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |
+| Keyboard Shortcuts | F1 | F1 |
 | New | Ctrl+N | Command+N |
 | Open | Ctrl+O | Command+O |
 | Close tab | Ctrl+W | Command+W |
