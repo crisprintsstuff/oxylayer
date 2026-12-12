@@ -17,6 +17,7 @@ mod layer_ui;
 mod native_menu;
 mod organization;
 mod placement;
+mod preview;
 mod project_ui;
 mod recovery;
 mod retouch;
@@ -88,6 +89,7 @@ pub struct OxyLayerApp {
     stroke_recorded: bool,
 
     // Render cache
+    previews: preview::Preview,
     canvas_texture: Option<egui::TextureHandle>,
     needs_recomposite: bool,
 
@@ -173,6 +175,7 @@ impl OxyLayerApp {
             stroke_recorded: false,
 
             canvas_texture: None,
+            previews: Default::default(),
             needs_recomposite: true,
 
             status_message: "Ready".to_string(),
@@ -196,6 +199,7 @@ impl OxyLayerApp {
                 &self.recent_projects,
                 self.show_layers_panel,
                 self.show_inspector,
+                self.previews.enabled,
             );
         }
     }
@@ -497,7 +501,7 @@ impl OxyLayerApp {
             }
         }
         let composite = if preview {
-            view.effects.render_preview(&view.document, 640)
+            self.previews.cpu.render(&view, 640)
         } else {
             view.effects.render(&view.document)
         };
@@ -521,6 +525,7 @@ impl OxyLayerApp {
 
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "gpu_arrange", &self.previews.enabled);
         eframe::set_value(storage, "favorite_fonts", &self.favorite_fonts);
         eframe::set_value(storage, RECENT_PROJECTS_KEY, &self.recent_projects);
     }
@@ -762,19 +767,35 @@ impl eframe::App for OxyLayerApp {
                     self.enhance.comparing = false;
                     self.needs_recomposite = true;
                 }
-                // Recomposite document if needed
-                if self.needs_recomposite || self.canvas_texture.is_none() {
-                    self.update_texture(&ctx);
+                let interactive = ctx.input(|i| i.pointer.primary_down())
+                    && (self.gesture.is_some() || self.editing_control);
+                if !interactive {
+                    self.previews.clear();
                 }
-
-                // Draw Document Image with rounded corners and subtle shadow
-                if let Some(texture) = &self.canvas_texture {
-                    painter.image(
-                        texture.id(),
+                if interactive
+                    && self.gesture.is_some()
+                    && !self.enhance.comparing
+                    && self.previews.draw(
+                        &painter,
                         canvas_rect,
-                        Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
+                        self.zoom,
+                        &self.document,
+                        &self.effects,
+                    )
+                {
+                    self.needs_recomposite = false;
+                } else {
+                    if self.needs_recomposite || self.canvas_texture.is_none() {
+                        self.update_texture(&ctx);
+                    }
+                    if let Some(texture) = &self.canvas_texture {
+                        painter.image(
+                            texture.id(),
+                            canvas_rect,
+                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                    }
                 }
 
                 // Canvas outline
@@ -956,6 +977,11 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|creation| {
             let mut app = OxyLayerApp::new(creation.storage);
+            app.previews.available = creation.wgpu_render_state.is_some();
+            app.previews.enabled = creation
+                .storage
+                .and_then(|s| eframe::get_value(s, "gpu_arrange"))
+                .unwrap_or(false);
             app.install_platform_menu(&creation.egui_ctx);
             let limit = creation.egui_ctx.input(|i| i.max_texture_side);
             if let Some(root) = eframe::storage_dir("oxylayer") {

@@ -34,6 +34,12 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 4. Add a layer with **+** in Layers, switch to **Brush** and choose a color, or sample from the rendered canvas with **Eyedropper**. Brush size is measured in layer pixels.
 5. **Save As** preserves layers and effects in an `.oxy` project. **Export…** renders the canvas without selection handles or writes supported artwork as SVG.
 
+## Interactive previews
+
+**View → GPU Arrange previews** opts into drawing image layers as textured quads through the existing wgpu renderer while you drag, rotate or resize. The editor remembers the setting. It supports Normal blending and opacity on simple raster stacks with up to 64 MiB of source pixels. Groups, clipping, masks, artwork, active effects and oversized textures use the CPU compositor. A software graphics adapter can run the same preview path without hardware acceleration.
+
+CPU previews reuse the unchanged layers below the edit and limit the long edge to 640 pixels. Live previews can differ slightly in sampling or color rounding. Releasing the pointer restores the full-resolution CPU rendering. Saving and exporting never use the preview.
+
 ## Documents, recovery and export
 
 **New** and **Open** each add a tab. Opening the same project again brings its tab forward. Drop an `.oxy` file to open a project or drop an image to place it in the active document. Each tab keeps its own view, selection and undo history. Choose **History** to jump between up to 50 edits. Editing from an earlier step replaces the redo entries.

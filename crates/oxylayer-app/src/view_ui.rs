@@ -19,13 +19,15 @@ pub(super) enum ViewCommand {
     ActualSize,
     Layers,
     Inspector,
+    GpuPreview,
 }
 
-pub(super) const VIEW_COMMANDS: [ViewCommand; 4] = [
+pub(super) const VIEW_COMMANDS: [ViewCommand; 5] = [
     ViewCommand::FitCanvas,
     ViewCommand::ActualSize,
     ViewCommand::Layers,
     ViewCommand::Inspector,
+    ViewCommand::GpuPreview,
 ];
 
 impl ViewCommand {
@@ -35,6 +37,7 @@ impl ViewCommand {
             Self::ActualSize => "100% Zoom",
             Self::Layers => "Layers",
             Self::Inspector => "Inspector",
+            Self::GpuPreview => "GPU Arrange previews",
         }
     }
 }
@@ -53,6 +56,9 @@ impl OxyLayerApp {
                     ViewCommand::Inspector => ui
                         .selectable_label(self.show_inspector, command.label())
                         .clicked(),
+                    ViewCommand::GpuPreview => ui.selectable_label(self.previews.enabled, command.label())
+                        .on_hover_text("Accelerate simple image stacks while dragging. Complex stacks use the CPU.")
+                        .clicked(),
                     _ => ui.button(command.label()).clicked(),
                 };
                 if clicked {
@@ -69,6 +75,11 @@ impl OxyLayerApp {
             ViewCommand::ActualSize => self.canvas_zoom = CanvasZoom::ActualSize,
             ViewCommand::Layers => self.show_layers_panel = !self.show_layers_panel,
             ViewCommand::Inspector => self.show_inspector = !self.show_inspector,
+            ViewCommand::GpuPreview => {
+                self.previews.enabled = !self.previews.enabled;
+                self.previews.clear();
+                self.needs_recomposite = true;
+            }
         }
     }
 

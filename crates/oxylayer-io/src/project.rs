@@ -80,8 +80,13 @@ impl Effects {
         let scale = (limit / document.width.max(document.height) as f32).min(1.);
 
         let mut preview = document.clone();
-        preview.width = ((document.width as f32 * scale).round() as u32).max(1);
-        preview.height = ((document.height as f32 * scale).round() as u32).max(1);
+        Self::scale_preview(&mut preview, limit, scale);
+        self.render_scaled(&preview, scale)
+    }
+
+    fn scale_preview(preview: &mut Document, limit: f32, scale: f32) {
+        preview.width = ((preview.width as f32 * scale).round() as u32).max(1);
+        preview.height = ((preview.height as f32 * scale).round() as u32).max(1);
         for layer in &mut preview.layers {
             let Some(size) = layer.transform_size() else {
                 continue;
@@ -114,11 +119,13 @@ impl Effects {
             layer.transform.scale *= scale;
             layer.transform.translation = center - pivot;
         }
-        self.render_scaled(&preview, scale)
     }
 
     fn render_scaled(&self, document: &Document, scale: f32) -> PixelBuffer {
-        let mut composite = document.composite_scaled(scale);
+        self.finish(document.composite_scaled(scale), scale)
+    }
+
+    fn finish(&self, mut composite: PixelBuffer, scale: f32) -> PixelBuffer {
         if self.vignette_enabled {
             let vignette = Effect {
                 enabled: true,
@@ -158,5 +165,57 @@ impl Effects {
         }
         apply_stack(&mut composite, &self.stack, scale);
         composite
+    }
+}
+
+/// One reduced-resolution backdrop, scoped to an interactive edit. Full
+/// renders and exports never use this cache or its lower-resolution pixels.
+#[derive(Default)]
+pub struct PreviewCache {
+    backdrop: Option<(Document, u32, PixelBuffer)>,
+}
+
+impl PreviewCache {
+    pub fn render(&mut self, project: &Project, max_side: u32) -> PixelBuffer {
+        let doc = &project.document;
+        let Some(tree) = doc.layer_tree() else {
+            return project.effects.render_preview(doc, max_side);
+        };
+        // A selected child can affect a whole group. Walk to its outermost
+        // parent and include the clipping base if the root is itself clipped.
+        let mut split = tree.iter().position(|s| s.included).unwrap_or(tree.len());
+        if split < tree.len() {
+            while let Some(parent) = tree[split].parent {
+                split = parent;
+            }
+            if doc.layers[split].is_clipping_mask {
+                split = tree[split].clip_base.unwrap_or(split);
+            }
+            split = tree[split].first;
+        }
+        if split == 0 {
+            self.backdrop = None;
+            return project.effects.render_preview(doc, max_side);
+        }
+        let limit = max_side.max(1) as f32;
+        let scale = (limit / doc.width.max(doc.height) as f32).min(1.);
+        let mut top = doc.clone();
+        let layers = top.layers.split_off(split);
+        // The key includes the canvas, complete lower layers, masks and
+        // effects. Unchanged pixel buffers share storage across snapshots.
+        if !self
+            .backdrop
+            .as_ref()
+            .is_some_and(|(lower, size, _)| *size == max_side && lower == &top)
+        {
+            let mut reduced = top.clone();
+            Effects::scale_preview(&mut reduced, limit, scale);
+            self.backdrop = Some((top.clone(), max_side, reduced.composite_scaled(scale)));
+        }
+        let mut output = self.backdrop.as_ref().unwrap().2.clone();
+        top.layers = layers;
+        Effects::scale_preview(&mut top, limit, scale);
+        top.composite_over(&mut output, scale);
+        project.effects.finish(output, scale)
     }
 }

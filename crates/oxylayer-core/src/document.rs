@@ -149,15 +149,22 @@ impl Document {
             Some(bg) => PixelBuffer::filled(self.width, self.height, bg),
             None => PixelBuffer::new(self.width, self.height),
         };
+        self.composite_over(&mut output, scale);
+        output
+    }
+
+    /// Paint onto a previously composited backdrop. The caller may split
+    /// only between complete root siblings, never inside a clipping chain.
+    pub fn composite_over(&self, output: &mut PixelBuffer, scale: f32) {
+        assert_eq!((output.width(), output.height()), (self.width, self.height));
         if let Some(tree) = self.layer_tree() {
             Composite {
                 doc: self,
                 tree: &tree,
                 scale,
             }
-            .siblings(&mut output, 0, tree.len());
+            .siblings(output, 0, tree.len());
         }
-        output
     }
 
     fn paint_leaf(&self, output: &mut PixelBuffer, layer: &Layer) {

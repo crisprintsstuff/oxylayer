@@ -26,6 +26,7 @@ pub(super) struct NativeMenu {
     recent_paths: Vec<PathBuf>,
     layers: CheckMenuItem,
     inspector: CheckMenuItem,
+    gpu: CheckMenuItem,
 }
 
 impl NativeMenu {
@@ -77,6 +78,8 @@ impl NativeMenu {
         let view = Submenu::new("View", true);
         let layers = CheckMenuItem::with_id("Layers", "Layers", true, true, None);
         let inspector = CheckMenuItem::with_id("Inspector", "Inspector", true, true, None);
+        let label = ViewCommand::GpuPreview.label();
+        let gpu = CheckMenuItem::with_id(label, label, true, false, None);
         for command in VIEW_COMMANDS {
             match command {
                 ViewCommand::Layers => {
@@ -84,6 +87,7 @@ impl NativeMenu {
                     view.append(&layers)?;
                 }
                 ViewCommand::Inspector => view.append(&inspector)?,
+                ViewCommand::GpuPreview => view.append(&gpu)?,
                 _ => {
                     let label = command.label();
                     view.append(&MenuItem::with_id(label, label, true, None))?;
@@ -132,10 +136,14 @@ impl NativeMenu {
             recent_paths: Vec::new(),
             layers,
             inspector,
+            gpu,
         })
     }
 
-    pub(super) fn sync(&mut self, paths: &[PathBuf], layers: bool, inspector: bool) {
+    pub(super) fn sync(&mut self, paths: &[PathBuf], layers: bool, inspector: bool, gpu: bool) {
+        if self.gpu.is_checked() != gpu {
+            self.gpu.set_checked(gpu);
+        }
         if self.layers.is_checked() != layers {
             self.layers.set_checked(layers);
         }

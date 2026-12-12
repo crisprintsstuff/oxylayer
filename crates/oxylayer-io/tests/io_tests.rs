@@ -124,7 +124,8 @@ fn time_arrange_preview() {
         "Photo",
         PixelBuffer::filled(2400, 1600, Rgba8::RED),
     ));
-    for preview in [false, true] {
+    let mut cache = oxylayer_io::PreviewCache::default();
+    for preview in ["full", "preview", "cached"] {
         let start = std::time::Instant::now();
         for frame in 0..10 {
             project
@@ -133,10 +134,10 @@ fn time_arrange_preview() {
                 .unwrap()
                 .transform
                 .rotation = frame as f32 * 0.03;
-            std::hint::black_box(if preview {
-                project.effects.render_preview(&project.document, 640)
-            } else {
-                project.effects.render(&project.document)
+            std::hint::black_box(match preview {
+                "cached" => cache.render(&project, 640),
+                "preview" => project.effects.render_preview(&project.document, 640),
+                _ => project.effects.render(&project.document),
             });
         }
         println!("preview={preview}: {:?} per frame", start.elapsed() / 10);
@@ -387,4 +388,75 @@ fn masked_toucan_round_trips_with_the_original_image_and_transparent_png() {
     let png = dir.path().join("cutout.png");
     ImageCodec::save_png(&pixels, &png).unwrap();
     assert_eq!(pixels, ImageCodec::load_image(&png).unwrap());
+}
+
+#[test]
+fn cached_preview_preserves_groups_clipping_and_invalidates_lower_edits() {
+    use oxylayer_core::StackEdit;
+    use oxylayer_io::{PreviewCache, Project};
+    let mut project = Project::from_image("Base", PixelBuffer::filled(20, 12, Rgba8::RED));
+    let doc = &mut project.document;
+    let a = doc.add_layer(Layer::new_raster(
+        "Base",
+        PixelBuffer::filled(6, 12, Rgba8::WHITE),
+    ));
+    let mut clipped = Layer::new_adjustment("Negative");
+    clipped.is_clipping_mask = true;
+    clipped.adjustments.invert = true;
+    let b = doc.add_layer(clipped);
+    let mut cache = PreviewCache::default();
+    for grouped in [false, true] {
+        if grouped {
+            project
+                .document
+                .edit_layers(&[a, b], StackEdit::Group)
+                .unwrap();
+        }
+        project.document.select_only(Some(b));
+        for size in [10, 10, 16, 20] {
+            assert_eq!(
+                cache.render(&project, size),
+                project.effects.render_preview(&project.document, size)
+            );
+            project.document.find_layer_mut(b).unwrap().opacity *= 0.5;
+            project.document.layers[0].transform.translation.x += 1.;
+        }
+    }
+    project.document.layers[0]
+        .as_raster_mut()
+        .unwrap()
+        .fill(Rgba8::GREEN);
+    assert_eq!(
+        cache.render(&project, 20),
+        project.effects.render_preview(&project.document, 20)
+    );
+}
+
+#[test]
+fn many_layer_cached_preview_matches_a_fresh_render() {
+    let mut project =
+        oxylayer_io::Project::from_image("Stack", PixelBuffer::filled(256, 128, Rgba8::GREEN));
+    for i in 0..256 {
+        let mut tile = Layer::new_raster(
+            "Tile",
+            PixelBuffer::filled(16, 16, Rgba8::new(120, 60, 200, 150)),
+        );
+        tile.transform.translation.x = (i % 32 * 8) as f32;
+        tile.transform.translation.y = (i / 32 * 16) as f32;
+        project.document.add_layer(tile);
+    }
+    let mut cache = oxylayer_io::PreviewCache::default();
+    for x in [0., 10., 30.] {
+        project
+            .document
+            .selected_layer_mut()
+            .unwrap()
+            .transform
+            .translation
+            .x = x;
+        assert_eq!(
+            cache.render(&project, 128),
+            project.effects.render_preview(&project.document, 128)
+        );
+    }
 }

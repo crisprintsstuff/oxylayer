@@ -1,7 +1,7 @@
 mod eps;
 mod project;
 mod svg;
-pub use project::{Effects, Project};
+pub use project::{Effects, PreviewCache, Project};
 
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
 use oxylayer_core::{Document, LayerKind, PixelBuffer};
