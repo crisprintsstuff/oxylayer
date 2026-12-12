@@ -57,3 +57,9 @@ The [Solstice illustration](../crates/oxylayer-io/tests/fixtures/Solstice.svg) i
 The [Toucan image](../crates/oxylayer-io/tests/fixtures/Toucan.png) is original vector artwork drawn for this project and rasterized with OxyLayer. The two screenshots show that image in the desktop editor before and after automatic masking. The test reads the same PNG and verifies source pixels, mask coverage, project persistence and transparent PNG export.
 
 The Rust selection code compares premultiplied color and alpha, uses an iterative four-neighbor flood for connected regions, samples the image perimeter for automatic background detection and applies sliding minimum or maximum filters to move selection edges. It uses no external service, model weights or third-party image assets.
+
+## Retouch
+
+The screenshot shows a highlight added to the wing of the original [Toucan image](../crates/oxylayer-io/tests/fixtures/Toucan.png) with the Healing Brush on a separate layer. The brush tests generate colors, marks and edges in Rust.
+
+The Rust brush engine reads a fixed snapshot during a stroke. Healing estimates a per-channel median color shift from paired samples around the brush perimeter. Spot Repair compares nearby patches by squared color difference along that perimeter and penalizes missing samples. All processing stays local.

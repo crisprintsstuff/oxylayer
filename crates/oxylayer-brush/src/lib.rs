@@ -1,3 +1,6 @@
+mod retouch;
+pub use retouch::{RetouchMode, RetouchStroke};
+
 use glam::Vec2;
 use oxylayer_core::{BlendMode, PixelBuffer, Rgba32F, Rgba8};
 use serde::{Deserialize, Serialize};
@@ -52,10 +55,7 @@ impl BrushEngine {
         let min_y = (center.y - radius).floor().max(0.0) as u32;
         let max_y = (center.y + radius).ceil().min(target.height() as f32 - 1.0) as u32;
 
-        let hardness = settings.hardness.clamp(0.0, 0.999);
-        let inner_radius = radius * hardness;
-        let edge_width = radius - inner_radius;
-
+        let falloff = radial_falloff(radius, settings.hardness);
         let brush_rgb = settings.color.to_f32();
         let dab_alpha = settings.opacity * settings.flow;
 
@@ -66,16 +66,9 @@ impl BrushEngine {
                 let dist = (dx * dx + dy * dy).sqrt();
 
                 if dist <= radius {
-                    let falloff = if dist <= inner_radius {
-                        1.0
-                    } else {
-                        let t = (dist - inner_radius) / edge_width;
-                        // Smoothstep curve for natural brush falloff
-                        (1.0 - t * t * (3.0 - 2.0 * t)).clamp(0.0, 1.0)
-                    };
-
-                    let effective_alpha =
-                        dab_alpha * falloff * coverage(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
+                    let effective_alpha = dab_alpha
+                        * falloff(dist)
+                        * coverage(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
                     if effective_alpha > 0.0 {
                         let existing = target.get_pixel(x, y).unwrap();
 
@@ -123,25 +116,45 @@ impl BrushEngine {
         residual_dist: &mut f32,
         coverage: impl Fn(Vec2) -> f32,
     ) -> bool {
-        let mut changed = false;
-        let delta = end - start;
-        let dist = delta.length();
-        let step = (settings.size * settings.spacing).max(1.0);
-
-        if dist < 1e-4 {
-            return Self::stamp_with_coverage(target, start, settings, coverage);
-        }
-
-        let dir = delta / dist;
-        let mut travelled = step - *residual_dist;
-
-        while travelled <= dist {
-            let pos = start + dir * travelled;
-            changed |= Self::stamp_with_coverage(target, pos, settings, &coverage);
-            travelled += step;
-        }
-
-        *residual_dist = dist - (travelled - step);
-        changed
+        visit_segment(start, end, settings, residual_dist, |pos| {
+            Self::stamp_with_coverage(target, pos, settings, &coverage)
+        })
     }
+}
+
+fn radial_falloff(radius: f32, hardness: f32) -> impl Fn(f32) -> f32 {
+    let inner = radius * hardness.clamp(0.0, 0.999);
+    move |distance| {
+        let t = ((distance - inner) / (radius - inner)).clamp(0., 1.);
+        1. - t * t * (3. - 2. * t)
+    }
+}
+
+fn visit_segment(
+    start: Vec2,
+    end: Vec2,
+    settings: &BrushSettings,
+    residual_dist: &mut f32,
+    mut stamp: impl FnMut(Vec2) -> bool,
+) -> bool {
+    let mut changed = false;
+    let delta = end - start;
+    let dist = delta.length();
+    let step = (settings.size * settings.spacing).max(1.0);
+
+    if dist < 1e-4 {
+        return stamp(start);
+    }
+
+    let dir = delta / dist;
+    let mut travelled = step - *residual_dist;
+
+    while travelled <= dist {
+        let pos = start + dir * travelled;
+        changed |= stamp(pos);
+        travelled += step;
+    }
+
+    *residual_dist = dist - (travelled - step);
+    changed
 }

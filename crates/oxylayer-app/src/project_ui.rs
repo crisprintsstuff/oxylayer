@@ -335,6 +335,7 @@ impl OxyLayerApp {
         self.pan = egui::Vec2::ZERO;
         self.canvas_zoom = crate::view_ui::CanvasZoom::Fit;
         self.layer_rename = None;
+        self.retouch.reset_source();
         self.last_mouse_pos = None;
         self.brush_residual_dist = 0.0;
         self.needs_recomposite = true;

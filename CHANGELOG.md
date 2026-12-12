@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retouch image layers with Spot Repair (J), Healing Brush (H) and Clone Stamp (S). Pick a source on the canvas and keep its offset across strokes with Aligned.
+- Sample visible layers onto a blank layer to keep source pixels intact. Retouch respects selections, layer transforms and locks. Undo each stroke in one step.
+
 - Select connected or matching canvas colors with the Wand (W). Combine picks and outlines, expand or contract edges and inspect protected areas with a red overlay.
 - Select a subject or hide a uniform background with an editable image mask. Optionally remove enclosed matching colors. Preserve source pixels and existing mask protection.
 
