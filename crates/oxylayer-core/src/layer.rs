@@ -29,6 +29,8 @@ pub enum LayerKind {
     Text(TextData),
     Shape(ShapeData),
     Group(Vec<LayerId>),
+    /// Apply this layer's settings to the composite beneath it.
+    Adjustment,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,6 +88,14 @@ impl Layer {
 
     pub fn new_shape(name: impl Into<String>, data: ShapeData) -> Self {
         Self::new(name, LayerKind::Shape(data))
+    }
+
+    pub fn new_adjustment(name: impl Into<String>) -> Self {
+        Self::new(name, LayerKind::Adjustment)
+    }
+
+    pub fn is_adjustment(&self) -> bool {
+        matches!(self.kind, LayerKind::Adjustment)
     }
 
     pub fn new_group(name: impl Into<String>) -> Self {

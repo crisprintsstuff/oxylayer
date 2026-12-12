@@ -17,9 +17,15 @@ pub(super) struct Enhance {
 
 impl OxyLayerApp {
     pub(super) fn effects_controls(&mut self, ui: &mut egui::Ui) {
+        let adjustment = self
+            .document
+            .selected_layer()
+            .is_some_and(|l| l.is_adjustment());
         let state = &mut self.enhance;
         ui.horizontal(|ui| {
-            let target = if self.document.selected_layer().is_some_and(|l| l.is_group()) {
+            let target = if adjustment {
+                "Adjustment"
+            } else if self.document.selected_layer().is_some_and(|l| l.is_group()) {
                 "Group"
             } else {
                 "Layer"
@@ -52,12 +58,40 @@ impl OxyLayerApp {
                 return;
             };
             ui.add(egui::Label::new(egui::RichText::new(&l.name).strong()).truncate());
-            if !self.document.unlocked(l.id) {
+            let Some(info) = self.document.state(l.id) else {
+                return;
+            };
+            if info.locked {
                 ui.weak("Unlock this layer to edit its effects.");
                 return;
             }
-            if !l.visible {
+            if !info.visible {
                 ui.weak("This layer is hidden.");
+            }
+            if adjustment {
+                let scope = if l.is_clipping_mask {
+                    if let Some(base) = info.clip_base {
+                        format!("Clipped to {}", self.document.layers[base].name)
+                    } else {
+                        "Missing clipping base".into()
+                    }
+                } else if let Some(parent) = info.parent {
+                    format!("Layers below in {}", self.document.layers[parent].name)
+                } else {
+                    "All layers below".into()
+                };
+                ui.add(egui::Label::new(egui::RichText::new(scope).weak()).truncate());
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.active_tool, ActiveTool::ColorGrading, "Color");
+                    ui.selectable_value(&mut self.active_tool, ActiveTool::Effects, "Effects");
+                    ui.menu_button("Mask", |ui| self.mask_controls(ui));
+                });
+                if !matches!(
+                    self.active_tool,
+                    ActiveTool::ColorGrading | ActiveTool::Effects
+                ) {
+                    return;
+                }
             }
         } else {
             ui.weak("Applies after all layers are composited.");

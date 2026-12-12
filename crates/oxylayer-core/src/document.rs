@@ -366,7 +366,9 @@ impl Composite<'_> {
                 .copied()
                 .filter(|&j| {
                     let clip = &self.doc.layers[j];
-                    clip.visible && clip.opacity > 0.
+                    clip.visible
+                        && clip.opacity > 0.
+                        && (!clip.is_adjustment() || clip.has_active_effects())
                 })
                 .peekable();
             if visible_clips.peek().is_some() {
@@ -380,6 +382,7 @@ impl Composite<'_> {
                 && layer.blend_mode == crate::BlendMode::Normal
                 && layer.mask.is_none()
                 && !layer.has_active_effects()
+                && !self.has_local_adjustment(i)
             {
                 // Plain folders preserve pre-existing interactions with the backdrop.
                 self.siblings(output, self.tree[i].first, i);
@@ -389,13 +392,66 @@ impl Composite<'_> {
         }
     }
 
+    // Isolate only the folder containing the adjustment. A nested folder
+    // handles its own scope. Clipped adjustments already run on their base.
+    fn has_local_adjustment(&self, group: usize) -> bool {
+        (self.tree[group].first..group).any(|i| {
+            let layer = &self.doc.layers[i];
+            self.tree[i].parent == Some(group)
+                && layer.is_adjustment()
+                && !layer.is_clipping_mask
+                && layer.visible
+                && layer.opacity > 0.
+                && layer.has_active_effects()
+        })
+    }
+
     fn paint(&self, output: &mut PixelBuffer, i: usize) {
         let layer = &self.doc.layers[i];
-        if layer.is_group() {
+        if layer.is_adjustment() {
+            self.adjust(output, layer);
+        } else if layer.is_group() {
             self.merge(output, layer, &self.isolate(i));
         } else {
             self.doc.paint_leaf(output, layer);
         }
+    }
+
+    fn adjust(&self, output: &mut PixelBuffer, layer: &Layer) {
+        if !layer.has_active_effects() {
+            return;
+        }
+        let mut filtered = output.clone();
+        layer.apply_effects(&mut filtered, self.scale);
+        // The adjustment changes color only. Even filters that spread alpha
+        // must not fill transparent pixels or thicken soft edges.
+        if layer.mask.is_none()
+            && layer.opacity == 1.
+            && layer.blend_mode == crate::BlendMode::Normal
+        {
+            output
+                .as_raw_mut()
+                .par_chunks_exact_mut(4)
+                .zip(filtered.as_raw().par_chunks_exact(4))
+                .for_each(|(dst, src)| {
+                    if dst[3] != 0 {
+                        dst[..3].copy_from_slice(&src[..3]);
+                    }
+                });
+            return;
+        }
+        // Source-atop uses the original coverage once. The filtered image's
+        // alpha now describes only the strength of the adjustment mask.
+        filtered
+            .as_raw_mut()
+            .par_chunks_exact_mut(4)
+            .for_each(|p| p[3] = 255);
+        if let Some(mask) = &layer.mask {
+            apply_canvas_mask(&mut filtered, layer.transform, mask);
+        }
+        let mut overlay = layer.clone();
+        overlay.is_clipping_mask = true;
+        self.merge(output, &overlay, &filtered);
     }
 
     fn isolate(&self, i: usize) -> PixelBuffer {
@@ -405,7 +461,7 @@ impl Composite<'_> {
             self.siblings(&mut source, self.tree[i].first, i);
             layer.apply_effects(&mut source, self.scale);
             if let Some(mask) = &layer.mask {
-                apply_group_mask(&mut source, layer.transform, mask);
+                apply_canvas_mask(&mut source, layer.transform, mask);
             }
         } else {
             let mut base = layer.clone();
@@ -425,7 +481,7 @@ impl Composite<'_> {
     }
 }
 
-fn apply_group_mask(source: &mut PixelBuffer, transform: crate::Transform2D, mask: &PixelBuffer) {
+fn apply_canvas_mask(source: &mut PixelBuffer, transform: crate::Transform2D, mask: &PixelBuffer) {
     let (w, h) = (mask.width() as f32, mask.height() as f32);
     if transform == crate::Transform2D::default()
         && source.width() == mask.width()

@@ -21,6 +21,7 @@ impl Browser {
                 .is_some_and(|p| hidden[p] || self.folded.contains(&doc.layers[p].id));
             let kind = match &layer.kind {
                 LayerKind::Group(_) => "group",
+                LayerKind::Adjustment => "adjustment",
                 LayerKind::Text(_) => "text",
                 LayerKind::Raster(_) => "image raster",
                 LayerKind::Shape(s) if matches!(s.shape, oxylayer_vector::VectorShape::Path(_)) => {

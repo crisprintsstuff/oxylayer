@@ -796,14 +796,23 @@ impl eframe::App for OxyLayerApp {
                 let paint_input = dragging || response.clicked_by(egui::PointerButton::Primary);
                 if paint_tool && paint_input && !ui.input(|input| input.key_down(egui::Key::Space))
                 {
-                    if let Some(pos) = response
-                        .hover_pos()
-                        .filter(|pos| canvas_rect.contains(*pos))
-                    {
-                        self.paint_at(glam::Vec2::new(
-                            (pos.x - canvas_rect.min.x) / self.zoom,
-                            (pos.y - canvas_rect.min.y) / self.zoom,
-                        ));
+                    let zoom = self.zoom;
+                    let world = |pos: Pos2| {
+                        let p = (pos - canvas_rect.min) / zoom;
+                        glam::vec2(p.x, p.y)
+                    };
+                    // The first drag event can be several brush widths away
+                    // from the press, particularly on a complex masked stack.
+                    if response.drag_started_by(egui::PointerButton::Primary) {
+                        if let Some(origin) = ctx
+                            .input(|i| i.pointer.press_origin())
+                            .filter(|p| canvas_rect.contains(*p))
+                        {
+                            self.paint_at(world(origin));
+                        }
+                    }
+                    if let Some(pos) = response.hover_pos().filter(|p| canvas_rect.contains(*p)) {
+                        self.paint_at(world(pos));
                     }
                 }
                 if self.active_tool == ActiveTool::Retouch {
