@@ -58,6 +58,7 @@ pub struct Layer {
     pub blend_mode: BlendMode,
     pub transform: Transform2D,
     pub is_clipping_mask: bool,
+    /// Layer-local coverage in the alpha channel. RGB is ignored.
     pub mask: Option<PixelBuffer>,
     pub kind: LayerKind,
 }

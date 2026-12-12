@@ -32,9 +32,19 @@ pub struct BrushEngine;
 impl BrushEngine {
     /// Renders a single radial brush stamp dab onto the target pixel buffer
     pub fn stamp(target: &mut PixelBuffer, center: Vec2, settings: &BrushSettings) {
+        Self::stamp_with_coverage(target, center, settings, |_| 1.0);
+    }
+
+    pub fn stamp_with_coverage(
+        target: &mut PixelBuffer,
+        center: Vec2,
+        settings: &BrushSettings,
+        coverage: impl Fn(Vec2) -> f32,
+    ) -> bool {
+        let mut changed = false;
         let radius = settings.size * 0.5;
         if radius <= 0.0 {
-            return;
+            return false;
         }
 
         let min_x = (center.x - radius).floor().max(0.0) as u32;
@@ -64,34 +74,34 @@ impl BrushEngine {
                         (1.0 - t * t * (3.0 - 2.0 * t)).clamp(0.0, 1.0)
                     };
 
-                    let effective_alpha = dab_alpha * falloff;
+                    let effective_alpha =
+                        dab_alpha * falloff * coverage(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
                     if effective_alpha > 0.0 {
                         let existing = target.get_pixel(x, y).unwrap();
 
-                        if settings.is_eraser {
-                            let new_a = (existing.a as f32 * (1.0 - effective_alpha)).round() as u8;
-                            target.set_pixel(
-                                x,
-                                y,
-                                Rgba8 {
-                                    r: existing.r,
-                                    g: existing.g,
-                                    b: existing.b,
-                                    a: new_a,
-                                },
-                            );
+                        let next = if settings.is_eraser {
+                            Rgba8 {
+                                a: (existing.a as f32 * (1. - effective_alpha)).round() as u8,
+                                ..existing
+                            }
                         } else {
-                            let blended = BlendMode::Normal.blend(
-                                existing.to_f32(),
-                                Rgba32F::new(brush_rgb.r, brush_rgb.g, brush_rgb.b, 1.0),
-                                effective_alpha,
-                            );
-                            target.set_pixel(x, y, blended.to_rgba8());
+                            BlendMode::Normal
+                                .blend(
+                                    existing.to_f32(),
+                                    Rgba32F::new(brush_rgb.r, brush_rgb.g, brush_rgb.b, 1.),
+                                    effective_alpha,
+                                )
+                                .to_rgba8()
+                        };
+                        if next != existing {
+                            target.set_pixel(x, y, next);
+                            changed = true;
                         }
                     }
                 }
             }
         }
+        changed
     }
 
     /// Interpolates continuous stamps along a line segment from `start` to `end`
@@ -102,13 +112,24 @@ impl BrushEngine {
         settings: &BrushSettings,
         residual_dist: &mut f32,
     ) {
+        Self::segment_with_coverage(target, start, end, settings, residual_dist, |_| 1.0);
+    }
+
+    pub fn segment_with_coverage(
+        target: &mut PixelBuffer,
+        start: Vec2,
+        end: Vec2,
+        settings: &BrushSettings,
+        residual_dist: &mut f32,
+        coverage: impl Fn(Vec2) -> f32,
+    ) -> bool {
+        let mut changed = false;
         let delta = end - start;
         let dist = delta.length();
         let step = (settings.size * settings.spacing).max(1.0);
 
         if dist < 1e-4 {
-            Self::stamp(target, start, settings);
-            return;
+            return Self::stamp_with_coverage(target, start, settings, coverage);
         }
 
         let dir = delta / dist;
@@ -116,10 +137,11 @@ impl BrushEngine {
 
         while travelled <= dist {
             let pos = start + dir * travelled;
-            Self::stamp(target, pos, settings);
+            changed |= Self::stamp_with_coverage(target, pos, settings, &coverage);
             travelled += step;
         }
 
         *residual_dist = dist - (travelled - step);
+        changed
     }
 }
