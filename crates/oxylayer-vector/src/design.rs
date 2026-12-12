@@ -38,8 +38,12 @@ pub struct ShapeData {
 }
 
 fn path(element: &VectorElement) -> Option<Path> {
+    from_bezier(&element.to_bez_path())
+}
+
+pub(crate) fn from_bezier(path: &kurbo::BezPath) -> Option<Path> {
     let mut builder = PathBuilder::new();
-    for cmd in element.to_bez_path().elements() {
+    for cmd in path.elements() {
         match *cmd {
             PathEl::MoveTo(p) => builder.move_to(p.x as f32, p.y as f32),
             PathEl::LineTo(p) => builder.line_to(p.x as f32, p.y as f32),
@@ -253,6 +257,26 @@ pub struct Drawing {
 }
 
 impl Drawing {
+    /// Outline before the symmetric stroke/shadow padding is applied.
+    pub fn outline(&self) -> Option<&Path> {
+        self.path.as_ref()
+    }
+
+    /// Preserve the primitive's local grid and pivot even if a curve's
+    /// control polygon extends slightly beyond its visible bounds.
+    pub fn editable_path(&self) -> Option<crate::PathData> {
+        crate::PathData::from_local(
+            self.outline()?,
+            self.even_odd(),
+            Vec2::ZERO,
+            self.size - self.offset * 2.,
+        )
+    }
+
+    pub fn even_odd(&self) -> bool {
+        self.rule == FillRule::EvenOdd
+    }
+
     pub(crate) fn new(
         path: Option<Path>,
         width: f32,

@@ -1,5 +1,6 @@
 mod eps;
 mod project;
+mod svg;
 pub use project::{Effects, Project};
 
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
@@ -11,6 +12,8 @@ use std::path::Path;
 
 #[derive(thiserror::Error, Debug)]
 pub enum IoError {
+    #[error("SVG error. {0}")]
+    Svg(&'static str),
     #[error("EPS import failed. {0}")]
     Eps(&'static str),
     #[error("EPS TIFF preview error. {0}")]
@@ -28,18 +31,26 @@ pub enum IoError {
 pub struct ImageCodec;
 
 impl ImageCodec {
+    pub fn is_svg(path: &Path) -> bool {
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+    }
+
     pub fn is_eps(path: &Path) -> bool {
         path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("eps") || ext.eq_ignore_ascii_case("epsi"))
     }
 
-    /// Open supported EPS drawings as editable layers. Use a single
+    /// Open supported EPS and SVG drawings as editable layers. Use a single
     /// raster layer for preview-only files and ordinary bitmap formats.
     pub fn open_image(path: &Path) -> Result<(Project, Option<&'static str>), IoError> {
         let title = path
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("Untitled");
+        if Self::is_svg(path) {
+            return svg::open(path, title).map(|p| (p, Some("SVG artwork")));
+        }
         if Self::is_eps(path) {
             return eps::open(path, title).map(|(project, source)| (project, Some(source)));
         }
@@ -54,6 +65,10 @@ impl ImageCodec {
     /// Include the EPS source type so the editor can distinguish a preview
     /// from paths rendered at one pixel per point.
     pub fn import_image(path: &Path) -> Result<(PixelBuffer, Option<&'static str>), IoError> {
+        if Self::is_svg(path) {
+            let project = svg::open(path, "SVG")?;
+            return Ok((project.document.composite(), Some("SVG artwork")));
+        }
         if Self::is_eps(path) {
             return eps::load(path).map(|(buffer, source)| (buffer, Some(source)));
         }

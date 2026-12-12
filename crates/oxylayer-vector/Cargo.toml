@@ -15,3 +15,4 @@ epaint_default_fonts = { version = "0.37", default-features = false }
 kurbo.workspace = true
 glam.workspace = true
 serde.workspace = true
+linesweeper = "0.5"

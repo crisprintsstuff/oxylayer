@@ -9,12 +9,14 @@ enum Format {
     Png,
     Jpeg,
     Webp,
+    Svg,
 }
 
 pub(super) struct Export {
     format: Format,
     scale: f32,
     quality: u8,
+    selection: bool,
     transparent: bool,
     matte: [u8; 3],
 }
@@ -25,6 +27,7 @@ impl Default for Export {
             format: Format::Png,
             scale: 100.,
             quality: 90,
+            selection: false,
             transparent: true,
             matte: [255; 3],
         }
@@ -58,6 +61,7 @@ impl Export {
         match self.format {
             Format::Png => ImageCodec::save_png(&image, path),
             Format::Jpeg => ImageCodec::save_jpeg(&image, path, self.quality),
+            Format::Svg => unreachable!("SVG exports the document directly"),
             Format::Webp => ImageCodec::save_webp(&image, path),
         }
     }
@@ -83,42 +87,50 @@ impl OxyLayerApp {
                     (Format::Png, "PNG"),
                     (Format::Jpeg, "JPEG"),
                     (Format::Webp, "WebP · lossless"),
+                    (Format::Svg, "SVG"),
                 ] {
                     ui.selectable_value(&mut options.format, format, name);
                 }
             });
-            ui.add(
-                egui::Slider::new(&mut options.scale, 1.0..=400.)
-                    .suffix("%")
-                    .text("Scale"),
-            );
-            let (w, h) = options.dimensions(self.document.width, self.document.height);
-            let valid = w.max(h) <= 32768 && w as u64 * h as u64 <= 100_000_000;
-            ui.horizontal(|ui| {
-                ui.strong(format!("{w} × {h} px"));
-                if ui.button("Original size").clicked() {
-                    options.scale = 100.;
-                }
-            });
-            if !valid {
-                ui.colored_label(
-                    egui::Color32::LIGHT_RED,
-                    "Reduce scale to 100 MP or less and 32,768 px per side.",
-                );
-            }
-            if options.format == Format::Jpeg {
-                ui.add(egui::Slider::new(&mut options.quality, 1..=100).text("Quality"));
+            let valid = if options.format == Format::Svg {
+                ui.checkbox(&mut options.selection, "Selected layers only");
+                ui.weak("Exports visible shapes and text as paths at canvas size. Use PNG for photos, masks, effects or blending.");
+                !options.selection || self.document.selected_layer_id.is_some()
             } else {
-                ui.checkbox(&mut options.transparent, "Keep transparency");
-            }
-            if options.flatten() {
+                ui.add(
+                    egui::Slider::new(&mut options.scale, 1.0..=400.)
+                        .suffix("%")
+                        .text("Scale"),
+                );
+                let (w, h) = options.dimensions(self.document.width, self.document.height);
+                let valid = w.max(h) <= 32768 && w as u64 * h as u64 <= 100_000_000;
                 ui.horizontal(|ui| {
-                    ui.label("Background");
-                    ui.color_edit_button_srgb(&mut options.matte);
+                    ui.strong(format!("{w} × {h} px"));
+                    if ui.button("Original size").clicked() {
+                        options.scale = 100.;
+                    }
                 });
-            }
+                if !valid {
+                    ui.colored_label(
+                        egui::Color32::LIGHT_RED,
+                        "Reduce scale to 100 MP or less and 32,768 px per side.",
+                    );
+                }
+                if options.format == Format::Jpeg {
+                    ui.add(egui::Slider::new(&mut options.quality, 1..=100).text("Quality"));
+                } else {
+                    ui.checkbox(&mut options.transparent, "Keep transparency");
+                }
+                if options.flatten() {
+                    ui.horizontal(|ui| {
+                        ui.label("Background");
+                        ui.color_edit_button_srgb(&mut options.matte);
+                    });
+                }
+                ui.weak("Exports a flattened copy. Save your .oxy project to keep the layers.");
+                valid
+            };
             ui.separator();
-            ui.weak("Exports a flattened copy. Save your .oxy project to keep the layers.");
             ui.horizontal(|ui| {
                 let export = ui
                     .add_enabled(valid, egui::Button::new("Export…"))
@@ -135,6 +147,7 @@ impl OxyLayerApp {
                 Format::Png => ("PNG image", "png"),
                 Format::Jpeg => ("JPEG image", "jpg"),
                 Format::Webp => ("WebP image", "webp"),
+                Format::Svg => ("SVG artwork", "svg"),
             };
             if let Some(path) = self.choose_save_path(label, ext) {
                 self.export_image(&options, &path);
@@ -146,7 +159,12 @@ impl OxyLayerApp {
         }
     }
     pub(super) fn export_image(&mut self, options: &Export, path: &Path) {
-        self.status_message = match options.write(self.effects.render(&self.document), path) {
+        let result = if options.format == Format::Svg {
+            ImageCodec::save_svg(&self.snapshot(), options.selection, path)
+        } else {
+            options.write(self.effects.render(&self.document), path)
+        };
+        self.status_message = match result {
             Ok(()) => format!("Exported {}", path.display()),
             Err(e) => format!("Could not export {}. {e}", path.display()),
         };

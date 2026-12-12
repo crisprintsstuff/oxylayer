@@ -1,4 +1,6 @@
+mod combine;
 mod nodes;
+pub(crate) mod pen;
 use crate::{arrange, ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use glam::Vec2;
@@ -57,6 +59,8 @@ impl Primitive {
 #[derive(Default)]
 pub(super) struct Design {
     primitive: Primitive,
+    pub(crate) pen: pen::Pen,
+    anchor: Option<(LayerId, usize)>,
     node: Option<nodes::Drag>,
     start: Option<Pos2>,
     focus: Option<LayerId>,
@@ -66,6 +70,8 @@ pub(super) struct Design {
 impl Design {
     pub(super) fn cancel(&mut self) {
         self.start = None;
+        self.anchor = None;
+        self.pen = Default::default();
         self.node = None;
         self.focus = None;
         self.typing = None;
@@ -140,6 +146,10 @@ impl OxyLayerApp {
         painter: &egui::Painter,
         canvas: Rect,
     ) {
+        if self.active_tool == ActiveTool::Pen {
+            self.pen_canvas(response, painter, canvas);
+            return;
+        }
         if !matches!(self.active_tool, ActiveTool::Text | ActiveTool::Shape) {
             return;
         }
@@ -255,6 +265,9 @@ impl OxyLayerApp {
                 self.insert_design(self.design.primitive.layer(self.default_size()), center);
             }
             ui.weak("Drag to draw. Hold Shift for equal sides.");
+        }
+        if self.active_tool == ActiveTool::Shape {
+            self.node_controls(ui);
         }
         let Some(layer) = self
             .document

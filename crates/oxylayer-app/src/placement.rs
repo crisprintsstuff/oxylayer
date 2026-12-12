@@ -86,7 +86,7 @@ impl OxyLayerApp {
             .add_filter(
                 "Images",
                 &[
-                    "png", "jpg", "jpeg", "tiff", "tif", "bmp", "eps", "epsi", "webp",
+                    "png", "jpg", "jpeg", "tiff", "tif", "bmp", "eps", "epsi", "svg", "webp",
                 ],
             )
             .pick_file()
