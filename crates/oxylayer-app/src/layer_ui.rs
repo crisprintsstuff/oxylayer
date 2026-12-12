@@ -19,6 +19,7 @@ pub(super) enum Action {
     MoveInto(LayerId),
     MoveOut,
     EditMask,
+    Clip,
     EditDesign,
     Visibility,
     Lock,
@@ -108,6 +109,20 @@ impl OxyLayerApp {
                 }
             }
             Action::EditDesign => self.edit_design(id),
+            Action::Clip if !locked => {
+                let clipped = layer.is_clipping_mask;
+                if !clipped && self.document.state(id).and_then(|s| s.clip_base).is_none() {
+                    self.status_message = "Place a base below this layer in the same group".into();
+                    return;
+                }
+                self.checkpoint(if clipped {
+                    "Release clipping mask"
+                } else {
+                    "Create clipping mask"
+                });
+                self.document.find_layer_mut(id).unwrap().is_clipping_mask = !clipped;
+                self.document_changed();
+            }
             Action::EditMask => {
                 self.document.select_only(Some(id));
                 self.select.editing = Some(id);
@@ -157,12 +172,13 @@ impl OxyLayerApp {
             });
             return;
         }
-        if let LayerKind::Group(ids) = &layer.kind {
-            ui.label(format!("Group  ·  {} members", ids.len()));
+        let id = layer.id;
+        let Some(state) = self.document.state(id) else {
             return;
-        }
+        };
         let (mut mode, mut opacity) = (layer.blend_mode, layer.opacity);
-        ui.add_enabled_ui(self.document.unlocked(layer.id), |ui| {
+        let mut clipped = layer.is_clipping_mask;
+        ui.add_enabled_ui(!state.locked, |ui| {
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("blend")
                     .width(105.)
@@ -188,8 +204,21 @@ impl OxyLayerApp {
                     opacity = percent / 100.;
                 }
             });
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(clipped || state.clip_base.is_some(), |ui| {
+                    ui.checkbox(&mut clipped, "Clip to layer below")
+                        .on_hover_text("Use the nearest unclipped layer at this level as a mask (Ctrl/Command + Alt + G)");
+                });
+                if let Some(base) = state.clip_base {
+                    ui.add(egui::Label::new(egui::RichText::new(&self.document.layers[base].name).weak()).truncate());
+                } else if clipped {
+                    ui.label("Missing base");
+                }
+            });
         });
-        if layer.blend_mode != mode || layer.opacity != opacity {
+        if clipped != layer.is_clipping_mask {
+            self.layer_action(id, Action::Clip);
+        } else if layer.blend_mode != mode || layer.opacity != opacity {
             self.record_named_control(&self.snapshot(), ui.ctx(), "Layer opacity / blend");
             let l = self.document.selected_layer_mut().unwrap();
             l.blend_mode = mode;
@@ -285,7 +314,7 @@ impl OxyLayerApp {
                         }
                     });
                 }
-                let height = (rect.height() - if filtering { 193. } else { 165. }).max(24.);
+                let height = (rect.height() - if filtering { 218. } else { 190. }).max(24.);
                 let key = ui.scope_id().with(("layer focus", self.document.id));
                 let focus = self.document.selected_layer_id;
                 let (previous, top) = ui
@@ -425,15 +454,18 @@ impl OxyLayerApp {
                                     }
                                 } else {
                                     let selected = state.selected;
-                                    let name = if let LayerKind::Group(ids) = &layer.kind {
-                                        format!("{}  ·  {}", layer.name, ids.len())
-                                    } else if !layer.effects.is_empty()
+                                    let clip = if layer.is_clipping_mask { "↳ " } else { "" };
+                                    let fx = if !layer.effects.is_empty()
                                         || !layer.adjustments.is_identity()
                                     {
-                                        format!("fx  ·  {}", layer.name)
+                                        "fx  ·  "
                                     } else {
-                                        layer.name.clone()
+                                        ""
                                     };
+                                    let mut name = format!("{clip}{fx}{}", layer.name);
+                                    if let LayerKind::Group(ids) = &layer.kind {
+                                        name.push_str(&format!("  ·  {}", ids.len()));
+                                    }
                                     let row = ui
                                         .add_sized(
                                             [width, 32.],
@@ -492,6 +524,23 @@ impl OxyLayerApp {
                                         ));
                                     }
                                     row.context_menu(|ui| {
+                                        let label = if layer.is_clipping_mask {
+                                            "Release clipping mask"
+                                        } else {
+                                            "Create clipping mask"
+                                        };
+                                        if ui
+                                            .add_enabled(
+                                                !state.locked
+                                                    && (layer.is_clipping_mask
+                                                        || state.clip_base.is_some()),
+                                                egui::Button::new(label),
+                                            )
+                                            .clicked()
+                                        {
+                                            action = Some((id, Action::Clip));
+                                            ui.close();
+                                        }
                                         if state.parent.is_some()
                                             && ui
                                                 .add_enabled(
@@ -639,5 +688,43 @@ mod tests {
         app.travel_history(false);
         assert!(app.document.layers[0].visible);
         assert!(!app.has_unsaved_changes());
+    }
+
+    #[test]
+    fn clipping_respects_locks_selection_bounds_and_history() {
+        use crate::arrange::hit;
+        use oxylayer_core::{Document, Rgba8};
+        let mut app = OxyLayerApp::new(None);
+        let mut doc = Document::new("hit", 8, 8);
+        let bottom = doc.selected_layer_id;
+        let a = doc.add_layer(Layer::new_raster(
+            "base",
+            PixelBuffer::filled(8, 8, Rgba8::RED),
+        ));
+        let b = doc.add_layer(Layer::new_raster("clear", PixelBuffer::new(8, 8)));
+        doc.edit_layers(&[a, b], StackEdit::Group).unwrap();
+        let group = doc.selected_layer_id.unwrap();
+        doc.selected_layer_mut().unwrap().mask = Some(PixelBuffer::filled(4, 8, Rgba8::WHITE));
+        let top = doc.add_layer(Layer::new_raster(
+            "overlay",
+            PixelBuffer::filled(8, 8, Rgba8::BLUE),
+        ));
+        app.document = doc;
+        app.layer_action(bottom.unwrap(), Action::Clip);
+        assert!(!app.history.can_undo());
+        app.layer_action(top, Action::Clip);
+        let inside = glam::Vec2::splat(2.);
+        let outside = glam::Vec2::splat(6.);
+        assert_eq!(hit(&app.document, inside), Some(top));
+        assert_eq!(hit(&app.document, outside), bottom);
+        app.travel_history(false);
+        assert_eq!(hit(&app.document, outside), Some(top));
+        app.travel_history(true);
+        app.layer_action(group, Action::Lock);
+        app.layer_action(b, Action::Clip);
+        assert!(!app.document.find_layer(b).unwrap().is_clipping_mask);
+        assert_eq!(hit(&app.document, inside), Some(top));
+        app.document.find_layer_mut(group).unwrap().visible = false;
+        assert_eq!(hit(&app.document, inside), bottom);
     }
 }

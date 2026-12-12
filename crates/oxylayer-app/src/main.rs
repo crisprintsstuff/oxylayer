@@ -272,14 +272,14 @@ impl OxyLayerApp {
             self.document
                 .state(layer.id)
                 .is_some_and(|s| s.visible && !s.locked)
-                && layer.as_raster().is_some()
+                && self.select.can_paint(layer)
         });
         if !can_paint {
-            self.status_message = "Select a visible, unlocked raster layer to paint".into();
+            self.status_message = "Select a visible, unlocked image or mask to paint".into();
             return;
         }
         let layer = self.document.selected_layer().unwrap();
-        let size = layer.size().unwrap();
+        let size = layer.transform_size().unwrap();
         let forward = layer.transform.to_affine2(size.x, size.y);
         let id = layer.id;
         let painting_mask = self.select.editing == Some(id);

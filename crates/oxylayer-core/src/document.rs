@@ -1,5 +1,5 @@
 use crate::buffer::PixelBuffer;
-use crate::color::Rgba8;
+use crate::color::{Rgba32F, Rgba8};
 use crate::layer::{Layer, LayerId};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -138,46 +138,48 @@ impl Document {
         true
     }
 
-    /// Parallel non-destructive document compositor
     pub fn composite(&self) -> PixelBuffer {
-        let w = self.width;
-        let h = self.height;
+        self.composite_scaled(1.)
+    }
 
+    /// The caller has already scaled the canvas and layer transforms. Group
+    /// filters work in canvas pixels, so their radii need the same scaling.
+    pub fn composite_scaled(&self, scale: f32) -> PixelBuffer {
         let mut output = match self.background_color {
-            Some(bg) => PixelBuffer::filled(w, h, bg),
-            None => PixelBuffer::new(w, h),
+            Some(bg) => PixelBuffer::filled(self.width, self.height, bg),
+            None => PixelBuffer::new(self.width, self.height),
         };
-
-        let Some(tree) = self.layer_tree() else {
-            return output;
-        };
-        for (layer, state) in self.layers.iter().zip(tree) {
-            if !state.visible || layer.opacity <= 0.0 {
-                continue;
+        if let Some(tree) = self.layer_tree() {
+            Composite {
+                doc: self,
+                tree: &tree,
+                scale,
             }
-
-            if let Some(buf) = layer.as_raster() {
-                if layer.has_active_effects() {
-                    let mut rendered = buf.clone();
-                    layer.apply_effects(&mut rendered, 1.);
-                    self.composite_raster_layer(&mut output, layer, &rendered);
-                } else {
-                    self.composite_raster_layer(&mut output, layer, buf);
-                }
-            } else if let Some(drawing) = layer.drawing() {
-                let mut placed = layer.clone();
-                let mut rendered = drawing.render(layer.transform.scale.abs().max_element());
-                let size = glam::vec2(rendered.width() as f32, rendered.height() as f32);
-                // Keep the world-space pivot fixed when rasterizing outlines at
-                // output resolution, including flipped or rotated artwork.
-                placed.transform.translation += (drawing.size - size) * layer.transform.pivot;
-                placed.transform.scale *= drawing.size / size;
-                placed.apply_effects(&mut rendered, (size / drawing.size).max_element());
-                self.composite_raster_layer(&mut output, &placed, &rendered);
-            }
+            .siblings(&mut output, 0, tree.len());
         }
-
         output
+    }
+
+    fn paint_leaf(&self, output: &mut PixelBuffer, layer: &Layer) {
+        if let Some(buf) = layer.as_raster() {
+            if layer.has_active_effects() {
+                let mut rendered = buf.clone();
+                layer.apply_effects(&mut rendered, 1.);
+                self.composite_raster_layer(output, layer, &rendered);
+            } else {
+                self.composite_raster_layer(output, layer, buf);
+            }
+        } else if let Some(drawing) = layer.drawing() {
+            let mut placed = layer.clone();
+            let mut rendered = drawing.render(layer.transform.scale.abs().max_element());
+            let size = glam::vec2(rendered.width() as f32, rendered.height() as f32);
+            // Keep the world-space pivot fixed when rasterizing outlines at
+            // output resolution, including flipped or rotated artwork.
+            placed.transform.translation += (drawing.size - size) * layer.transform.pivot;
+            placed.transform.scale *= drawing.size / size;
+            placed.apply_effects(&mut rendered, (size / drawing.size).max_element());
+            self.composite_raster_layer(output, &placed, &rendered);
+        }
     }
 
     fn composite_raster_layer(&self, output: &mut PixelBuffer, layer: &Layer, buf: &PixelBuffer) {
@@ -197,8 +199,26 @@ impl Document {
             && buf_w == doc_w
             && buf_h == doc_h;
 
-        let blend_mode = layer.blend_mode;
-        let opacity = layer.opacity;
+        let blend = |dst: Rgba8, src: Rgba32F, opacity: f32| {
+            if layer.is_clipping_mask {
+                // Source-atop. Blend colors as if the base were opaque, then
+                // keep its exact coverage through every overlay in the chain.
+                if dst.a == 0 {
+                    return dst;
+                }
+                let opaque = Rgba8 { a: 255, ..dst };
+                let color = layer
+                    .blend_mode
+                    .blend(opaque.to_f32(), src, opacity)
+                    .to_rgba8();
+                Rgba8 { a: dst.a, ..color }
+            } else {
+                layer
+                    .blend_mode
+                    .blend(dst.to_f32(), src, opacity)
+                    .to_rgba8()
+            }
+        };
 
         if is_identity {
             let out_data = output.as_raw_mut();
@@ -225,7 +245,7 @@ impl Document {
                     let alpha = layer.mask.as_ref().map_or(1., |m| {
                         m.as_raw().get(index * 4 + 3).copied().unwrap_or(0) as f32 / 255.
                     });
-                    let res = blend_mode.blend_u8(dst_px, src_px, opacity * alpha);
+                    let res = blend(dst_px, src_px.to_f32(), layer.opacity * alpha);
                     dst_chunk[0] = res.r;
                     dst_chunk[1] = res.g;
                     dst_chunk[2] = res.b;
@@ -288,9 +308,7 @@ impl Document {
                             a: row_chunk[dst_offset + 3],
                         };
 
-                        let res = blend_mode
-                            .blend(dst_px.to_f32(), sampled, opacity)
-                            .to_rgba8();
+                        let res = blend(dst_px, sampled, layer.opacity);
 
                         row_chunk[dst_offset] = res.r;
                         row_chunk[dst_offset + 1] = res.g;
@@ -310,4 +328,144 @@ impl Document {
             }
         }
     }
+}
+
+struct Composite<'a> {
+    doc: &'a Document,
+    tree: &'a [crate::LayerInfo],
+    scale: f32,
+}
+
+impl Composite<'_> {
+    fn siblings(&self, output: &mut PixelBuffer, start: usize, end: usize) {
+        // Skip whole subtrees on the backward walk, then paint bottom up.
+        let mut order = Vec::new();
+        let mut cursor = end;
+        while cursor > start {
+            order.push(cursor - 1);
+            cursor = self.tree[cursor - 1].first;
+        }
+        order.reverse();
+        let mut siblings = order.as_slice();
+        while let Some((&i, rest)) = siblings.split_first() {
+            let layer = &self.doc.layers[i];
+            let count = rest
+                .iter()
+                .take_while(|&&j| {
+                    self.tree[j].clip_base == Some(i) && self.doc.layers[j].is_clipping_mask
+                })
+                .count();
+            let (clips, next) = rest.split_at(count);
+            siblings = next;
+            // A clipped layer with no base stays hidden until released or moved.
+            if layer.is_clipping_mask || !layer.visible || layer.opacity <= 0. {
+                continue;
+            }
+            let mut visible_clips = clips
+                .iter()
+                .copied()
+                .filter(|&j| {
+                    let clip = &self.doc.layers[j];
+                    clip.visible && clip.opacity > 0.
+                })
+                .peekable();
+            if visible_clips.peek().is_some() {
+                let mut source = self.isolate(i);
+                for j in visible_clips {
+                    self.paint(&mut source, j);
+                }
+                self.merge(output, layer, &source);
+            } else if layer.is_group()
+                && layer.opacity == 1.
+                && layer.blend_mode == crate::BlendMode::Normal
+                && layer.mask.is_none()
+                && !layer.has_active_effects()
+            {
+                // Plain folders preserve pre-existing interactions with the backdrop.
+                self.siblings(output, self.tree[i].first, i);
+            } else {
+                self.paint(output, i);
+            }
+        }
+    }
+
+    fn paint(&self, output: &mut PixelBuffer, i: usize) {
+        let layer = &self.doc.layers[i];
+        if layer.is_group() {
+            self.merge(output, layer, &self.isolate(i));
+        } else {
+            self.doc.paint_leaf(output, layer);
+        }
+    }
+
+    fn isolate(&self, i: usize) -> PixelBuffer {
+        let layer = &self.doc.layers[i];
+        let mut source = PixelBuffer::new(self.doc.width, self.doc.height);
+        if layer.is_group() {
+            self.siblings(&mut source, self.tree[i].first, i);
+            layer.apply_effects(&mut source, self.scale);
+            if let Some(mask) = &layer.mask {
+                apply_group_mask(&mut source, layer.transform, mask);
+            }
+        } else {
+            let mut base = layer.clone();
+            base.opacity = 1.;
+            base.blend_mode = crate::BlendMode::Normal;
+            self.doc.paint_leaf(&mut source, &base);
+        }
+        source
+    }
+
+    // The children, effects and mask are already positioned in canvas space.
+    fn merge(&self, output: &mut PixelBuffer, layer: &Layer, source: &PixelBuffer) {
+        let mut placed = layer.clone();
+        placed.transform = Default::default();
+        placed.mask = None;
+        self.doc.composite_raster_layer(output, &placed, source);
+    }
+}
+
+fn apply_group_mask(source: &mut PixelBuffer, transform: crate::Transform2D, mask: &PixelBuffer) {
+    let (w, h) = (mask.width() as f32, mask.height() as f32);
+    if transform == crate::Transform2D::default()
+        && source.width() == mask.width()
+        && source.height() == mask.height()
+    {
+        source
+            .as_raw_mut()
+            .par_chunks_exact_mut(4)
+            .zip(mask.as_raw().par_chunks_exact(4))
+            .for_each(|(px, m)| {
+                px[3] = ((px[3] as u16 * m[3] as u16 + 127) / 255) as u8;
+            });
+        return;
+    }
+    let inverse = transform.to_inverse_affine2(w, h);
+    let stride = source.width() as usize * 4;
+    if stride == 0 {
+        return;
+    }
+    source
+        .as_raw_mut()
+        .par_chunks_exact_mut(stride)
+        .enumerate()
+        .for_each(|(y, row)| {
+            for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                if px[3] == 0 {
+                    continue;
+                }
+                let coverage = inverse.map_or(0., |inv| {
+                    let p = inv.transform_point2(glam::vec2(x as f32 + 0.5, y as f32 + 0.5));
+                    if p.min_element() < 0. || p.x >= w || p.y >= h {
+                        return 0.;
+                    }
+                    mask.sample_bilinear(
+                        ((p.x - 0.5) / (w - 1.).max(1.)).clamp(0., 1.),
+                        ((p.y - 0.5) / (h - 1.).max(1.)).clamp(0., 1.),
+                    )
+                    .a
+                });
+                px[3] = (px[3] as f32 * coverage).round() as u8;
+            }
+        });
 }

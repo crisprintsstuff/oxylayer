@@ -40,6 +40,7 @@ pub struct Layer {
     pub opacity: f32, // 0.0 .. 1.0
     pub blend_mode: BlendMode,
     pub transform: Transform2D,
+    /// Restrict this layer to the nearest unclipped sibling below it.
     pub is_clipping_mask: bool,
     /// Layer-local coverage in the alpha channel. RGB is ignored.
     pub mask: Option<PixelBuffer>,
@@ -105,6 +106,16 @@ impl Layer {
         } else {
             self.drawing().map(|d| d.size)
         }
+    }
+
+    /// Members already use canvas coordinates. A group transform only
+    /// positions its mask, which must not expand the Arrange frame.
+    pub fn transform_size(&self) -> Option<Vec2> {
+        self.size().or_else(|| {
+            self.mask
+                .as_ref()
+                .map(|m| Vec2::new(m.width() as f32, m.height() as f32))
+        })
     }
 
     /// Process a copy-on-write raster before the layer mask and transform.
