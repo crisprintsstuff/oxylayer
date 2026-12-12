@@ -144,7 +144,16 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
-## Brush and Eraser smoothing (development build)
+## Brush library (development build)
+
+Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke preview. Try **Round**, **Fine ink**, **Soft airbrush**, **Chisel**, **Highlighter** or **Dotted**. The preview shows a scaled stroke with simulated pen pressure. Picking a brush keeps your current color and tool.
+
+- **Roundness** narrows the tip into an ellipse. **Angle** rotates it within the layer. **Spacing** sets the distance between marks as a percentage of brush diameter. Try 5% for a continuous chisel line or 160% for dots.
+- **Opacity** limits the strength of a single stroke. Drag Highlighter back over itself without releasing to keep an even tint. Lift and paint again to deepen it. Lower **Flow** to build toward that limit gradually as marks overlap.
+- **Save…** stores a named brush on this computer, including smoothing, pressure settings and tip controls. An asterisk marks changes. Use **••• → Reset to preset** to discard tweaks or **Update preset** to keep them in a custom brush. You can rename and delete custom brushes. Built-ins stay available.
+- Presets work on images and masks. The editor remembers the current settings locally. Preset changes leave document history and saved projects untouched.
+
+### Stroke smoothing
 
 Press **B** for Brush or **E** for Eraser. Try drawing a quick circle with **Smoothing** on and **Stabilize** at 0%. Turn Smoothing off and draw the same circle to compare the straight segments between input positions.
 

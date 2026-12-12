@@ -494,8 +494,35 @@ impl OxyLayerApp {
             ui.weak("Click the canvas to sample a color and return to Brush.");
             return;
         }
+        ui.spacing_mut().item_spacing.y = 6.;
+        self.brush_library(ui);
         self.brush_sliders(ui);
-        ui.add(egui::Slider::new(&mut self.brush_settings.flow, 0.0..=1.).text("Flow"));
+        ui.add(egui::Slider::new(&mut self.brush_settings.flow, 0.0..=1.).text("Flow"))
+            .on_hover_text("How quickly overlapping marks build up to the stroke opacity");
+        let mut spacing = (self.brush_settings.spacing * 100.).round() as u32;
+        if ui
+            .add(
+                egui::Slider::new(&mut spacing, 1..=200)
+                    .suffix("%")
+                    .text("Spacing"),
+            )
+            .on_hover_text("Distance between marks as a percentage of brush size")
+            .changed()
+        {
+            self.brush_settings.spacing = spacing as f32 / 100.;
+        }
+        let tip = &mut self.stroke_options.tip;
+        ui.add(
+            egui::Slider::new(&mut tip.roundness, 5..=100)
+                .suffix("%")
+                .text("Roundness"),
+        );
+        ui.add_enabled(
+            tip.roundness < 100,
+            egui::Slider::new(&mut tip.angle, -90..=90)
+                .suffix("°")
+                .text("Angle"),
+        );
         ui.separator();
         let opts = &mut self.stroke_options;
         ui.checkbox(&mut opts.smoothing, "Smoothing")
@@ -564,12 +591,16 @@ impl OxyLayerApp {
             let Some(l) = self.document.selected_layer() else {
                 return;
             };
-            let radius = self.brush_settings.size * self.zoom * 0.5;
+            let tip = if self.active_tool == ActiveTool::Retouch {
+                oxylayer_brush::BrushTip::default()
+            } else {
+                self.stroke_options.tip
+            };
+            let (major, minor) = tip.axes(self.brush_settings.size);
             let points = (0..=48)
                 .map(|i| {
-                    let v = glam::Vec2::from_angle(i as f32 * std::f32::consts::TAU / 48.)
-                        * l.transform.scale
-                        * radius;
+                    let (sin, cos) = (i as f32 * std::f32::consts::TAU / 48.).sin_cos();
+                    let v = (major * cos + minor * sin) * l.transform.scale * self.zoom;
                     let d = glam::Vec2::from_angle(l.transform.rotation).rotate(v);
                     pos + egui::vec2(d.x, d.y)
                 })

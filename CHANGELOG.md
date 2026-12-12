@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Choose from six brush presets with stroke previews. Save, update, rename and delete custom brushes locally. Adjust tip roundness, angle and spacing for Brush and Eraser.
+- Limit opacity per stroke on images and masks. Use Flow to control how quickly overlapping marks build toward the limit. Start a new stroke to build more color or erase further.
+
 - Capture movement and release positions between frames. Round fast Brush and Eraser curves by default, with an option to keep straight segments.
 - Add adjustable stabilization, separate pause and release controls, and opt-in pressure for size, opacity and flow on devices that report force. Remember these preferences locally.
 

@@ -188,7 +188,11 @@ impl OxyLayerApp {
                 layer.as_raster().unwrap(),
                 visible,
                 mode,
-                &self.brush_settings,
+                // A dotted paint preset must not leave holes in a repair.
+                &oxylayer_brush::BrushSettings {
+                    spacing: oxylayer_brush::BrushSettings::default().spacing,
+                    ..self.brush_settings.clone()
+                },
             ));
             self.retouch.recorded = false;
         }

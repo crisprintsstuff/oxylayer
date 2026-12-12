@@ -1,11 +1,12 @@
 //! Streaming freehand paths in layer pixels. Retouch tools use direct segments.
-use super::BrushSettings;
+use super::{BrushSettings, BrushTip};
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StrokeOptions {
+    pub tip: BrushTip,
     pub smoothing: bool,
     pub stabilization: u8,
     pub catch_up: bool,
@@ -18,6 +19,7 @@ pub struct StrokeOptions {
 impl Default for StrokeOptions {
     fn default() -> Self {
         Self {
+            tip: BrushTip::default(),
             smoothing: true,
             stabilization: 0,
             catch_up: true,

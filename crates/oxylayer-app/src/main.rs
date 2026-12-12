@@ -7,6 +7,7 @@ use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
 mod arrange;
+mod brushes;
 mod crop;
 mod design;
 mod enhance;
@@ -63,6 +64,7 @@ pub struct OxyLayerApp {
     active_tool: ActiveTool,
     rendered: Option<PixelBuffer>,
     brush_settings: BrushSettings,
+    brushes: brushes::Library,
     retouch: retouch::Retouch,
     effects: Effects,
     enhance: enhance::Enhance,
@@ -125,6 +127,7 @@ impl OxyLayerApp {
             .and_then(|storage| eframe::get_value(storage, RECENT_PROJECTS_KEY))
             .unwrap_or_default();
         recent_projects.truncate(RECENT_PROJECTS_LIMIT);
+        let (brushes, brush_settings, stroke_options) = brushes::Library::load(storage);
 
         Self {
             document,
@@ -144,15 +147,8 @@ impl OxyLayerApp {
             new_canvas: None,
             export: None,
             rendered: None,
-            brush_settings: BrushSettings {
-                size: 28.0,
-                hardness: 0.8,
-                opacity: 1.0,
-                flow: 1.0,
-                spacing: 0.15,
-                color: Rgba8::new(255, 59, 92, 255),
-                is_eraser: false,
-            },
+            brush_settings,
+            brushes,
             effects,
             enhance: Default::default(),
             saved_project,
@@ -178,9 +174,7 @@ impl OxyLayerApp {
             canvas_zoom: CanvasZoom::Fit,
             pan: Vec2::ZERO,
             retouch: Default::default(),
-            stroke_options: storage
-                .and_then(|s| eframe::get_value(s, "stroke_options"))
-                .unwrap_or_default(),
+            stroke_options,
             painting: None,
             paint_exclusions: [Rect::NOTHING; 3],
 
@@ -454,7 +448,8 @@ impl OxyLayerApp {
 
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        eframe::set_value(storage, "stroke_options", &self.stroke_options);
+        self.brushes
+            .save(storage, &self.brush_settings, self.stroke_options);
         eframe::set_value(storage, "panel_widths", &self.panel_widths);
         eframe::set_value(storage, "gpu_arrange", &self.previews.enabled);
         eframe::set_value(storage, "favorite_fonts", &self.favorite_fonts);
