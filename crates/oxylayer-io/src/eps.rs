@@ -1,6 +1,8 @@
-//! Import embedded previews or simple numeric drawing commands. The PostScript
+//! Import supported drawing data or an embedded preview. The PostScript
 //! program, Illustrator private data and external references are never run.
+mod artwork;
 mod paths;
+mod print;
 use crate::{IoError, PixelBuffer};
 use std::io::{Cursor, Read};
 use std::path::Path;
@@ -19,7 +21,7 @@ fn dimensions(w: u32, h: u32) -> Result<(), IoError> {
     Ok(())
 }
 
-pub fn load(path: &Path) -> Result<(PixelBuffer, &'static str), IoError> {
+fn read(path: &Path) -> Result<Vec<u8>, IoError> {
     let mut data = Vec::new();
     std::fs::File::open(path)?
         .take(LIMIT + 1)
@@ -27,10 +29,37 @@ pub fn load(path: &Path) -> Result<(PixelBuffer, &'static str), IoError> {
     if data.len() as u64 > LIMIT {
         return Err(IoError::Eps("file exceeds 128 MiB"));
     }
-    decode(&data)
+    Ok(data)
 }
 
+pub fn open(path: &Path, title: &str) -> Result<(crate::Project, &'static str), IoError> {
+    let bytes = read(path)?;
+    let (ps, preview) = sections(&bytes)?;
+    if let Some(art) = print::parse(ps).or_else(|| paths::layers(ps)) {
+        return Ok((art.project(title), "EPS artwork"));
+    }
+    let (image, kind) = raster(ps, preview)?;
+    Ok((crate::Project::from_image(title, image), kind))
+}
+
+pub fn load(path: &Path) -> Result<(PixelBuffer, &'static str), IoError> {
+    let bytes = read(path)?;
+    let (ps, preview) = sections(&bytes)?;
+    if let Some(art) = print::parse(ps).or_else(|| paths::layers(ps)) {
+        return Ok((art.doc.composite(), "EPS artwork"));
+    }
+    raster(ps, preview)
+}
+
+#[cfg(test)]
 fn decode(data: &[u8]) -> Result<(PixelBuffer, &'static str), IoError> {
+    let (ps, preview) = sections(data)?;
+    raster(ps, preview)
+}
+
+type Sections<'a> = (&'a [u8], Option<&'a [u8]>);
+
+fn sections(data: &[u8]) -> Result<Sections<'_>, IoError> {
     let mut ps = data;
     if data.starts_with(&[0xc5, 0xd0, 0xd3, 0xc6]) {
         let field = |i: usize| -> Result<usize, IoError> {
@@ -50,11 +79,18 @@ fn decode(data: &[u8]) -> Result<(PixelBuffer, &'static str), IoError> {
             return Err(INVALID);
         }
         if field(24)? > 0 {
-            return Ok((tiff_preview(section(20)?)?, "EPS TIFF preview"));
+            return Ok((ps, Some(section(20)?)));
         }
     }
     if !ps.starts_with(b"%!PS-Adobe-") {
         return Err(IoError::Eps("missing EPS header"));
+    }
+    Ok((ps, None))
+}
+
+fn raster(ps: &[u8], preview: Option<&[u8]>) -> Result<(PixelBuffer, &'static str), IoError> {
+    if let Some(bytes) = preview {
+        return Ok((tiff_preview(bytes)?, "EPS TIFF preview"));
     }
     if ps.windows(15).any(|w| w == b"%%BeginPreview:") {
         return Ok((ascii_preview(ps)?, "EPSI preview"));

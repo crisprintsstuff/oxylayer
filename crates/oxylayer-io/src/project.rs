@@ -13,9 +13,7 @@ pub struct Project {
 
 impl Project {
     pub fn from_image(title: impl Into<String>, buffer: PixelBuffer) -> Self {
-        let mut document = Document::new(title, buffer.width(), buffer.height());
-        document.background_color = None;
-        document.layers.clear();
+        let mut document = Document::empty(title, buffer.width(), buffer.height());
         document.add_layer(Layer::new_raster(&document.title, buffer));
         Self {
             document,

@@ -18,18 +18,23 @@ pub struct Document {
 }
 
 impl Document {
-    pub fn new(title: impl Into<String>, width: u32, height: u32) -> Self {
-        let mut doc = Self {
+    /// Transparent canvas for importers that supply all layers.
+    pub fn empty(title: impl Into<String>, width: u32, height: u32) -> Self {
+        Self {
             id: Uuid::new_v4(),
             title: title.into(),
             width,
             height,
             dpi: 72.0,
-            background_color: Some(Rgba8::WHITE),
+            background_color: None,
             layers: Vec::new(),
             selected_layer_id: None,
-        };
+        }
+    }
 
+    pub fn new(title: impl Into<String>, width: u32, height: u32) -> Self {
+        let mut doc = Self::empty(title, width, height);
+        doc.background_color = Some(Rgba8::WHITE);
         // Create default background layer
         let bg_layer = Layer::new_raster(
             "Background",
@@ -235,45 +240,76 @@ impl Document {
                 .to_inverse_affine2(buf_w as f32, buf_h as f32);
             let Some(inv) = inv_opt else { return };
 
-            let out_data = output.as_raw_mut();
+            // Transform all four corners. The inverse check below remains
+            // authoritative for rotations, flips and subpixel edges.
+            let size = glam::vec2(buf_w as f32, buf_h as f32);
+            let forward = layer.transform.to_affine2(size.x, size.y);
+            let mut min = glam::vec2(doc_w as f32, doc_h as f32);
+            let mut max = glam::Vec2::ZERO;
+            for point in [
+                glam::Vec2::ZERO,
+                size,
+                size * glam::Vec2::X,
+                size * glam::Vec2::Y,
+            ] {
+                let p = forward.transform_point2(point);
+                min = min.min(p);
+                max = max.max(p);
+            }
+            let x0 = (min.x.floor() as u32).saturating_sub(1);
+            let y0 = (min.y.floor() as usize).saturating_sub(1);
+            let x1 = (max.x.ceil() as u32).saturating_add(1).min(doc_w);
+            let y1 = (max.y.ceil() as usize)
+                .saturating_add(1)
+                .min(doc_h as usize);
+            if x0 >= x1 || y0 >= y1 {
+                return;
+            }
+            let stride = doc_w as usize * 4;
+            let rows = &mut output.as_raw_mut()[y0 * stride..y1 * stride];
+            let blend_row = |(y_idx, row_chunk): (usize, &mut [u8])| {
+                let cy = (y_idx + y0) as f32 + 0.5;
+                for x_idx in x0..x1 {
+                    let cx = x_idx as f32 + 0.5;
+                    let src_pt = inv.transform_point2(glam::Vec2::new(cx, cy));
 
-            out_data
-                .par_chunks_exact_mut((doc_w * 4) as usize)
-                .enumerate()
-                .for_each(|(y_idx, row_chunk)| {
-                    let cy = y_idx as f32 + 0.5;
-                    for x_idx in 0..doc_w {
-                        let cx = x_idx as f32 + 0.5;
-                        let src_pt = inv.transform_point2(glam::Vec2::new(cx, cy));
+                    if src_pt.x >= 0.0
+                        && src_pt.x < buf_w as f32
+                        && src_pt.y >= 0.0
+                        && src_pt.y < buf_h as f32
+                    {
+                        let u = (src_pt.x - 0.5).max(0.0) / (buf_w - 1).max(1) as f32;
+                        let v = (src_pt.y - 0.5).max(0.0) / (buf_h - 1).max(1) as f32;
+                        let sampled = buf.sample_masked(u, v, layer.mask.as_ref());
 
-                        if src_pt.x >= 0.0
-                            && src_pt.x < buf_w as f32
-                            && src_pt.y >= 0.0
-                            && src_pt.y < buf_h as f32
-                        {
-                            let u = (src_pt.x - 0.5).max(0.0) / (buf_w - 1).max(1) as f32;
-                            let v = (src_pt.y - 0.5).max(0.0) / (buf_h - 1).max(1) as f32;
-                            let sampled = buf.sample_masked(u, v, layer.mask.as_ref());
+                        let dst_offset = (x_idx * 4) as usize;
+                        let dst_px = Rgba8 {
+                            r: row_chunk[dst_offset],
+                            g: row_chunk[dst_offset + 1],
+                            b: row_chunk[dst_offset + 2],
+                            a: row_chunk[dst_offset + 3],
+                        };
 
-                            let dst_offset = (x_idx * 4) as usize;
-                            let dst_px = Rgba8 {
-                                r: row_chunk[dst_offset],
-                                g: row_chunk[dst_offset + 1],
-                                b: row_chunk[dst_offset + 2],
-                                a: row_chunk[dst_offset + 3],
-                            };
+                        let res = blend_mode
+                            .blend(dst_px.to_f32(), sampled, opacity)
+                            .to_rgba8();
 
-                            let res = blend_mode
-                                .blend(dst_px.to_f32(), sampled, opacity)
-                                .to_rgba8();
-
-                            row_chunk[dst_offset] = res.r;
-                            row_chunk[dst_offset + 1] = res.g;
-                            row_chunk[dst_offset + 2] = res.b;
-                            row_chunk[dst_offset + 3] = res.a;
-                        }
+                        row_chunk[dst_offset] = res.r;
+                        row_chunk[dst_offset + 1] = res.g;
+                        row_chunk[dst_offset + 2] = res.b;
+                        row_chunk[dst_offset + 3] = res.a;
                     }
-                });
+                }
+            };
+            if (x1 - x0) as usize * (y1 - y0) < 32768 {
+                rows.chunks_exact_mut(stride)
+                    .enumerate()
+                    .for_each(blend_row);
+            } else {
+                rows.par_chunks_exact_mut(stride)
+                    .enumerate()
+                    .for_each(blend_row);
+            }
         }
     }
 }

@@ -4,7 +4,7 @@ pub use project::{Effects, Project};
 
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
 use oxylayer_core::{Document, LayerKind, PixelBuffer};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -31,6 +31,19 @@ impl ImageCodec {
     pub fn is_eps(path: &Path) -> bool {
         path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("eps") || ext.eq_ignore_ascii_case("epsi"))
+    }
+
+    /// Open supported EPS drawings as editable layers. Use a single
+    /// raster layer for preview-only files and ordinary bitmap formats.
+    pub fn open_image(path: &Path) -> Result<(Project, Option<&'static str>), IoError> {
+        let title = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Untitled");
+        if Self::is_eps(path) {
+            return eps::open(path, title).map(|(project, source)| (project, Some(source)));
+        }
+        Ok((Project::from_image(title, Self::load_image(path)?), None))
     }
 
     /// Loads an image file into a PixelBuffer
@@ -106,7 +119,7 @@ impl ProjectFile {
 
     /// Load a layered document from an OXY1 archive.
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Document, IoError> {
-        Self::read(path.as_ref())
+        Ok(serde_json::from_slice(&Self::read(path.as_ref())?)?)
     }
 
     /// Save a project with the optional document effects.
@@ -116,7 +129,19 @@ impl ProjectFile {
 
     /// Open a project. Older OXY1 documents default to disabled effects.
     pub fn load_project<P: AsRef<Path>>(path: P) -> Result<Project, IoError> {
-        let project: Project = Self::read(path.as_ref())?;
+        // A flattened serde struct buffers every sample in a generic value
+        // before decoding. Read the typed document directly, then scan the
+        // same OXY1 bytes for effects, skipping the raster arrays.
+        #[derive(Deserialize)]
+        struct Settings {
+            #[serde(default)]
+            effects: Effects,
+        }
+        let bytes = Self::read(path.as_ref())?;
+        let project = Project {
+            document: serde_json::from_slice(&bytes)?,
+            effects: serde_json::from_slice::<Settings>(&bytes)?.effects,
+        };
         let doc = &project.document;
         let valid_buffer =
             |buf: &PixelBuffer| pixel_bytes(buf.width(), buf.height()) == Some(buf.as_raw().len());
@@ -152,7 +177,7 @@ impl ProjectFile {
         })
     }
 
-    fn read<T: DeserializeOwned>(path: &Path) -> Result<T, IoError> {
+    fn read(path: &Path) -> Result<Vec<u8>, IoError> {
         let mut file = File::open(path)?;
         let mut magic = [0u8; 4];
         file.read_exact(&mut magic)?;
@@ -161,11 +186,7 @@ impl ProjectFile {
             return Err(IoError::InvalidFormat);
         }
 
-        let mut compressed = Vec::new();
-        file.read_to_end(&mut compressed)?;
-
-        let json_bytes = zstd::decode_all(&compressed[..])?;
-        Ok(serde_json::from_slice(&json_bytes)?)
+        Ok(zstd::decode_all(file)?)
     }
 }
 

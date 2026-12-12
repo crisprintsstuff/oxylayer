@@ -5,7 +5,9 @@
 - Work in multiple document tabs with independent selections, views and history. Jump between named undo and redo entries.
 - Save local recovery copies of changed projects every 30 seconds. Reopen recovered work in separate unsaved tabs after an interruption.
 - Export PNG, JPEG and lossless WebP with scale, transparency, background and JPEG quality controls.
-- Open, place or replace an image from EPS or EPSI as a single raster layer using an embedded TIFF or grayscale preview, or a limited set of simple drawing commands.
+- Open simple EPS drawings and supported RGB Illustrator print pages as separate paths and images. Fall back to TIFF or EPSI previews when available. Place and Replace still import one raster layer.
+- Edit Bézier anchors, control handles and compound fills in Shape. Save editable paths in OXY1 projects. Older builds cannot read the new path shape.
+- Limit compositing to transformed layer bounds, scroll Layers to the selection and draw visible rows on demand. Reduce temporary memory when reopening large raster layers.
 
 - Add multiline text layers with Ubuntu Light and Hack Regular, alignment, tracking, line height and size controls. Group typing into a single document undo step.
 - Draw rectangles, rounded rectangles, ellipses and stars. Edit fills, two-color linear gradients, strokes and drop shadows on text and shapes.

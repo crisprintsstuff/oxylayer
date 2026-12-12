@@ -198,182 +198,208 @@ impl OxyLayerApp {
                 ui.add_space(4.);
                 let mut action = None;
                 let mut renamed = None;
-                egui::ScrollArea::vertical()
-                    .max_height((rect.height() - 135.).max(24.))
-                    .show(ui, |ui| {
-                        if self.document.layers.is_empty() {
-                            ui.weak("No layers");
+                if self.document.layers.is_empty() {
+                    ui.weak("No layers");
+                }
+                let count = self.document.layers.len();
+                let height = (rect.height() - 135.).max(24.);
+                let key = ui.scope_id().with(("layer focus", self.document.id));
+                let focus = self.document.selected_layer_id;
+                let (previous, top) = ui
+                    .data_mut(|d| d.get_temp::<(Option<LayerId>, f32)>(key))
+                    .unwrap_or_default();
+                let mut scroll = egui::ScrollArea::vertical()
+                    .id_salt(self.document.id)
+                    .max_height(height);
+                // Bring the selected object into view even in a large EPS.
+                if previous != focus || self.layer_rename.as_ref().is_some_and(|r| r.focus) {
+                    if let Some(i) = self
+                        .document
+                        .layers
+                        .iter()
+                        .rev()
+                        .position(|l| Some(l.id) == focus)
+                    {
+                        let row = 32. + ui.spacing().item_spacing.y;
+                        let offset = (i as f32 + 0.5) * row - height * 0.5;
+                        if i as f32 * row < top || i as f32 * row + 32. > top + height {
+                            scroll = scroll.vertical_scroll_offset(offset.max(0.));
                         }
-                        for layer in self.document.layers.iter().rev() {
-                            let id = layer.id;
-                            ui.push_id(id, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 4.;
-                                    if ui
-                                        .button(if layer.visible { "●" } else { "○" })
-                                        .on_hover_text("Toggle visibility")
-                                        .clicked()
-                                    {
-                                        action = Some((id, Action::Visibility));
-                                    }
-                                    if layer.as_raster().is_some()
-                                        || crate::design::editor(layer).is_some()
-                                    {
-                                        let tex = self.thumbnails.entry(id).or_insert_with(|| {
-                                            if let Some(b) = layer.as_raster() {
-                                                thumbnail(ui.ctx(), b, Some(layer))
-                                            } else {
-                                                let d = layer.drawing().unwrap();
-                                                let scale = 64. / d.size.max_element();
-                                                let mut b = d.render(scale);
-                                                layer.apply_effects(&mut b, scale);
-                                                ui.ctx().load_texture(
-                                                    "design preview",
-                                                    egui::ColorImage::from_rgba_unmultiplied(
-                                                        [b.width() as usize, b.height() as usize],
-                                                        b.as_raw(),
-                                                    ),
-                                                    egui::TextureOptions::LINEAR,
-                                                )
-                                            }
-                                        });
-                                        let preview = egui::Image::new((tex.id(), tex.size_vec2()))
-                                            .fit_to_exact_size(Vec2::splat(32.))
-                                            .maintain_aspect_ratio(true)
-                                            .sense(egui::Sense::click());
-                                        let response = ui.add(preview);
-                                        if response.double_clicked()
-                                            && crate::design::editor(layer).is_some()
-                                        {
-                                            action = Some((id, Action::EditDesign));
-                                        } else if response.clicked() {
-                                            action = Some((id, Action::Select));
-                                        }
-                                    }
-                                    if let Some(mask) = layer.mask.as_ref() {
-                                        let tex = self
-                                            .mask_previews
-                                            .entry(id)
-                                            .or_insert_with(|| thumbnail(ui.ctx(), mask, None));
-                                        let active = self.select.editing == Some(id);
-                                        let row = ui
-                                            .add(
-                                                egui::Image::new((tex.id(), tex.size_vec2()))
-                                                    .fit_to_exact_size(Vec2::splat(30.))
-                                                    .maintain_aspect_ratio(true)
-                                                    .sense(egui::Sense::click()),
-                                            )
-                                            .on_hover_text("Edit layer mask");
-                                        if active {
-                                            ui.painter().rect_stroke(
-                                                row.rect,
-                                                2.,
-                                                Stroke::new(2., Color32::WHITE),
-                                                egui::StrokeKind::Outside,
-                                            );
-                                        }
-                                        if row.clicked() {
-                                            action = Some((id, Action::EditMask));
-                                        }
-                                    }
-                                    let width = (ui.available_width() - 34.).max(60.);
-                                    if let Some(edit) =
-                                        self.layer_rename.as_mut().filter(|e| e.id == id)
-                                    {
-                                        let input = ui.add_sized(
-                                            [width, 28.],
-                                            egui::TextEdit::singleline(&mut edit.name),
-                                        );
-                                        if edit.focus {
-                                            input.request_focus();
-                                            edit.focus = false;
-                                        }
-                                        if input.lost_focus()
-                                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                                        {
-                                            if !ui.input(|i| i.key_pressed(egui::Key::Escape))
-                                                && !edit.name.trim().is_empty()
-                                            {
-                                                renamed = Some((id, edit.name.trim().to_owned()));
-                                            }
-                                            self.layer_rename = None;
-                                        }
-                                    } else {
-                                        let selected = self.document.selected_layer_id == Some(id);
-                                        let name = if !layer.effects.is_empty()
-                                            || !layer.adjustments.is_identity()
-                                        {
-                                            format!("fx  ·  {}", layer.name)
+                    }
+                }
+                let panel = scroll.show_rows(ui, 32., count, |ui, rows| {
+                    for index in rows {
+                        let layer = &self.document.layers[count - 1 - index];
+                        let id = layer.id;
+                        ui.push_id(id, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.;
+                                if ui
+                                    .button(if layer.visible { "●" } else { "○" })
+                                    .on_hover_text("Toggle visibility")
+                                    .clicked()
+                                {
+                                    action = Some((id, Action::Visibility));
+                                }
+                                if layer.as_raster().is_some()
+                                    || crate::design::editor(layer).is_some()
+                                {
+                                    let tex = self.thumbnails.entry(id).or_insert_with(|| {
+                                        if let Some(b) = layer.as_raster() {
+                                            thumbnail(ui.ctx(), b, Some(layer))
                                         } else {
-                                            layer.name.clone()
-                                        };
-                                        let row = ui
-                                            .add_sized(
-                                                [width, 32.],
-                                                egui::Button::selectable(selected, name)
-                                                    .truncate()
-                                                    .sense(egui::Sense::click_and_drag()),
+                                            let d = layer.drawing().unwrap();
+                                            let scale = 64. / d.size.max_element();
+                                            let mut b = d.render(scale);
+                                            layer.apply_effects(&mut b, scale);
+                                            ui.ctx().load_texture(
+                                                "design preview",
+                                                egui::ColorImage::from_rgba_unmultiplied(
+                                                    [b.width() as usize, b.height() as usize],
+                                                    b.as_raw(),
+                                                ),
+                                                egui::TextureOptions::LINEAR,
                                             )
-                                            .on_hover_text(&layer.name);
-                                        if row.clicked() {
-                                            action = Some((id, Action::Select));
                                         }
-                                        if row.double_clicked() {
-                                            action = Some((id, Action::Rename));
-                                        }
-                                        if !layer.locked {
-                                            row.dnd_set_drag_payload(id);
-                                        }
-                                        if row.dnd_hover_payload::<LayerId>().is_some() {
-                                            ui.painter().rect_stroke(
-                                                row.rect,
-                                                4.,
-                                                Stroke::new(1., Color32::LIGHT_BLUE),
-                                                egui::StrokeKind::Inside,
-                                            );
-                                        }
-                                        if let Some(source) = row.dnd_release_payload::<LayerId>() {
-                                            action = Some((*source, Action::Reorder(id)));
-                                        }
-                                        row.context_menu(|ui| {
-                                            for (name, cmd) in [
-                                                ("Rename", Action::Rename),
-                                                ("Duplicate", Action::Duplicate),
-                                                if crate::design::editor(layer).is_some() {
-                                                    ("Edit contents", Action::EditDesign)
-                                                } else {
-                                                    ("Replace Image…", Action::Replace)
-                                                },
-                                                ("Delete", Action::Delete),
-                                            ] {
-                                                if ui
-                                                    .add_enabled(
-                                                        !layer.locked
-                                                            || matches!(
-                                                                cmd,
-                                                                Action::Duplicate | Action::Rename
-                                                            ),
-                                                        egui::Button::new(name),
-                                                    )
-                                                    .clicked()
-                                                {
-                                                    action = Some((id, cmd));
-                                                    ui.close();
-                                                }
-                                            }
-                                        });
-                                    }
-                                    if ui
-                                        .button(if layer.locked { "🔒" } else { "🔓" })
-                                        .on_hover_text("Toggle lock")
-                                        .clicked()
+                                    });
+                                    let preview = egui::Image::new((tex.id(), tex.size_vec2()))
+                                        .fit_to_exact_size(Vec2::splat(32.))
+                                        .maintain_aspect_ratio(true)
+                                        .sense(egui::Sense::click());
+                                    let response = ui.add(preview);
+                                    if response.double_clicked()
+                                        && crate::design::editor(layer).is_some()
                                     {
-                                        action = Some((id, Action::Lock));
+                                        action = Some((id, Action::EditDesign));
+                                    } else if response.clicked() {
+                                        action = Some((id, Action::Select));
                                     }
-                                });
+                                }
+                                if let Some(mask) = layer.mask.as_ref() {
+                                    let tex = self
+                                        .mask_previews
+                                        .entry(id)
+                                        .or_insert_with(|| thumbnail(ui.ctx(), mask, None));
+                                    let active = self.select.editing == Some(id);
+                                    let row = ui
+                                        .add(
+                                            egui::Image::new((tex.id(), tex.size_vec2()))
+                                                .fit_to_exact_size(Vec2::splat(30.))
+                                                .maintain_aspect_ratio(true)
+                                                .sense(egui::Sense::click()),
+                                        )
+                                        .on_hover_text("Edit layer mask");
+                                    if active {
+                                        ui.painter().rect_stroke(
+                                            row.rect,
+                                            2.,
+                                            Stroke::new(2., Color32::WHITE),
+                                            egui::StrokeKind::Outside,
+                                        );
+                                    }
+                                    if row.clicked() {
+                                        action = Some((id, Action::EditMask));
+                                    }
+                                }
+                                let width = (ui.available_width() - 34.).clamp(60., 149.);
+                                if let Some(edit) =
+                                    self.layer_rename.as_mut().filter(|e| e.id == id)
+                                {
+                                    let input = ui.add_sized(
+                                        [width, 28.],
+                                        egui::TextEdit::singleline(&mut edit.name),
+                                    );
+                                    if edit.focus {
+                                        input.request_focus();
+                                        edit.focus = false;
+                                    }
+                                    if input.lost_focus()
+                                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                    {
+                                        if !ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                            && !edit.name.trim().is_empty()
+                                        {
+                                            renamed = Some((id, edit.name.trim().to_owned()));
+                                        }
+                                        self.layer_rename = None;
+                                    }
+                                } else {
+                                    let selected = self.document.selected_layer_id == Some(id);
+                                    let name = if !layer.effects.is_empty()
+                                        || !layer.adjustments.is_identity()
+                                    {
+                                        format!("fx  ·  {}", layer.name)
+                                    } else {
+                                        layer.name.clone()
+                                    };
+                                    let row = ui
+                                        .add_sized(
+                                            [width, 32.],
+                                            egui::Button::selectable(selected, name)
+                                                .truncate()
+                                                .sense(egui::Sense::click_and_drag()),
+                                        )
+                                        .on_hover_text(&layer.name);
+                                    if row.clicked() {
+                                        action = Some((id, Action::Select));
+                                    }
+                                    if row.double_clicked() {
+                                        action = Some((id, Action::Rename));
+                                    }
+                                    if !layer.locked {
+                                        row.dnd_set_drag_payload(id);
+                                    }
+                                    if row.dnd_hover_payload::<LayerId>().is_some() {
+                                        ui.painter().rect_stroke(
+                                            row.rect,
+                                            4.,
+                                            Stroke::new(1., Color32::LIGHT_BLUE),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    }
+                                    if let Some(source) = row.dnd_release_payload::<LayerId>() {
+                                        action = Some((*source, Action::Reorder(id)));
+                                    }
+                                    row.context_menu(|ui| {
+                                        for (name, cmd) in [
+                                            ("Rename", Action::Rename),
+                                            ("Duplicate", Action::Duplicate),
+                                            if crate::design::editor(layer).is_some() {
+                                                ("Edit contents", Action::EditDesign)
+                                            } else {
+                                                ("Replace Image…", Action::Replace)
+                                            },
+                                            ("Delete", Action::Delete),
+                                        ] {
+                                            if ui
+                                                .add_enabled(
+                                                    !layer.locked
+                                                        || matches!(
+                                                            cmd,
+                                                            Action::Duplicate | Action::Rename
+                                                        ),
+                                                    egui::Button::new(name),
+                                                )
+                                                .clicked()
+                                            {
+                                                action = Some((id, cmd));
+                                                ui.close();
+                                            }
+                                        }
+                                    });
+                                }
+                                if ui
+                                    .button(if layer.locked { "🔒" } else { "🔓" })
+                                    .on_hover_text("Toggle lock")
+                                    .clicked()
+                                {
+                                    action = Some((id, Action::Lock));
+                                }
                             });
-                        }
-                    });
+                        });
+                    }
+                });
+                ui.data_mut(|d| d.insert_temp(key, (focus, panel.state.clamped_offset().y)));
                 ui.separator();
                 ui.horizontal(|ui| {
                     if let Some(l) = self.document.selected_layer() {
