@@ -1,6 +1,10 @@
 use kurbo::{BezPath, Circle, Ellipse, Point, Rect, RoundedRect, Shape};
-use oxylayer_core::{BlendMode, PixelBuffer, Rgba32F, Rgba8};
+use oxylayer_pixels::{PixelBuffer, Rgba8};
+mod design;
+mod text;
+pub use design::{Drawing, Gradient, Outline, Shadow, ShapeData, Style};
 use serde::{Deserialize, Serialize};
+pub use text::{Alignment, Font, TextData};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum VectorShape {
@@ -113,7 +117,7 @@ impl VectorElement {
                 outer_radius,
             } => {
                 let mut path = BezPath::new();
-                let pts = *points.max(&3);
+                let pts = (*points).clamp(3, 64);
                 let step = std::f64::consts::PI / pts as f64;
 
                 for i in 0..(pts * 2) {
@@ -140,51 +144,6 @@ impl VectorElement {
 
     /// Rasterizes vector shape to a target PixelBuffer with anti-aliasing
     pub fn rasterize(&self, target: &mut PixelBuffer) {
-        if self.fill_color.is_none() && self.stroke_color.is_none() {
-            return;
-        }
-
-        let path = self.to_bez_path();
-        let bbox = path.bounding_box();
-        let min_x = (bbox.x0 - self.stroke_width).floor().max(0.0) as u32;
-        let max_x = (bbox.x1 + self.stroke_width)
-            .ceil()
-            .min(target.width() as f64 - 1.0) as u32;
-        let min_y = (bbox.y0 - self.stroke_width).floor().max(0.0) as u32;
-        let max_y = (bbox.y1 + self.stroke_width)
-            .ceil()
-            .min(target.height() as f64 - 1.0) as u32;
-
-        let fill_color = self.fill_color.map(|c| c.to_f32());
-
-        // 2x2 sub-pixel super-sampling for anti-aliasing
-        let sub_offsets = [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)];
-
-        for y in min_y..=max_y {
-            for x in min_x..=max_x {
-                let mut inside_count = 0;
-
-                for (ox, oy) in sub_offsets {
-                    let pt = Point::new(x as f64 + ox, y as f64 + oy);
-                    // Point-in-polygon test via winding rule
-                    if path.winding(pt) != 0 {
-                        inside_count += 1;
-                    }
-                }
-
-                if inside_count > 0 {
-                    let coverage = inside_count as f32 / 4.0;
-                    if let Some(fill) = fill_color {
-                        let existing = target.get_pixel(x, y).unwrap().to_f32();
-                        let blended = BlendMode::Normal.blend(
-                            existing,
-                            Rgba32F::new(fill.r, fill.g, fill.b, fill.a * coverage),
-                            1.0,
-                        );
-                        target.set_pixel(x, y, blended.to_rgba8());
-                    }
-                }
-            }
-        }
+        design::paint_element(self, target);
     }
 }

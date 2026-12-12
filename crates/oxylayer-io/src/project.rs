@@ -85,10 +85,10 @@ impl Effects {
         preview.width = ((document.width as f32 * scale).round() as u32).max(1);
         preview.height = ((document.height as f32 * scale).round() as u32).max(1);
         for layer in &mut preview.layers {
-            let Some(buffer) = layer.as_raster() else {
+            let Some(size) = layer.size() else {
                 continue;
             };
-            let (w, h) = (buffer.width() as f32, buffer.height() as f32);
+            let (w, h) = (size.x, size.y);
             let mut pivot = layer.transform.pivot;
             pivot.x *= w;
             pivot.y *= h;
@@ -96,7 +96,10 @@ impl Effects {
             // Bound the cost of editing a large placed photo even on a small canvas.
             // Only the preview clone is downsampled. Keep the same world-space pivot.
             let ratio = limit / w.max(h);
-            if ratio < 1.0 && layer.visible && layer.has_active_effects() {
+            if let Some(buffer) = layer
+                .as_raster()
+                .filter(|_| ratio < 1.0 && layer.visible && layer.has_active_effects())
+            {
                 let nw = ((w * ratio).round() as u32).max(1);
                 let nh = ((h * ratio).round() as u32).max(1);
                 let mut small = buffer.resize_bilinear(nw, nh);

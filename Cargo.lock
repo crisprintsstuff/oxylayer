@@ -2466,6 +2466,7 @@ dependencies = [
  "glam",
  "oxylayer-filter",
  "oxylayer-pixels",
+ "oxylayer-vector",
  "rayon",
  "serde",
  "serde_json",
@@ -2510,10 +2511,15 @@ dependencies = [
 name = "oxylayer-vector"
 version = "0.1.1"
 dependencies = [
+ "epaint_default_fonts",
  "glam",
+ "harfrust",
  "kurbo 0.11.3",
- "oxylayer-core",
+ "oxylayer-filter",
+ "oxylayer-pixels",
  "serde",
+ "tiny-skia",
+ "ttf-parser",
 ]
 
 [[package]]

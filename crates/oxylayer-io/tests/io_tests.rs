@@ -278,3 +278,35 @@ fn invalid_curves_and_effect_values_are_rejected_on_open() {
         Err(oxylayer_io::IoError::InvalidFormat)
     ));
 }
+
+#[test]
+fn legacy_text_fields_load_and_bad_design_settings_are_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy-text.oxy");
+    let mut doc = Document::new("Legacy", 120, 64);
+    let mut layer = Layer::new_text("Caption", "Title", 32.);
+    layer.adjustments.invert = true;
+    doc.add_layer(layer);
+    let mut value = serde_json::to_value(&doc).unwrap();
+    let fields = value["layers"][1]["kind"]["Text"].as_object_mut().unwrap();
+    for key in ["font", "alignment", "style"] {
+        fields.remove(key);
+    }
+    let mut bytes = b"OXY1".to_vec();
+    bytes.extend(zstd::encode_all(&serde_json::to_vec(&value).unwrap()[..], 1).unwrap());
+    std::fs::write(&path, bytes).unwrap();
+    let mut opened = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(opened.document, doc);
+    assert_ne!(
+        opened.document.composite(),
+        PixelBuffer::filled(120, 64, Rgba8::WHITE)
+    );
+    if let oxylayer_core::LayerKind::Text(t) = &mut opened.document.layers[1].kind {
+        t.font_size = -1.;
+    }
+    ProjectFile::save_project(&opened, &path).unwrap();
+    assert!(matches!(
+        ProjectFile::load_project(&path),
+        Err(oxylayer_io::IoError::InvalidFormat)
+    ));
+}

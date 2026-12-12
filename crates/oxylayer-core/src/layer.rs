@@ -1,8 +1,10 @@
 use crate::blend::BlendMode;
 use crate::buffer::PixelBuffer;
-use crate::color::Rgba8;
 use crate::transform::Transform2D;
+use glam::Vec2;
 use oxylayer_filter::{apply_stack, ColorAdjustments, Effect};
+use oxylayer_vector::Drawing;
+pub use oxylayer_vector::{ShapeData, TextData};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -22,30 +24,10 @@ impl Default for LayerId {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TextData {
-    pub text: String,
-    pub font_size: f32,
-    pub color: Rgba8,
-    pub letter_spacing: f32,
-    pub line_height: f32,
-}
-
-impl Default for TextData {
-    fn default() -> Self {
-        Self {
-            text: "Double click to edit".to_string(),
-            font_size: 24.0,
-            color: Rgba8::WHITE,
-            letter_spacing: 0.0,
-            line_height: 1.2,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LayerKind {
     Raster(PixelBuffer),
     Text(TextData),
+    Shape(ShapeData),
     Group(Vec<LayerId>),
 }
 
@@ -69,7 +51,7 @@ pub struct Layer {
 }
 
 impl Layer {
-    pub fn new_raster(name: impl Into<String>, buffer: PixelBuffer) -> Self {
+    fn new(name: impl Into<String>, kind: LayerKind) -> Self {
         Self {
             id: LayerId::new(),
             name: name.into(),
@@ -82,45 +64,46 @@ impl Layer {
             mask: None,
             adjustments: Default::default(),
             effects: Vec::new(),
-            kind: LayerKind::Raster(buffer),
+            kind,
         }
     }
 
+    pub fn new_raster(name: impl Into<String>, buffer: PixelBuffer) -> Self {
+        Self::new(name, LayerKind::Raster(buffer))
+    }
+
     pub fn new_text(name: impl Into<String>, text: impl Into<String>, font_size: f32) -> Self {
-        Self {
-            id: LayerId::new(),
-            name: name.into(),
-            visible: true,
-            locked: false,
-            opacity: 1.0,
-            blend_mode: BlendMode::Normal,
-            transform: Transform2D::default(),
-            is_clipping_mask: false,
-            mask: None,
-            adjustments: Default::default(),
-            effects: Vec::new(),
-            kind: LayerKind::Text(TextData {
+        Self::new(
+            name,
+            LayerKind::Text(TextData {
                 text: text.into(),
                 font_size,
                 ..Default::default()
             }),
-        }
+        )
+    }
+
+    pub fn new_shape(name: impl Into<String>, data: ShapeData) -> Self {
+        Self::new(name, LayerKind::Shape(data))
     }
 
     pub fn new_group(name: impl Into<String>) -> Self {
-        Self {
-            id: LayerId::new(),
-            name: name.into(),
-            visible: true,
-            locked: false,
-            opacity: 1.0,
-            blend_mode: BlendMode::Normal,
-            transform: Transform2D::default(),
-            is_clipping_mask: false,
-            mask: None,
-            adjustments: Default::default(),
-            effects: Vec::new(),
-            kind: LayerKind::Group(Vec::new()),
+        Self::new(name, LayerKind::Group(Vec::new()))
+    }
+
+    pub fn drawing(&self) -> Option<Drawing> {
+        match &self.kind {
+            LayerKind::Text(text) => Some(text.drawing()),
+            LayerKind::Shape(shape) => Some(shape.drawing()),
+            _ => None,
+        }
+    }
+
+    pub fn size(&self) -> Option<Vec2> {
+        if let Some(b) = self.as_raster() {
+            Some(Vec2::new(b.width() as f32, b.height() as f32))
+        } else {
+            self.drawing().map(|d| d.size)
         }
     }
 
