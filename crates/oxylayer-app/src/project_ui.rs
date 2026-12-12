@@ -1,6 +1,6 @@
 use crate::OxyLayerApp;
 use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers};
-use oxylayer_core::{Document, PixelBuffer};
+use oxylayer_core::Document;
 use oxylayer_io::{ImageCodec, Project, ProjectFile};
 use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use std::path::{Path, PathBuf};
@@ -12,14 +12,16 @@ pub(super) const RECENT_PROJECTS_LIMIT: usize = 8;
 pub(super) enum Command {
     New,
     Open,
+    Place,
     Save,
     SaveAs,
     ExportPng,
 }
 
-pub(super) const COMMANDS: [Command; 5] = [
+pub(super) const COMMANDS: [Command; 6] = [
     Command::New,
     Command::Open,
+    Command::Place,
     Command::Save,
     Command::SaveAs,
     Command::ExportPng,
@@ -30,6 +32,7 @@ impl Command {
         match self {
             Self::New => "New",
             Self::Open => "Open…",
+            Self::Place => "Place Image…",
             Self::Save => "Save",
             Self::SaveAs => "Save As…",
             Self::ExportPng => "Export PNG…",
@@ -45,6 +48,10 @@ impl Command {
         let key = match self {
             Self::New => Key::N,
             Self::Open => Key::O,
+            Self::Place => {
+                modifiers |= Modifiers::SHIFT;
+                Key::P
+            }
             Self::Save => Key::S,
             Self::SaveAs => {
                 modifiers |= Modifiers::SHIFT;
@@ -135,15 +142,8 @@ impl OxyLayerApp {
 
     pub(super) fn run_file_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
-            Command::New => {
-                if self.can_leave_project() {
-                    self.replace_project(
-                        Project::from_image("Untitled", PixelBuffer::new(900, 900)),
-                        None,
-                    );
-                    self.status_message = "New transparent canvas".into();
-                }
-            }
+            Command::New => self.new_canvas = Some(crate::placement::CanvasSettings::default()),
+            Command::Place => self.choose_image(false),
             Command::Open => {
                 if let Some(path) = self
                     .file_dialog()
@@ -172,7 +172,7 @@ impl OxyLayerApp {
         }
     }
 
-    fn file_dialog(&self) -> FileDialog {
+    pub(super) fn file_dialog(&self) -> FileDialog {
         let dialog = FileDialog::new();
         match self.project_path.as_deref().and_then(Path::parent) {
             Some(directory) => dialog.set_directory(directory),
@@ -221,7 +221,7 @@ impl OxyLayerApp {
         self.document_dirty || self.effects != self.saved_project.effects
     }
 
-    fn can_leave_project(&mut self) -> bool {
+    pub(super) fn can_leave_project(&mut self) -> bool {
         if !self.has_unsaved_changes() {
             return true;
         }
@@ -298,13 +298,17 @@ impl OxyLayerApp {
         }
     }
 
-    fn replace_project(&mut self, project: Project, path: Option<PathBuf>) {
+    pub(super) fn replace_project(&mut self, project: Project, path: Option<PathBuf>) {
         self.document = project.document.clone();
         self.effects = project.effects.clone();
         self.saved_project = project;
         self.project_path = path;
         self.document_dirty = false;
         self.history.clear();
+        self.thumbnails.clear();
+        self.gesture = None;
+        self.editing_control = false;
+        self.active_tool = crate::ActiveTool::Arrange;
         self.pan = egui::Vec2::ZERO;
         self.canvas_zoom = crate::view_ui::CanvasZoom::Fit;
         self.layer_rename = None;

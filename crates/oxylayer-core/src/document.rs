@@ -206,9 +206,9 @@ impl Document {
                 .par_chunks_exact_mut((doc_w * 4) as usize)
                 .enumerate()
                 .for_each(|(y_idx, row_chunk)| {
-                    let cy = y_idx as f32;
+                    let cy = y_idx as f32 + 0.5;
                     for x_idx in 0..doc_w {
-                        let cx = x_idx as f32;
+                        let cx = x_idx as f32 + 0.5;
                         let src_pt = inv.transform_point2(glam::Vec2::new(cx, cy));
 
                         if src_pt.x >= 0.0
@@ -216,8 +216,8 @@ impl Document {
                             && src_pt.y >= 0.0
                             && src_pt.y < buf_h as f32
                         {
-                            let u = src_pt.x / (buf_w - 1).max(1) as f32;
-                            let v = src_pt.y / (buf_h - 1).max(1) as f32;
+                            let u = (src_pt.x - 0.5).max(0.0) / (buf_w - 1).max(1) as f32;
+                            let v = (src_pt.y - 0.5).max(0.0) / (buf_h - 1).max(1) as f32;
                             let sampled = buf.sample_bilinear(u, v);
 
                             let dst_offset = (x_idx * 4) as usize;

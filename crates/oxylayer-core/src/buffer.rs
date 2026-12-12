@@ -1,13 +1,14 @@
 use crate::color::{Rgba32F, Rgba8};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// High-performance 2D RGBA8 pixel storage
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PixelBuffer {
     width: u32,
     height: u32,
-    data: Vec<u8>, // RGBA 4 bytes per pixel
+    data: Arc<Vec<u8>>, // RGBA 4 bytes per pixel
 }
 
 impl PixelBuffer {
@@ -17,7 +18,7 @@ impl PixelBuffer {
         Self {
             width,
             height,
-            data: vec![0; size],
+            data: Arc::new(vec![0; size]),
         }
     }
 
@@ -34,7 +35,7 @@ impl PixelBuffer {
             Some(Self {
                 width,
                 height,
-                data,
+                data: Arc::new(data),
             })
         } else {
             None
@@ -58,7 +59,7 @@ impl PixelBuffer {
 
     #[inline]
     pub fn as_raw_mut(&mut self) -> &mut [u8] {
-        &mut self.data
+        Arc::make_mut(&mut self.data).as_mut_slice()
     }
 
     #[inline]
@@ -85,10 +86,11 @@ impl PixelBuffer {
     pub fn set_pixel(&mut self, x: u32, y: u32, color: Rgba8) {
         if x < self.width && y < self.height {
             let idx = ((y * self.width + x) * 4) as usize;
-            self.data[idx] = color.r;
-            self.data[idx + 1] = color.g;
-            self.data[idx + 2] = color.b;
-            self.data[idx + 3] = color.a;
+            let data = self.as_raw_mut();
+            data[idx] = color.r;
+            data[idx + 1] = color.g;
+            data[idx + 2] = color.b;
+            data[idx + 3] = color.a;
         }
     }
 
@@ -114,49 +116,56 @@ impl PixelBuffer {
         let p01 = self.get_pixel(x0, y1).unwrap().to_f32();
         let p11 = self.get_pixel(x1, y1).unwrap().to_f32();
 
-        let top_r = p00.r * (1.0 - fx) + p10.r * fx;
-        let top_g = p00.g * (1.0 - fx) + p10.g * fx;
-        let top_b = p00.b * (1.0 - fx) + p10.b * fx;
-        let top_a = p00.a * (1.0 - fx) + p10.a * fx;
-
-        let bot_r = p01.r * (1.0 - fx) + p11.r * fx;
-        let bot_g = p01.g * (1.0 - fx) + p11.g * fx;
-        let bot_b = p01.b * (1.0 - fx) + p11.b * fx;
-        let bot_a = p01.a * (1.0 - fx) + p11.a * fx;
-
+        // Interpolate premultiplied color so transparent neighbors never
+        // introduce dark or colored fringes when scaling a cutout.
+        let weights = [
+            p00.a * (1.0 - fx) * (1.0 - fy),
+            p10.a * fx * (1.0 - fy),
+            p01.a * (1.0 - fx) * fy,
+            p11.a * fx * fy,
+        ];
+        let a = weights.iter().sum::<f32>();
+        if a <= 0.0 {
+            return Rgba32F::TRANSPARENT;
+        }
+        let channel = |c00: f32, c10: f32, c01: f32, c11: f32| {
+            (weights[0] * c00 + weights[1] * c10 + weights[2] * c01 + weights[3] * c11) / a
+        };
         Rgba32F {
-            r: top_r * (1.0 - fy) + bot_r * fy,
-            g: top_g * (1.0 - fy) + bot_g * fy,
-            b: top_b * (1.0 - fy) + bot_b * fy,
-            a: top_a * (1.0 - fy) + bot_a * fy,
+            r: channel(p00.r, p10.r, p01.r, p11.r),
+            g: channel(p00.g, p10.g, p01.g, p11.g),
+            b: channel(p00.b, p10.b, p01.b, p11.b),
+            a,
         }
     }
 
     /// Fills entire buffer with color
     pub fn fill(&mut self, color: Rgba8) {
         let arr = color.to_array();
-        self.data.par_chunks_exact_mut(4).for_each(|chunk| {
+        self.as_raw_mut().par_chunks_exact_mut(4).for_each(|chunk| {
             chunk.copy_from_slice(&arr);
         });
     }
 
     /// Clears to transparent black
     pub fn clear(&mut self) {
-        self.data.fill(0);
+        self.as_raw_mut().fill(0);
     }
 
     /// Flips image horizontally in-place
     pub fn flip_horizontal(&mut self) {
         let w = self.width as usize;
-        self.data.par_chunks_exact_mut(w * 4).for_each(|row| {
-            for x in 0..(w / 2) {
-                let left = x * 4;
-                let right = (w - 1 - x) * 4;
-                for i in 0..4 {
-                    row.swap(left + i, right + i);
+        self.as_raw_mut()
+            .par_chunks_exact_mut(w * 4)
+            .for_each(|row| {
+                for x in 0..(w / 2) {
+                    let left = x * 4;
+                    let right = (w - 1 - x) * 4;
+                    for i in 0..4 {
+                        row.swap(left + i, right + i);
+                    }
                 }
-            }
-        });
+            });
     }
 
     /// Flips image vertically in-place
@@ -170,9 +179,9 @@ impl PixelBuffer {
             let top_offset = y * row_bytes;
             let bot_offset = (h - 1 - y) * row_bytes;
             temp_row.copy_from_slice(&self.data[top_offset..top_offset + row_bytes]);
-            self.data
+            self.as_raw_mut()
                 .copy_within(bot_offset..bot_offset + row_bytes, top_offset);
-            self.data[bot_offset..bot_offset + row_bytes].copy_from_slice(&temp_row);
+            self.as_raw_mut()[bot_offset..bot_offset + row_bytes].copy_from_slice(&temp_row);
         }
     }
 
@@ -188,7 +197,7 @@ impl PixelBuffer {
         let self_ref = self;
 
         target
-            .data
+            .as_raw_mut()
             .par_chunks_exact_mut((nw * 4) as usize)
             .enumerate()
             .for_each(|(y, row_chunk)| {
@@ -237,7 +246,7 @@ impl PixelBuffer {
             let count = ((end_x - start_x) * 4) as usize;
             let dst_row_start = ((y as u32 * self.width + start_x as u32) * 4) as usize;
 
-            self.data[dst_row_start..dst_row_start + count]
+            self.as_raw_mut()[dst_row_start..dst_row_start + count]
                 .copy_from_slice(&src.data[src_row_start..src_row_start + count]);
         }
     }

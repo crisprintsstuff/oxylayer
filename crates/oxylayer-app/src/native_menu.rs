@@ -25,7 +25,7 @@ pub(super) struct NativeMenu {
     recent: Submenu,
     recent_paths: Vec<PathBuf>,
     layers: CheckMenuItem,
-    effects: CheckMenuItem,
+    inspector: CheckMenuItem,
 }
 
 impl NativeMenu {
@@ -76,14 +76,14 @@ impl NativeMenu {
 
         let view = Submenu::new("View", true);
         let layers = CheckMenuItem::with_id("Layers", "Layers", true, true, None);
-        let effects = CheckMenuItem::with_id("Effects", "Effects", true, true, None);
+        let inspector = CheckMenuItem::with_id("Inspector", "Inspector", true, true, None);
         for command in VIEW_COMMANDS {
             match command {
                 ViewCommand::Layers => {
                     view.append(&PredefinedMenuItem::separator())?;
                     view.append(&layers)?;
                 }
-                ViewCommand::Effects => view.append(&effects)?,
+                ViewCommand::Inspector => view.append(&inspector)?,
                 _ => {
                     let label = command.label();
                     view.append(&MenuItem::with_id(label, label, true, None))?;
@@ -131,16 +131,16 @@ impl NativeMenu {
             recent,
             recent_paths: Vec::new(),
             layers,
-            effects,
+            inspector,
         })
     }
 
-    pub(super) fn sync(&mut self, paths: &[PathBuf], layers: bool, effects: bool) {
+    pub(super) fn sync(&mut self, paths: &[PathBuf], layers: bool, inspector: bool) {
         if self.layers.is_checked() != layers {
             self.layers.set_checked(layers);
         }
-        if self.effects.is_checked() != effects {
-            self.effects.set_checked(effects);
+        if self.inspector.is_checked() != inspector {
+            self.inspector.set_checked(inspector);
         }
         if self.recent_paths == paths {
             return;
@@ -173,6 +173,7 @@ fn file_accelerator(command: Command) -> Accelerator {
     let code = match shortcut.logical_key {
         Key::N => Code::KeyN,
         Key::O => Code::KeyO,
+        Key::P => Code::KeyP,
         Key::S => Code::KeyS,
         Key::E => Code::KeyE,
         _ => unreachable!("file command without a macOS key mapping"),

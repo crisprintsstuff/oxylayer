@@ -108,3 +108,37 @@ fn test_history_undo_redo() {
     assert!(history.redo(&mut doc));
     assert_eq!(doc.layer_count(), 2);
 }
+
+#[test]
+fn history_shares_unedited_pixels_and_isolates_writes() {
+    let mut doc = Document::new("Shared", 16, 16);
+    let original = doc.clone();
+    let pixels = original.layers[0].as_raster().unwrap().as_raw().as_ptr();
+    doc.layers[0].transform.translation.x = 2.;
+    assert_eq!(doc.layers[0].as_raster().unwrap().as_raw().as_ptr(), pixels);
+    doc.layers[0]
+        .as_raster_mut()
+        .unwrap()
+        .set_pixel(0, 0, Rgba8::RED);
+    assert_ne!(doc.layers[0].as_raster().unwrap().as_raw().as_ptr(), pixels);
+    assert_eq!(
+        original.layers[0].as_raster().unwrap().get_pixel(0, 0),
+        Some(Rgba8::WHITE)
+    );
+}
+
+#[test]
+fn flipped_layer_keeps_edge_pixels_and_transparent_colors_do_not_bleed() {
+    let mut doc = Document::new("Flip", 2, 1);
+    doc.background_color = None;
+    let layer = &mut doc.layers[0];
+    layer.transform.scale.x = -1.;
+    let buf = layer.as_raster_mut().unwrap();
+    buf.set_pixel(0, 0, Rgba8::RED);
+    buf.set_pixel(1, 0, Rgba8::new(0, 0, 255, 0));
+    let halfway = buf.sample_bilinear(0.5, 0.);
+    assert_eq!(halfway, Rgba32F::new(1., 0., 0., 0.5));
+    let result = doc.composite();
+    assert_eq!(result.get_pixel(0, 0), Some(Rgba8::TRANSPARENT));
+    assert_eq!(result.get_pixel(1, 0), Some(Rgba8::RED));
+}

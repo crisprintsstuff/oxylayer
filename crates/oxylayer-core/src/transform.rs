@@ -44,7 +44,7 @@ impl Transform2D {
     pub fn to_inverse_affine2(&self, width: f32, height: f32) -> Option<Affine2> {
         let forward = self.to_affine2(width, height);
         let det = forward.matrix2.determinant();
-        if det.abs() < 1e-6 {
+        if !det.is_finite() || det.abs() < 1e-12 {
             None
         } else {
             Some(forward.inverse())

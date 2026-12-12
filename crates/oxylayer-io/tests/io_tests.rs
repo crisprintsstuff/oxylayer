@@ -96,3 +96,49 @@ fn invalid_raster_storage_is_rejected_before_the_editor_reads_pixels() {
         Err(oxylayer_io::IoError::InvalidFormat)
     ));
 }
+
+#[test]
+fn preview_scales_around_canvas_origin_without_editing_layer_data() {
+    let mut project = oxylayer_io::Project::from_image("Test", PixelBuffer::new(100, 80));
+    let mut layer = Layer::new_raster("Mark", PixelBuffer::filled(20, 10, Rgba8::RED));
+    layer.transform.translation.x = 20.;
+    layer.transform.translation.y = 30.;
+    project.document.add_layer(layer);
+    let original = project.clone();
+    let preview = project.effects.render_preview(&project.document, 50);
+    assert_eq!((preview.width(), preview.height()), (50, 40));
+    assert_eq!(preview.get_pixel(10, 15), Some(Rgba8::RED));
+    assert_eq!(preview.get_pixel(19, 19), Some(Rgba8::RED));
+    assert_eq!(preview.get_pixel(20, 20), Some(Rgba8::TRANSPARENT));
+    assert_eq!(project, original);
+}
+
+#[test]
+#[ignore = "manual release-mode timing on a 4K composition"]
+fn time_arrange_preview() {
+    let mut project = oxylayer_io::Project::from_image(
+        "Background",
+        PixelBuffer::filled(3840, 2160, Rgba8::WHITE),
+    );
+    project.document.add_layer(Layer::new_raster(
+        "Photo",
+        PixelBuffer::filled(2400, 1600, Rgba8::RED),
+    ));
+    for preview in [false, true] {
+        let start = std::time::Instant::now();
+        for frame in 0..10 {
+            project
+                .document
+                .selected_layer_mut()
+                .unwrap()
+                .transform
+                .rotation = frame as f32 * 0.03;
+            std::hint::black_box(if preview {
+                project.effects.render_preview(&project.document, 640)
+            } else {
+                project.effects.render(&project.document)
+            });
+        }
+        println!("preview={preview}: {:?} per frame", start.elapsed() / 10);
+    }
+}

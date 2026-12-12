@@ -3,7 +3,7 @@ use crate::project_ui::styled_menu;
 use crate::OxyLayerApp;
 use eframe::egui::{self, Rect, Vec2};
 
-pub(super) const EFFECTS_WIDTH: f32 = 320.0;
+pub(super) const INSPECTOR_WIDTH: f32 = 320.0;
 pub(super) const TOOL_STRIP_WIDTH: f32 = 46.0;
 pub(super) const TOOL_STRIP_MARGIN: f32 = 14.0;
 
@@ -18,14 +18,14 @@ pub(super) enum ViewCommand {
     FitCanvas,
     ActualSize,
     Layers,
-    Effects,
+    Inspector,
 }
 
 pub(super) const VIEW_COMMANDS: [ViewCommand; 4] = [
     ViewCommand::FitCanvas,
     ViewCommand::ActualSize,
     ViewCommand::Layers,
-    ViewCommand::Effects,
+    ViewCommand::Inspector,
 ];
 
 impl ViewCommand {
@@ -34,7 +34,7 @@ impl ViewCommand {
             Self::FitCanvas => "Fit Canvas",
             Self::ActualSize => "100% Zoom",
             Self::Layers => "Layers",
-            Self::Effects => "Effects",
+            Self::Inspector => "Inspector",
         }
     }
 }
@@ -50,8 +50,8 @@ impl OxyLayerApp {
                     ViewCommand::Layers => ui
                         .selectable_label(self.show_layers_panel, command.label())
                         .clicked(),
-                    ViewCommand::Effects => ui
-                        .selectable_label(self.show_effects_panel, command.label())
+                    ViewCommand::Inspector => ui
+                        .selectable_label(self.show_inspector, command.label())
                         .clicked(),
                     _ => ui.button(command.label()).clicked(),
                 };
@@ -68,18 +68,18 @@ impl OxyLayerApp {
             ViewCommand::FitCanvas => self.canvas_zoom = CanvasZoom::Fit,
             ViewCommand::ActualSize => self.canvas_zoom = CanvasZoom::ActualSize,
             ViewCommand::Layers => self.show_layers_panel = !self.show_layers_panel,
-            ViewCommand::Effects => self.show_effects_panel = !self.show_effects_panel,
+            ViewCommand::Inspector => self.show_inspector = !self.show_inspector,
         }
     }
 
     pub(super) fn apply_canvas_view(&mut self, workspace: Rect, pixels_per_point: f32) {
-        let mut area = workspace.shrink(16.0);
+        let mut area = workspace.shrink2(Vec2::new(16.0, 34.0));
         if self.show_layers_panel {
             area.min.x += LAYERS_WIDTH + 12.0;
         }
         area.max.x -= TOOL_STRIP_WIDTH + TOOL_STRIP_MARGIN;
-        if self.show_effects_panel {
-            area.max.x -= EFFECTS_WIDTH + 12.0;
+        if self.show_inspector {
+            area.max.x -= INSPECTOR_WIDTH + 12.0;
         }
         let actual_size = 1.0 / pixels_per_point;
         self.zoom = match self.canvas_zoom {
