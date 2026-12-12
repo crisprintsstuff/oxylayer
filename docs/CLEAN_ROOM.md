@@ -39,3 +39,9 @@ The [SVG 2 specification](https://www.w3.org/TR/SVG2/) describes path commands, 
 [Kurbo 0.13](https://docs.rs/kurbo/0.13.1/) represents curves and writes SVG path data. [linesweeper 0.5](https://docs.rs/linesweeper/0.5.0/) computes intersections and contours with each input's fill rule. The Pen tool and segment splitting use cubic Bézier control points and de Casteljau subdivision. These libraries are available under MIT or Apache-2.0.
 
 [Orchard.svg](../crates/oxylayer-io/tests/fixtures/Orchard.svg) is an original illustration made for OxyLayer. The screenshot shows a second leaf drawn in the editor. Tests cover the SVG and project round trip, group opacity, compound contours, selection export and unsupported input.
+
+## System fonts and path text
+
+[fontdb 0.24](https://docs.rs/fontdb/0.24.0/fontdb/) discovers installed faces using the filesystem and the Rust [fontconfig-parser](https://docs.rs/fontconfig-parser/) on supported systems. The project stores OpenType [PostScript names](https://learn.microsoft.com/en-us/typography/opentype/spec/name) (name ID 6). HarfRust applies the [kern feature](https://learn.microsoft.com/en-us/typography/opentype/spec/features_ko#tag-kern) and provides cluster indices and advances. The editor maps those clusters to character selections and positions outlines along a flattened Kurbo contour.
+
+The curved title screenshot uses the original Orchard illustration with a copy of its sky circle as the baseline and the bundled Ubuntu Light face. No system font files are included.

@@ -136,7 +136,15 @@ Save an **.oxy** project to keep the original pixels and editable settings. Olde
 
 ## Design & Typography
 
-Choose **Text** (T), click where the title should go and type in the inspector. The canvas updates as you type. Choose Ubuntu Light or Hack Regular, then set size, tracking, line height and the alignment of multiple lines. Use explicit line breaks. Each layer supports up to 4,096 characters and one typeface. The bundled fonts keep the project independent of installed fonts.
+Choose **Text** (T), click the canvas and type. Click again to position the caret, drag across letters to select them or edit the same text in the inspector. Press Enter for a new paragraph. Drag the blue handle on the right edge to wrap the text to a width. The box grows vertically as you type. Turn off **Wrap text** to return to automatic width.
+
+- Open the font list to preview the first few letters of your text. Search by family, weight, style or PostScript name. Click a star to save a favorite on this computer. Adjust size, kerning, tracking, line height, baseline shift, paragraph gap and left, center or right alignment.
+- Choose **Type on path** on a shape to add a text layer, or choose a shape in the Text inspector to bend an existing title. The text takes a copy of the first contour and its placement. Use **Offset**, **Reverse** and **Edit baseline nodes** to position the letters and reshape the curve independently. Text past either end continues along the tangent. **Detach** returns to straight text.
+- **Convert to outlines** replaces the text layer with an editable path for node editing and Boolean operations. Duplicate the layer first to keep a live copy. Undo restores the text.
+
+Each layer supports one face and style and up to 4,096 characters. Projects store installed font names without embedding font files. If a face is unavailable, OxyLayer warns you and uses the layer’s bundled fallback until you choose a replacement. The requested face stays in the project. Restart after installing fonts. Use Ubuntu Light or Hack Regular for portable editable projects, or export SVG outlines or a flattened image to preserve appearance.
+
+![Selecting letters on an editable curved title in OxyLayer](docs/images/type-on-path.png)
 
 ![Two editable text layers and a gradient ellipse above a mountain illustration](docs/images/typography.png)
 

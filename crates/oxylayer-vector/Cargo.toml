@@ -16,3 +16,4 @@ kurbo.workspace = true
 glam.workspace = true
 serde.workspace = true
 linesweeper = "0.5"
+fontdb = { version = "0.24", default-features = false, features = ["fs", "fontconfig"] }

@@ -2,22 +2,22 @@ use crate::{ActiveTool, OxyLayerApp, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN, TOOL_ST
 use eframe::egui::{self, Color32, CornerRadius, Key, Pos2, Rect, Stroke, Vec2};
 use oxylayer_core::Rgba8;
 
+pub(super) fn inspector_rect(total_rect: Rect) -> Rect {
+    let inspector_panel_height = (total_rect.height() - 32.0).clamp(110.0, 580.0);
+    Rect::from_min_size(
+        Pos2::new(
+            total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN - INSPECTOR_WIDTH - 12.0,
+            total_rect.min.y + 16.0,
+        ),
+        Vec2::new(INSPECTOR_WIDTH, inspector_panel_height),
+    )
+}
+
 impl OxyLayerApp {
     pub(super) fn inspector(&mut self, ui: &mut egui::Ui, total_rect: Rect) {
         if self.show_inspector {
-            let inspector_panel_height = (total_rect.height() - 32.0).clamp(110.0, 580.0);
-            let inspector_panel_rect = Rect::from_min_size(
-                Pos2::new(
-                    total_rect.max.x
-                        - TOOL_STRIP_WIDTH
-                        - TOOL_STRIP_MARGIN
-                        - INSPECTOR_WIDTH
-                        - 12.0,
-                    total_rect.min.y + 16.0,
-                ),
-                Vec2::new(INSPECTOR_WIDTH, inspector_panel_height),
-            );
-
+            let inspector_panel_rect = inspector_rect(total_rect);
+            let inspector_panel_height = inspector_panel_rect.height();
             let mut inspector_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .id_salt("inspector_panel")

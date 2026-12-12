@@ -5,10 +5,12 @@ mod path;
 pub use path::{Command, NodeEdit, PathData};
 mod boolean;
 pub use boolean::Boolean;
+mod fonts;
 mod text;
 pub use design::{Drawing, Gradient, Outline, Shadow, ShapeData, Style};
+pub use fonts::{system_fonts, Typeface};
 use serde::{Deserialize, Serialize};
-pub use text::{Alignment, Font, TextData};
+pub use text::{Alignment, Caret, Font, TextData, TextLayout};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum VectorShape {

@@ -310,3 +310,51 @@ fn legacy_text_fields_load_and_bad_design_settings_are_rejected() {
         Err(oxylayer_io::IoError::InvalidFormat)
     ));
 }
+
+#[test]
+fn legacy_text_defaults_and_portable_path_type_round_trip() {
+    use glam::Vec2;
+    use oxylayer_core::LayerKind;
+    use oxylayer_vector::{Command, Font, PathData, TextData};
+    let legacy: TextData = serde_json::from_str(
+        r#"{"text":"Old title","font":"Hack","font_size":36.0,"alignment":"Center"}"#,
+    )
+    .unwrap();
+    assert!(legacy.kerning && legacy.system_font.is_none() && legacy.box_width.is_none());
+    assert_eq!(legacy.font, Font::Hack);
+    let mut doc = Document::empty("Type", 300, 150);
+    let mut layer = Layer::new_text("Title", "", 24.);
+    let data = TextData {
+        system_font: Some("OxyLayer-Missing-Face-000000".into()),
+        kerning: false,
+        baseline_shift: 4.,
+        paragraph_spacing: 8.,
+        box_width: Some(170.),
+        path_offset: 15.,
+        reverse_path: true,
+        baseline: Some(PathData {
+            size: Vec2::new(200., 80.),
+            commands: vec![
+                Command::Move(Vec2::ZERO),
+                Command::Quad(Vec2::new(80., 60.), Vec2::new(200., 0.)),
+            ]
+            .into(),
+            even_odd: false,
+        }),
+        ..legacy
+    };
+    assert!(data.missing_font());
+    layer.kind = LayerKind::Text(data);
+    doc.add_layer(layer);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("type.oxy");
+    ProjectFile::save(&doc, &path).unwrap();
+    let saved = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(saved.document, doc);
+    assert_eq!(saved.document.composite(), doc.composite());
+    if let LayerKind::Text(t) = &mut doc.layers[0].kind {
+        t.box_width = Some(-1.);
+    }
+    ProjectFile::save(&doc, &path).unwrap();
+    assert!(ProjectFile::load_project(&path).is_err());
+}

@@ -89,19 +89,24 @@ impl OxyLayerApp {
         else {
             return;
         };
-        let LayerKind::Shape(shape) = &layer.kind else {
+        let (color, style) = match &layer.kind {
+            LayerKind::Shape(s) => (s.color, s.style),
+            LayerKind::Text(t) => (t.color, t.style),
+            _ => return,
+        };
+        let Some(path) = layer.drawing().and_then(|d| d.editable_path()) else {
+            self.status_message = "No outlines or path limits exceeded".into();
             return;
         };
-        let Some(path) = shape.drawing().editable_path() else {
-            self.status_message = "Shape exceeds path limits".into();
-            return;
-        };
+        let id = layer.id;
         self.checkpoint("Convert to path");
-        let layer = self.document.selected_layer_mut().unwrap();
-        if let LayerKind::Shape(shape) = &mut layer.kind {
-            shape.shape = VectorShape::Path(path);
-        }
-        self.thumbnails.remove(&layer.id);
+        self.document.selected_layer_mut().unwrap().kind = LayerKind::Shape(ShapeData {
+            shape: VectorShape::Path(path),
+            color,
+            style,
+        });
+        self.thumbnails.remove(&id);
+        self.edit_design(id);
         self.document_changed();
     }
 }
