@@ -8,7 +8,7 @@ pub mod transform;
 pub use blend::BlendMode;
 pub use document::Document;
 pub use history::HistoryManager;
-pub use layer::{Layer, LayerId, LayerKind, TextData};
+pub use layer::{Layer, LayerId, LayerKind, ShapeData, TextData};
 pub use oxylayer_pixels::{buffer, color, PixelBuffer, Rgba32F, Rgba8};
 pub use selection::Selection;
 pub use transform::Transform2D;

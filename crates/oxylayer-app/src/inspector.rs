@@ -1,7 +1,4 @@
-use crate::{
-    arrange::raster_size, ActiveTool, OxyLayerApp, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN,
-    TOOL_STRIP_WIDTH,
-};
+use crate::{ActiveTool, OxyLayerApp, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 use eframe::egui::{self, Color32, CornerRadius, Key, Pos2, Rect, Stroke, Vec2};
 use oxylayer_core::Rgba8;
 
@@ -40,6 +37,8 @@ impl OxyLayerApp {
                             ActiveTool::Arrange => "Arrange",
                             ActiveTool::Select => "Select & Refine",
                             ActiveTool::Crop => "Crop",
+                            ActiveTool::Text => "Text",
+                            ActiveTool::Shape => "Shape",
                             ActiveTool::Brush => "Brush",
                             ActiveTool::Eraser => "Eraser",
                             ActiveTool::Eyedropper => "Eyedropper",
@@ -78,6 +77,7 @@ impl OxyLayerApp {
                             ActiveTool::Arrange => self.arrange_controls(ui),
                             ActiveTool::Select => self.selection_controls(ui),
                             ActiveTool::Crop => self.crop_controls(ui),
+                            ActiveTool::Text | ActiveTool::Shape => self.design_controls(ui),
                             ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Eyedropper => {
                                 self.paint_controls(ui)
                             }
@@ -96,6 +96,7 @@ impl OxyLayerApp {
         if !matches!(tool, ActiveTool::Brush | ActiveTool::Eraser) {
             self.select.editing = None;
         }
+        self.design.cancel();
         self.select.cancel_drag();
         self.active_tool = tool;
         self.show_inspector = true;
@@ -173,6 +174,8 @@ impl OxyLayerApp {
                 };
                 self.choose_tool(ActiveTool::Select);
             }
+            Key::T => self.choose_tool(ActiveTool::Text),
+            Key::U => self.choose_tool(ActiveTool::Shape),
             Key::C => self.choose_tool(ActiveTool::Crop),
             Key::V => self.choose_tool(ActiveTool::Arrange),
             Key::B => self.choose_tool(ActiveTool::Brush),
@@ -236,7 +239,7 @@ impl OxyLayerApp {
             ui.weak("Select a layer or place an image.");
             return;
         };
-        let Some(size) = raster_size(layer) else {
+        let Some(size) = layer.size() else {
             return;
         };
         ui.add(egui::Label::new(egui::RichText::new(&layer.name).strong()).truncate());
@@ -323,7 +326,21 @@ impl OxyLayerApp {
                 }
             });
         }
-        self.mask_controls(ui);
+        if let Some(tool) = crate::design::editor(layer) {
+            let id = layer.id;
+            if ui
+                .button(if tool == ActiveTool::Text {
+                    "Edit text"
+                } else {
+                    "Edit shape"
+                })
+                .clicked()
+            {
+                self.edit_design(id);
+            }
+        } else {
+            self.mask_controls(ui);
+        }
         if changed {
             t.translation += center - t.to_affine2(size.x, size.y).transform_point2(size * 0.5);
             self.record_control(&self.snapshot(), ui.ctx());

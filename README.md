@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop and Adjust & Enhance are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Adjust & Enhance and Design & Typography are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -60,10 +60,22 @@ Layer color adjustments and effects run before the layer mask, transform and ble
 
 Save an **.oxy** project to keep the original pixels and editable settings. Older OXY1 projects open with their existing canvas effects. Older builds may discard new settings if they resave the file. **Export PNG** uses the full-resolution result.
 
+## Design & Typography
+
+Choose **Text** (T), click where the title should go and type in the inspector. The canvas updates as you type. Choose Ubuntu Light or Hack Regular, then set size, tracking, line height and the alignment of multiple lines. Use explicit line breaks. Each layer supports up to 4,096 characters and one typeface. The bundled fonts keep the project independent of installed fonts.
+
+![Two editable text layers and a gradient ellipse above a mountain illustration](docs/images/typography.png)
+
+- Choose **Shape** (U), pick Rectangle, Ellipse or Star and drag on the canvas. Hold Shift for a square or circle. Drag in either direction and press Escape to cancel. Adjust corner radius, dimensions or star points in the inspector.
+- Set **Fill** on text or shapes. Enable **Gradient** for a second color and angle, **Stroke** for a colored outline or **Shadow** for offset and blur. Open a color swatch to adjust transparency.
+- Choose **Arrange** (V) to move, resize, rotate or flip a layer. Double-click the artwork to edit its contents again, or select the layer and click **Edit…** in Layers. Color adjustments and effects work on text and shapes. Painting and masks require a raster layer.
+
+Save as **.oxy** to keep live text, shape geometry and styling. Open these projects with a build that supports Design & Typography. Older builds cannot read shape layers and may lose text styling. Export a PNG to share a flattened copy.
+
 ## Editor
 
 - **Layers** shows previews in stacking order. Drag a name to reorder, double-click to rename or right-click for layer actions. Click the circle to change visibility or the padlock to prevent editing. Drag the opacity value or click to type a percentage.
-- **Arrange** selects the top visible unlocked layer with a nontransparent pixel at the pointer. Use the Layers panel to select empty layers. Hold Alt (Option on macOS) to bypass snapping. Escape cancels a drag. Large canvases preview at reduced resolution during a drag and return to full resolution on release.
+- **Arrange** selects the top visible unlocked layer at the pointer. Text also responds in the spaces between letters. Use the Layers panel to select empty layers. Hold Alt (Option on macOS) to bypass snapping. Escape cancels a drag. Large canvases preview at reduced resolution during a drag and return to full resolution on release.
 - **Inspector** follows the active tool. Undo and redo cover strokes, layer edits, transforms and effects together.
 - **View** offers Fit Canvas, 100% Zoom and controls to reopen Layers or Inspector. **File → Recent Projects** remembers the last eight opened or saved projects locally.
 
@@ -74,6 +86,7 @@ Save an **.oxy** project to keep the original pixels and editable settings. Olde
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
 | Paste image | Ctrl+V | Command+V |
 | Arrange / Brush / Eraser / Eyedropper | V / B / E / I | V / B / E / I |
+| Text / Shape | T / U | T / U |
 | Rectangle / Lasso / Crop | M / L / C | M / L / C |
 | Select all / Deselect | Ctrl+A / Ctrl+D | Command+A / Command+D |
 | Invert selection | Ctrl+Shift+I | Command+Shift+I |

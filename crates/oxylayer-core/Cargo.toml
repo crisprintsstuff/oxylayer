@@ -6,6 +6,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+oxylayer-vector = { path = "../oxylayer-vector" }
 oxylayer-filter = { path = "../oxylayer-filter" }
 oxylayer-pixels = { path = "../oxylayer-pixels" }
 rayon.workspace = true

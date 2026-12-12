@@ -307,6 +307,7 @@ impl OxyLayerApp {
         self.history.clear();
         self.select = Default::default();
         self.enhance = Default::default();
+        self.design = Default::default();
         self.crop = Default::default();
         self.thumbnails.clear();
         self.mask_previews.clear();
@@ -328,6 +329,7 @@ impl OxyLayerApp {
         };
         match ProjectFile::save_project(&project, path) {
             Ok(()) => {
+                self.design.cancel();
                 self.saved_project = project;
                 self.project_path = Some(path.to_owned());
                 self.document_dirty = false;
@@ -455,5 +457,66 @@ mod tests {
         app.open_path(&path, 4096);
         assert_eq!(app.recent_projects, [path]);
         assert_eq!(app.document.layer_count(), 5);
+    }
+    #[test]
+    fn reopen_styled_layers_edit_type_and_export_exact_canvas() {
+        use oxylayer_core::{Layer, LayerKind, PixelBuffer, Rgba8};
+        use oxylayer_vector::{Font, Gradient, Shadow, ShapeData, Style, VectorShape};
+        let mut app = OxyLayerApp::new(None);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Poster.oxy");
+        let png = dir.path().join("Poster.png");
+        let mut project =
+            Project::from_image("Poster", PixelBuffer::filled(200, 160, Rgba8::BLACK));
+        let mut disc = Layer::new_shape(
+            "Sun",
+            ShapeData {
+                shape: VectorShape::Ellipse { rx: 36., ry: 36. },
+                color: Rgba8::RED,
+                style: Style {
+                    gradient: Some(Gradient {
+                        end: Rgba8::new(255, 190, 80, 255),
+                        angle: 45.,
+                    }),
+                    ..Default::default()
+                },
+            },
+        );
+        disc.transform.translation = glam::vec2(70., 65.);
+        project.document.add_layer(disc);
+        let mut heading = Layer::new_text("Title", "ALPINE", 28.);
+        if let LayerKind::Text(data) = &mut heading.kind {
+            data.letter_spacing = 3.;
+            data.style.shadow = Some(Shadow {
+                color: Rgba8::BLUE,
+                offset: glam::vec2(3., 4.),
+                blur: 2.,
+            });
+        }
+        project.document.add_layer(heading);
+        let mut subtitle = Layer::new_text("Caption", "FIELD NOTES", 12.);
+        subtitle.transform.translation.y = 42.;
+        if let LayerKind::Text(data) = &mut subtitle.kind {
+            data.font = Font::Hack;
+        }
+        project.document.add_layer(subtitle);
+        app.replace_project(project.clone(), None);
+        assert!(app.save_path(&path));
+        app.open_path(&path, 4096);
+        assert_eq!(app.snapshot(), project);
+        let original = app.document.composite();
+        app.checkpoint();
+        let LayerKind::Text(data) = &mut app.document.layers[2].kind else {
+            panic!("text flattened")
+        };
+        data.text = "RIDGE".into();
+        app.document_changed();
+        assert!(app.save_path(&path));
+        app.open_path(&path, 4096);
+        let result = app.effects.render(&app.document);
+        assert_ne!(result, original);
+        assert!(matches!(app.document.layers[1].kind, LayerKind::Shape(_)));
+        app.export_png(&png);
+        assert_eq!(ImageCodec::load_image(png).unwrap(), result);
     }
 }

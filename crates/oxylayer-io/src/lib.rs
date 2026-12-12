@@ -2,7 +2,7 @@ mod project;
 pub use project::{Effects, Project};
 
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgba};
-use oxylayer_core::{Document, PixelBuffer};
+use oxylayer_core::{Document, LayerKind, PixelBuffer};
 use serde::{de::DeserializeOwned, Serialize};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -104,7 +104,12 @@ impl ProjectFile {
                 .is_some_and(|mix| !(0.0..=1.).contains(&mix))
             || doc.layers.iter().any(|layer| {
                 layer.effects.iter().any(|e| !e.valid())
-                    || layer.as_raster().is_some_and(|buf| !valid_buffer(buf))
+                    || match &layer.kind {
+                        LayerKind::Text(text) => !text.valid(),
+                        LayerKind::Shape(shape) => !shape.valid(),
+                        LayerKind::Raster(buf) => !valid_buffer(buf),
+                        LayerKind::Group(_) => false,
+                    }
                     || layer.mask.as_ref().is_some_and(|buf| !valid_buffer(buf))
             })
         {

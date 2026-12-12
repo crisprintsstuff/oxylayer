@@ -1,6 +1,6 @@
 use crate::buffer::PixelBuffer;
 use crate::color::Rgba8;
-use crate::layer::{Layer, LayerId, LayerKind};
+use crate::layer::{Layer, LayerId};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -153,20 +153,24 @@ impl Document {
                 continue;
             }
 
-            match &layer.kind {
-                LayerKind::Raster(buf) => {
-                    if layer.has_active_effects() {
-                        let mut rendered = buf.clone();
-                        layer.apply_effects(&mut rendered, 1.);
-                        self.composite_raster_layer(&mut output, layer, &rendered);
-                    } else {
-                        self.composite_raster_layer(&mut output, layer, buf);
-                    }
+            if let Some(buf) = layer.as_raster() {
+                if layer.has_active_effects() {
+                    let mut rendered = buf.clone();
+                    layer.apply_effects(&mut rendered, 1.);
+                    self.composite_raster_layer(&mut output, layer, &rendered);
+                } else {
+                    self.composite_raster_layer(&mut output, layer, buf);
                 }
-                LayerKind::Text(_) => {
-                    // In raster composite, text rendered via vector/font rasterizer if present
-                }
-                LayerKind::Group(_) => {}
+            } else if let Some(drawing) = layer.drawing() {
+                let mut placed = layer.clone();
+                let mut rendered = drawing.render(layer.transform.scale.abs().max_element());
+                let size = glam::vec2(rendered.width() as f32, rendered.height() as f32);
+                // Keep the world-space pivot fixed when rasterizing outlines at
+                // output resolution, including flipped or rotated artwork.
+                placed.transform.translation += (drawing.size - size) * layer.transform.pivot;
+                placed.transform.scale *= drawing.size / size;
+                placed.apply_effects(&mut rendered, (size / drawing.size).max_element());
+                self.composite_raster_layer(&mut output, &placed, &rendered);
             }
         }
 

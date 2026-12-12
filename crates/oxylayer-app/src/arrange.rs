@@ -1,25 +1,19 @@
 use crate::{ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, Stroke};
 use glam::Vec2;
-use oxylayer_core::{Document, Layer, LayerId, Transform2D};
+use oxylayer_core::{Document, LayerId, Transform2D};
 use oxylayer_io::Project;
-
-pub(super) fn raster_size(layer: &Layer) -> Option<Vec2> {
-    layer
-        .as_raster()
-        .map(|b| Vec2::new(b.width() as f32, b.height() as f32))
-}
 
 fn canvas_size(doc: &Document) -> Vec2 {
     Vec2::new(doc.width as f32, doc.height as f32)
 }
 
-fn hit(doc: &Document, point: Vec2) -> Option<LayerId> {
+pub(super) fn hit(doc: &Document, point: Vec2) -> Option<LayerId> {
     doc.layers.iter().rev().find_map(|layer| {
         if !layer.visible || layer.locked || layer.opacity <= 0.0 {
             return None;
         }
-        let size = raster_size(layer)?;
+        let size = layer.size()?;
         let local = layer
             .transform
             .to_inverse_affine2(size.x, size.y)?
@@ -27,10 +21,20 @@ fn hit(doc: &Document, point: Vec2) -> Option<LayerId> {
         if local.min_element() < 0.0 {
             return None;
         }
-        let pixel = layer
-            .as_raster()?
-            .get_pixel(local.x as u32, local.y as u32)?;
-        (pixel.a > 0
+        if local.x >= size.x || local.y >= size.y {
+            return None;
+        }
+        let visible = if let Some(buffer) = layer.as_raster() {
+            buffer.get_pixel(local.x as u32, local.y as u32)?.a > 0
+        } else if matches!(layer.kind, oxylayer_core::LayerKind::Text(_)) {
+            // Make whitespace between letters selectable too.
+            true
+        } else {
+            let preview = layer.drawing()?.render((512. / size.max_element()).min(1.));
+            let p = local / size * Vec2::new(preview.width() as f32, preview.height() as f32);
+            preview.get_pixel(p.x as u32, p.y as u32)?.a > 0
+        };
+        (visible
             && layer.mask.as_ref().is_none_or(|m| {
                 m.get_pixel(local.x as u32, local.y as u32)
                     .is_some_and(|p| p.a > 0)
@@ -75,7 +79,7 @@ fn snap(doc: &Document, t: &mut Transform2D, size: Vec2, threshold: f32) {
     compare([Vec2::ZERO, canvas * 0.5, canvas]);
     for l in &doc.layers {
         if l.visible && Some(l.id) != doc.selected_layer_id {
-            if let Some(s) = raster_size(l) {
+            if let Some(s) = l.size() {
                 compare(bounds(l.transform, s));
             }
         }
@@ -100,7 +104,7 @@ impl Gesture {
     fn transform(&self, p: Vec2, snap_distance: Option<f32>) -> Transform2D {
         let doc = &self.before.document;
         let layer = doc.selected_layer().unwrap();
-        let size = raster_size(layer).unwrap();
+        let size = layer.size().unwrap();
         let mut t = layer.transform;
         let matrix = t.to_affine2(size.x, size.y);
         match self.mode {
@@ -153,13 +157,29 @@ impl OxyLayerApp {
                 i.pointer.primary_down(),
             )
         });
+        if !space && response.double_clicked() {
+            if let Some(id) = pos
+                .filter(|p| canvas.contains(*p))
+                .and_then(|p| hit(&self.document, world(p)))
+            {
+                if self
+                    .document
+                    .find_layer(id)
+                    .and_then(crate::design::editor)
+                    .is_some()
+                {
+                    self.edit_design(id);
+                    return;
+                }
+            }
+        }
         let mut mode = None;
         if let Some(l) = self
             .document
             .selected_layer()
             .filter(|l| l.visible && !l.locked)
         {
-            if let Some(size) = raster_size(l) {
+            if let Some(size) = l.size() {
                 let matrix = l.transform.to_affine2(size.x, size.y);
                 let pts = HANDLES.map(|v| screen(matrix.transform_point2(size * v)));
                 let stroke = Stroke::new(1.5, Color32::from_rgb(99, 185, 255));
@@ -240,7 +260,7 @@ impl OxyLayerApp {
         if self
             .document
             .selected_layer()
-            .is_some_and(|l| !l.locked && l.visible && l.as_raster().is_some())
+            .is_some_and(|l| !l.locked && l.visible && l.size().is_some())
         {
             self.checkpoint();
             self.document
@@ -256,7 +276,7 @@ impl OxyLayerApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxylayer_core::{PixelBuffer, Rgba8};
+    use oxylayer_core::{Layer, PixelBuffer, Rgba8};
 
     #[test]
     fn select_through_transparent_locked_and_hidden_layers() {
