@@ -86,7 +86,7 @@ impl Selection {
 
     /// Map coverage into the original layer, including rotated or mirrored images.
     pub fn layer_mask(&self, layer: &Layer) -> Option<PixelBuffer> {
-        let (w, h, matrix) = if layer.is_group() {
+        let (w, h, matrix) = if layer.is_group() || layer.is_adjustment() {
             (self.width as u32, self.height as u32, Affine2::IDENTITY)
         } else {
             let source = layer.as_raster()?;

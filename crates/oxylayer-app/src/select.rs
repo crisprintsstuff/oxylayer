@@ -268,11 +268,10 @@ impl OxyLayerApp {
     }
 
     fn change_mask(&mut self, action: MaskAction) {
-        let Some(layer) = self
-            .document
-            .selected_layer()
-            .filter(|l| self.document.unlocked(l.id) && (l.as_raster().is_some() || l.is_group()))
-        else {
+        let Some(layer) = self.document.selected_layer().filter(|l| {
+            self.document.unlocked(l.id)
+                && (l.as_raster().is_some() || l.is_group() || l.is_adjustment())
+        }) else {
             return;
         };
         let before = self.snapshot();
@@ -305,7 +304,9 @@ impl OxyLayerApp {
         self.history.push_named(&before, "Layer mask");
         self.mask_previews.remove(&layer.id);
         let layer = self.document.selected_layer_mut().unwrap();
-        if layer.is_group() && matches!(action, MaskAction::Create | MaskAction::Remove) {
+        if (layer.is_group() || layer.is_adjustment())
+            && matches!(action, MaskAction::Create | MaskAction::Remove)
+        {
             layer.transform = Default::default();
         }
         layer.mask = new_mask;
@@ -320,7 +321,7 @@ impl OxyLayerApp {
         let Some(layer) = self
             .document
             .selected_layer()
-            .filter(|l| l.as_raster().is_some() || l.is_group())
+            .filter(|l| l.as_raster().is_some() || l.is_group() || l.is_adjustment())
         else {
             return;
         };
@@ -330,7 +331,9 @@ impl OxyLayerApp {
             layer.id,
         );
         ui.separator();
-        ui.strong(if layer.is_group() {
+        ui.strong(if layer.is_adjustment() {
+            "Adjustment mask"
+        } else if layer.is_group() {
             "Group mask"
         } else {
             "Layer mask"

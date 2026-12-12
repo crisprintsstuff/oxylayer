@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add editable adjustment layers above artwork or inside a group. Apply color changes, Levels, Curves and filters, change their blend and opacity, or clip them to the stack below.
+- Turn a selection into an adjustment mask on creation. Paint and invert masks, compare changes, and save adjustments in OXY1 projects. Older builds cannot open projects containing the new layer type.
+- Start Brush and Eraser strokes at the initial press so fast drags cover the first segment on images and masks.
+
 - Retouch image layers with Spot Repair (J), Healing Brush (H) and Clone Stamp (S). Pick a source on the canvas and keep its offset across strokes with Aligned.
 - Sample visible layers onto a blank layer to keep source pixels intact. Retouch respects selections, layer transforms and locks. Undo each stroke in one step.
 

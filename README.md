@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Retouch, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups, clipping masks, the Pen tool and SVG support are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Retouch, adjustment layers, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups, clipping masks, the Pen tool and SVG support are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -151,6 +151,17 @@ Choose **Retouch** (✚) and a visible, unlocked image layer. To keep the origin
 For Heal and Clone, choose **Pick source** and click the canvas, or Alt-click (Option-click on Mac). Drag to paint. The crosshair marks the source. **Aligned** keeps the same offset between strokes. Turn it off to start each stroke at the original source.
 
 Adjust **Size**, **Hardness** and **Opacity** in the inspector. The size is in layer pixels. Selections limit where the brush writes. Each stroke samples the image as it was when the stroke began and undoes in one step. Visible sampling includes layer effects and masks, before canvas-wide effects. Retouch writes raster pixels to the selected layer and leaves its mask intact.
+
+## Adjustment layers
+
+Select a layer and click **+ Adjustment** in Layers. Choose **Color** for sliders or **Effects** for Levels, Curves and filters. The new row changes the combined appearance of the layers below it. Higher layers stay untouched. Click the ◐ thumbnail to edit the settings again, or toggle visibility to compare.
+
+- **Move** the row to change which layers it affects. Inside a group, an active adjustment combines the lower members of that group first and leaves the outside backdrop alone.
+- **Clip to layer below** limits an adjustment to the base and its clipped overlays. Adding an adjustment above a member of a clipping stack places it above the whole stack. An adjustment has no silhouette to use as a clipping base.
+- **Select an area** before adding an adjustment to turn that selection into its mask. Or use **Mask** in the inspector to add, invert or remove a mask. Paint white coverage with Brush and hide the effect with Eraser.
+- **Opacity** controls the strength of the result. Blend modes mix the adjusted colors with the underlying image. Even blur and pixelation preserve the original transparency.
+
+Save as **.oxy** to edit the adjustment later. Projects containing adjustment layers require a build that understands this layer type. Export PNG, JPEG or WebP for a flattened copy. SVG export cannot represent active adjustments.
 
 ## Adjust & Enhance
 

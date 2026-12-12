@@ -79,6 +79,9 @@ impl Document {
             {
                 info[i].clip_base = if self.layers[j].is_clipping_mask {
                     info[j].clip_base
+                } else if self.layers[j].is_adjustment() {
+                    // An adjustment has no silhouette of its own.
+                    None
                 } else {
                     Some(j)
                 };
@@ -113,10 +116,11 @@ impl Document {
         self.state(id).is_some_and(|info| !info.locked)
     }
 
-    /// Insert immediately above the active sibling. Locked groups are never
-    /// modified by pasting or drawing a new object.
+    /// Insert above the active sibling. Place a new adjustment above the
+    /// whole clipping chain so it cannot detach overlays from their base.
+    /// Locked groups are never modified by pasting or drawing a new object.
     pub fn insert_above_selection(&mut self, layer: Layer) {
-        let Some(i) = self
+        let Some(mut i) = self
             .layers
             .iter()
             .position(|l| Some(l.id) == self.selected_layer_id)
@@ -124,11 +128,26 @@ impl Document {
             self.add_layer(layer);
             return;
         };
-        if let Some((p, locked)) = self
-            .layer_tree()
-            .and_then(|tree| tree[i].parent.map(|p| (p, tree[p].locked)))
-        {
-            if locked {
+        let Some(tree) = self.layer_tree() else {
+            return;
+        };
+        if layer.is_adjustment() && !layer.is_clipping_mask {
+            let base = if self.layers[i].is_clipping_mask {
+                tree[i].clip_base
+            } else {
+                Some(i)
+            };
+            if let Some(base) = base {
+                if let Some(top) = (i + 1..tree.len())
+                    .rev()
+                    .find(|&j| tree[j].clip_base == Some(base) && self.layers[j].is_clipping_mask)
+                {
+                    i = top;
+                }
+            }
+        }
+        if let Some(p) = tree[i].parent {
+            if tree[p].locked {
                 self.add_layer(layer);
                 return;
             }

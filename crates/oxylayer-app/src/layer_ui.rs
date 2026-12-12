@@ -19,6 +19,7 @@ pub(super) enum Action {
     MoveInto(LayerId),
     MoveOut,
     EditMask,
+    EditAdjustment,
     Clip,
     EditDesign,
     Visibility,
@@ -55,6 +56,28 @@ fn thumbnail(
 }
 
 impl OxyLayerApp {
+    fn add_adjustment(&mut self) {
+        let mut layer = Layer::new_adjustment("Adjustment");
+        let id = layer.id;
+        if let Some(selection) = &self.select.pixels {
+            layer.mask = selection.layer_mask(&layer);
+        }
+        self.checkpoint("New adjustment layer");
+        self.document.insert_above_selection(layer);
+        self.select.deselect();
+        self.browser.query.clear();
+        self.reveal_layer(id);
+        self.edit_adjustment(id);
+        self.status_message = "Adjustment layer added".into();
+        self.document_changed();
+    }
+
+    fn edit_adjustment(&mut self, id: LayerId) {
+        self.document.select_only(Some(id));
+        self.enhance.canvas = false;
+        self.choose_tool(crate::ActiveTool::ColorGrading);
+    }
+
     pub(super) fn add_layer(&mut self) {
         self.checkpoint("New layer");
         let buffer = PixelBuffer::new(self.document.width, self.document.height);
@@ -80,6 +103,9 @@ impl OxyLayerApp {
             return;
         }
         match action {
+            Action::Select | Action::EditAdjustment if layer.is_adjustment() => {
+                self.edit_adjustment(id)
+            }
             Action::Select => {
                 self.document.select_only(Some(id));
                 self.select.editing = None;
@@ -259,6 +285,15 @@ impl OxyLayerApp {
                         if ui.button("+").on_hover_text("New layer").clicked() {
                             self.add_layer();
                         }
+                        if ui
+                            .button("+ Adjustment")
+                            .on_hover_text(
+                                "Adjust layers below. A selection becomes the layer mask.",
+                            )
+                            .clicked()
+                        {
+                            self.add_adjustment();
+                        }
                     });
                 });
                 ui.horizontal(|ui| {
@@ -370,7 +405,18 @@ impl OxyLayerApp {
                                         action = Some((id, Action::Fold));
                                     }
                                 }
-                                if layer.as_raster().is_some()
+                                if layer.is_adjustment() {
+                                    if ui
+                                        .add_sized(
+                                            [32., 32.],
+                                            egui::Button::new(egui::RichText::new("◐").size(19.)),
+                                        )
+                                        .on_hover_text("Edit adjustment layer")
+                                        .clicked()
+                                    {
+                                        action = Some((id, Action::EditAdjustment));
+                                    }
+                                } else if layer.as_raster().is_some()
                                     || crate::design::editor(layer).is_some()
                                 {
                                     let tex = self.thumbnails.entry(id).or_insert_with(|| {
@@ -557,6 +603,8 @@ impl OxyLayerApp {
                                             ("Duplicate", Action::Duplicate),
                                             if layer.is_group() {
                                                 ("Ungroup", Action::Ungroup)
+                                            } else if layer.is_adjustment() {
+                                                ("Edit adjustment", Action::EditAdjustment)
                                             } else if crate::design::editor(layer).is_some() {
                                                 ("Edit contents", Action::EditDesign)
                                             } else {
@@ -602,6 +650,8 @@ impl OxyLayerApp {
                                 ("Group", Action::Group)
                             } else if l.is_group() {
                                 ("Ungroup", Action::Ungroup)
+                            } else if l.is_adjustment() {
+                                ("Edit…", Action::EditAdjustment)
                             } else if crate::design::editor(l).is_some() {
                                 ("Edit…", Action::EditDesign)
                             } else {
@@ -666,6 +716,59 @@ impl OxyLayerApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adjustment_from_selection_can_be_painted_duplicated_and_undone() {
+        use crate::ActiveTool;
+        use glam::vec2;
+        use oxylayer_core::{Rgba8, Selection};
+        use oxylayer_io::Project;
+        let mut app = OxyLayerApp::new(None);
+        let project = Project::from_image("Masks", PixelBuffer::filled(16, 8, Rgba8::RED));
+        app.replace_project(project.clone(), None);
+        app.enhance.canvas = true;
+        app.select.pixels = Selection::from_outline(
+            16,
+            8,
+            &[vec2(0., 0.), vec2(10., 0.), vec2(10., 8.), vec2(0., 8.)],
+        );
+        app.add_adjustment();
+        assert_eq!(app.active_tool, ActiveTool::ColorGrading);
+        assert!(app.select.pixels.is_none() && !app.enhance.canvas);
+        let adjustment = app.document.selected_layer().unwrap();
+        assert!(adjustment.is_adjustment() && adjustment.as_raster().is_none());
+        let id = adjustment.id;
+        assert_eq!(app.history.position(), 1);
+        app.travel_history(false);
+        assert_eq!(app.snapshot(), project);
+        app.travel_history(true);
+        app.document
+            .selected_layer_mut()
+            .unwrap()
+            .adjustments
+            .invert = true;
+        let cyan = Rgba8::rgb(0, 255, 255);
+        let output = app.document.composite();
+        assert_eq!(output.get_pixel(4, 4), Some(cyan));
+        assert_eq!(output.get_pixel(12, 4), Some(Rgba8::RED));
+        app.layer_action(id, Action::EditMask);
+        app.choose_tool(ActiveTool::Eraser);
+        app.brush_settings.size = 2.;
+        app.paint_at(vec2(4.5, 4.5));
+        assert_eq!(app.document.composite().get_pixel(4, 4), Some(Rgba8::RED));
+        app.travel_history(false);
+        assert_eq!(app.document.composite(), output);
+        app.layer_action(id, Action::Select);
+        assert_eq!(app.active_tool, ActiveTool::ColorGrading);
+        assert!(app.select.editing.is_none());
+        app.layer_action(id, Action::Duplicate);
+        let copy = app.document.selected_layer_mut().unwrap();
+        assert_ne!(copy.id, id);
+        copy.adjustments.invert = false;
+        copy.mask = None;
+        assert_eq!(app.document.composite(), output);
+        assert_eq!(app.document.layers[0], project.document.layers[0]);
+    }
 
     #[test]
     fn undo_restores_layer_edits_and_clears_the_unsaved_indicator() {

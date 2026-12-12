@@ -92,6 +92,8 @@ fn write_layers(
         }
         // Generate identifiers independently of user-controlled layer names.
         let (fill, style) = match &layer.kind {
+            // Active adjustments were rejected by the appearance check.
+            LayerKind::Adjustment => continue,
             LayerKind::Group(_) => {
                 writeln!(out, r#"<g id="group-{i}" opacity="{}">"#, layer.opacity)?;
                 any |= write_layers(doc, tree, out, tree[i].first, i)?;

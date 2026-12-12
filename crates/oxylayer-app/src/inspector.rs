@@ -441,7 +441,11 @@ impl OxyLayerApp {
         {
             ui.horizontal(|ui| {
                 ui.label("Paint on");
-                if self.document.selected_layer().is_some_and(|l| l.is_group()) {
+                if self
+                    .document
+                    .selected_layer()
+                    .is_some_and(|l| l.is_group() || l.is_adjustment())
+                {
                     self.select.editing = self.document.selected_layer_id;
                 } else {
                     ui.selectable_value(&mut self.select.editing, None, "Image");

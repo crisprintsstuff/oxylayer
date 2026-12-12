@@ -173,7 +173,7 @@ impl ProjectFile {
                         LayerKind::Text(text) => !text.valid(),
                         LayerKind::Shape(shape) => !shape.valid(),
                         LayerKind::Raster(buf) => !valid_buffer(buf),
-                        LayerKind::Group(_) => false,
+                        LayerKind::Group(_) | LayerKind::Adjustment => false,
                     }
                     || layer.mask.as_ref().is_some_and(|buf| !valid_buffer(buf))
             })
