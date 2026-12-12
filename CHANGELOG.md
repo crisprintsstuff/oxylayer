@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Capture movement and release positions between frames. Round fast Brush and Eraser curves by default, with an option to keep straight segments.
+- Add adjustable stabilization, separate pause and release controls, and opt-in pressure for size, opacity and flow on devices that report force. Remember these preferences locally.
+
 ## 0.2.0
 
 - Resize Layers and Inspector, remember panel widths and reset the workspace from View. See where layers will land while dragging them into groups or between rows.

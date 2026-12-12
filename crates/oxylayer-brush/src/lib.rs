@@ -1,3 +1,5 @@
+mod stroke;
+pub use stroke::{BrushStroke, StrokeOptions};
 mod retouch;
 pub use retouch::{RetouchMode, RetouchStroke};
 

@@ -92,6 +92,7 @@ impl OxyLayerApp {
                         }
                     });
                 });
+            self.paint_exclusions[1] = frame.response.rect.expand(6.);
             crate::workspace::resize(
                 ui,
                 frame.response.rect,
@@ -120,6 +121,7 @@ impl OxyLayerApp {
         if tool != ActiveTool::Retouch {
             self.retouch.reset_source();
         }
+        self.painting = None;
         self.active_tool = tool;
         self.show_inspector = true;
         self.brush_settings.is_eraser = tool == ActiveTool::Eraser;
@@ -128,7 +130,7 @@ impl OxyLayerApp {
     pub(super) fn editor_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input()
             || egui::Popup::is_any_open(ctx)
-            || self.last_mouse_pos.is_some()
+            || self.painting.is_some()
             || self.retouch.painting()
         {
             return;
@@ -494,6 +496,29 @@ impl OxyLayerApp {
         }
         self.brush_sliders(ui);
         ui.add(egui::Slider::new(&mut self.brush_settings.flow, 0.0..=1.).text("Flow"));
+        ui.separator();
+        let opts = &mut self.stroke_options;
+        ui.checkbox(&mut opts.smoothing, "Smoothing")
+            .on_hover_text("Round curves even at 0%. Turn off for straight segments.");
+        ui.add_enabled_ui(opts.smoothing, |ui| {
+            ui.add(
+                egui::Slider::new(&mut opts.stabilization, 0..=100)
+                    .suffix("%")
+                    .text("Stabilize"),
+            );
+            ui.add_enabled_ui(opts.stabilization > 0, |ui| {
+                ui.checkbox(&mut opts.catch_up, "Catch up while paused");
+                ui.checkbox(&mut opts.finish_at_cursor, "Finish at cursor on release");
+            });
+        });
+        ui.separator();
+        ui.strong("Pen pressure");
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut opts.pressure_size, "Size");
+            ui.checkbox(&mut opts.pressure_opacity, "Opacity");
+            ui.checkbox(&mut opts.pressure_flow, "Flow");
+        });
+        ui.weak("Requires pressure data from your device.");
     }
 
     pub(super) fn brush_sliders(&mut self, ui: &mut egui::Ui) {

@@ -336,8 +336,7 @@ impl OxyLayerApp {
         self.canvas_zoom = crate::view_ui::CanvasZoom::Fit;
         self.layer_rename = None;
         self.retouch.reset_source();
-        self.last_mouse_pos = None;
-        self.brush_residual_dist = 0.0;
+        self.painting = None;
         self.needs_recomposite = true;
     }
 
