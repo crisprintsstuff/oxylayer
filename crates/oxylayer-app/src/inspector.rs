@@ -1,29 +1,30 @@
-use crate::{ActiveTool, OxyLayerApp, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
+use crate::{ActiveTool, OxyLayerApp, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 use eframe::egui::{self, Color32, CornerRadius, Key, Pos2, Rect, Stroke, Vec2};
 use oxylayer_core::Rgba8;
 
-pub(super) fn inspector_rect(total_rect: Rect) -> Rect {
-    let inspector_panel_height = (total_rect.height() - 32.0).clamp(110.0, 580.0);
-    Rect::from_min_size(
-        Pos2::new(
-            total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN - INSPECTOR_WIDTH - 12.0,
-            total_rect.min.y + 16.0,
-        ),
-        Vec2::new(INSPECTOR_WIDTH, inspector_panel_height),
-    )
-}
-
 impl OxyLayerApp {
+    pub(super) fn inspector_rect(&self, total_rect: Rect) -> Rect {
+        let width = crate::workspace::widths(self.panel_widths, total_rect.width())[1];
+        let inspector_panel_height = (total_rect.height() - 32.0).clamp(110.0, 580.0);
+        Rect::from_min_size(
+            Pos2::new(
+                total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN - width - 12.0,
+                total_rect.min.y + 16.0,
+            ),
+            Vec2::new(width, inspector_panel_height),
+        )
+    }
+
     pub(super) fn inspector(&mut self, ui: &mut egui::Ui, total_rect: Rect) {
         if self.show_inspector {
-            let inspector_panel_rect = inspector_rect(total_rect);
+            let inspector_panel_rect = self.inspector_rect(total_rect);
             let inspector_panel_height = inspector_panel_rect.height();
             let mut inspector_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .id_salt("inspector_panel")
                     .max_rect(inspector_panel_rect),
             );
-            egui::Frame::new()
+            let frame = egui::Frame::new()
                 .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 235))
                 .corner_radius(CornerRadius::same(18))
                 .stroke(Stroke::new(
@@ -91,6 +92,13 @@ impl OxyLayerApp {
                         }
                     });
                 });
+            crate::workspace::resize(
+                ui,
+                frame.response.rect,
+                1,
+                &mut self.panel_widths,
+                total_rect.width(),
+            );
         }
     }
     pub(super) fn choose_tool(&mut self, tool: ActiveTool) {
@@ -216,6 +224,7 @@ impl OxyLayerApp {
                 }
             }
             Key::Enter if self.active_tool == ActiveTool::Crop => self.apply_crop(),
+            Key::F1 => self.show_shortcuts = true,
             Key::W => {
                 self.select.shape = crate::select::Shape::Wand;
                 self.choose_tool(ActiveTool::Select);
@@ -312,6 +321,15 @@ impl OxyLayerApp {
             format!("{} layers selected", self.document.selected_ids().count())
         };
         ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
+        if layer.is_adjustment() && !multiple {
+            ui.weak("Drag this row in Layers to change which artwork it affects.");
+            if ui.button("Edit adjustment").clicked() {
+                self.enhance.canvas = false;
+                self.choose_tool(ActiveTool::ColorGrading);
+            }
+            self.mask_controls(ui);
+            return;
+        }
         let Some((mut t, size)) = crate::arrange::frame(&self.document) else {
             ui.weak("Show the selection and unlock its members to arrange it.");
             if self.document.additional_layers.is_empty() {

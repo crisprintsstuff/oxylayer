@@ -1,9 +1,7 @@
-use crate::layer_ui::LAYERS_WIDTH;
 use crate::project_ui::styled_menu;
 use crate::OxyLayerApp;
 use eframe::egui::{self, Rect, Vec2};
 
-pub(super) const INSPECTOR_WIDTH: f32 = 320.0;
 pub(super) const TOOL_STRIP_WIDTH: f32 = 46.0;
 pub(super) const TOOL_STRIP_MARGIN: f32 = 14.0;
 
@@ -20,14 +18,18 @@ pub(super) enum ViewCommand {
     Layers,
     Inspector,
     GpuPreview,
+    ResetLayout,
+    Shortcuts,
 }
 
-pub(super) const VIEW_COMMANDS: [ViewCommand; 5] = [
+pub(super) const VIEW_COMMANDS: [ViewCommand; 7] = [
     ViewCommand::FitCanvas,
     ViewCommand::ActualSize,
     ViewCommand::Layers,
     ViewCommand::Inspector,
     ViewCommand::GpuPreview,
+    ViewCommand::ResetLayout,
+    ViewCommand::Shortcuts,
 ];
 
 impl ViewCommand {
@@ -37,6 +39,8 @@ impl ViewCommand {
             Self::ActualSize => "100% Zoom",
             Self::Layers => "Layers",
             Self::Inspector => "Inspector",
+            Self::Shortcuts => "Keyboard Shortcuts",
+            Self::ResetLayout => "Reset Workspace",
             Self::GpuPreview => "GPU Arrange previews",
         }
     }
@@ -75,6 +79,13 @@ impl OxyLayerApp {
             ViewCommand::ActualSize => self.canvas_zoom = CanvasZoom::ActualSize,
             ViewCommand::Layers => self.show_layers_panel = !self.show_layers_panel,
             ViewCommand::Inspector => self.show_inspector = !self.show_inspector,
+            ViewCommand::Shortcuts => self.show_shortcuts = true,
+            ViewCommand::ResetLayout => {
+                self.show_layers_panel = true;
+                self.show_inspector = true;
+                self.panel_widths = crate::workspace::DEFAULT_WIDTHS;
+                self.canvas_zoom = CanvasZoom::Fit;
+            }
             ViewCommand::GpuPreview => {
                 self.previews.enabled = !self.previews.enabled;
                 self.previews.clear();
@@ -84,13 +95,14 @@ impl OxyLayerApp {
     }
 
     pub(super) fn apply_canvas_view(&mut self, workspace: Rect, pixels_per_point: f32) {
+        let [layers, inspector] = crate::workspace::widths(self.panel_widths, workspace.width());
         let mut area = workspace.shrink2(Vec2::new(16.0, 34.0));
         if self.show_layers_panel {
-            area.min.x += LAYERS_WIDTH + 12.0;
+            area.min.x += layers + 12.0;
         }
         area.max.x -= TOOL_STRIP_WIDTH + TOOL_STRIP_MARGIN;
         if self.show_inspector {
-            area.max.x -= INSPECTOR_WIDTH + 12.0;
+            area.max.x -= inspector + 12.0;
         }
         let actual_size = 1.0 / pixels_per_point;
         self.zoom = match self.canvas_zoom {

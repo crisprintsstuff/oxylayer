@@ -67,3 +67,7 @@ The Rust brush engine reads a fixed snapshot during a stroke. Healing estimates 
 ## Adjustment layers
 
 Adjustment layers reuse the Rust color and filter stack. The compositor filters a copy of the underlying image and blends the adjusted color through the layer mask while preserving the original alpha. Tests use small synthetic buffers and generated selections.
+
+## Workspace
+
+The tool strip uses original icons drawn in Rust with egui lines, curves and simple geometric shapes. The editor draws them at the current display scale without loading an external icon set.

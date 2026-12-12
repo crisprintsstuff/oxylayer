@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resize Layers and Inspector, remember panel widths and reset the workspace from View. See where layers will land while dragging them into groups or between rows.
+- Choose tools from a redesigned strip of vector icons, follow hints in the status bar and open the keyboard shortcut guide with F1.
+- Start a new canvas with Square, Portrait, HD or 4K dimensions and swap width and height.
+
 - Opt into wgpu Arrange previews for simple image stacks from the View menu. Reuse uploaded textures while transforming layers and release them after the gesture.
 - Cache the unchanged backdrop during CPU previews. Keep clipping stacks and groups together, and render at full resolution for final display and export.
 

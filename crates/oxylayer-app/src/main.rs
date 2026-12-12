@@ -24,9 +24,10 @@ mod retouch;
 mod select;
 mod tabs;
 mod view_ui;
+mod workspace;
 
 use project_ui::{RECENT_PROJECTS_KEY, RECENT_PROJECTS_LIMIT};
-use view_ui::{CanvasZoom, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
+use view_ui::{CanvasZoom, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTool {
@@ -79,6 +80,8 @@ pub struct OxyLayerApp {
     // Panels visibility
     show_layers_panel: bool,
     show_inspector: bool,
+    panel_widths: [f32; 2],
+    show_shortcuts: bool,
 
     // Viewport pan & zoom
     zoom: f32,
@@ -165,6 +168,10 @@ impl OxyLayerApp {
 
             show_layers_panel: true,
             show_inspector: true,
+            panel_widths: storage
+                .and_then(|s| eframe::get_value(s, "panel_widths"))
+                .unwrap_or(workspace::DEFAULT_WIDTHS),
+            show_shortcuts: false,
 
             zoom: 1.0,
             canvas_zoom: CanvasZoom::Fit,
@@ -525,6 +532,7 @@ impl OxyLayerApp {
 
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "panel_widths", &self.panel_widths);
         eframe::set_value(storage, "gpu_arrange", &self.previews.enabled);
         eframe::set_value(storage, "favorite_fonts", &self.favorite_fonts);
         eframe::set_value(storage, RECENT_PROJECTS_KEY, &self.recent_projects);
@@ -555,7 +563,8 @@ impl eframe::App for OxyLayerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let in_window_menu = self.use_in_window_menu();
-        if self.export.is_none()
+        if !self.show_shortcuts
+            && self.export.is_none()
             && self.new_canvas.is_none()
             && self.layer_rename.is_none()
             && self.gesture.is_none()
@@ -645,6 +654,11 @@ impl eframe::App for OxyLayerApp {
 
         egui::Panel::bottom("document_status").show(ui, |ui| {
             ui.horizontal(|ui| {
+                if ui.small_button("Shortcuts  F1").clicked() {
+                    self.show_shortcuts = true;
+                }
+                ui.separator();
+                ui.weak(self.active_tool.hint());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         egui::RichText::new(format!(
@@ -693,8 +707,7 @@ impl eframe::App for OxyLayerApp {
                     && response.hovered()
                     && !egui::Popup::is_any_open(&ctx)
                     && response.hover_pos().is_some_and(|p| {
-                        !self.show_inspector
-                            || !inspector::inspector_rect(viewport_rect).contains(p)
+                        !self.show_inspector || !self.inspector_rect(viewport_rect).contains(p)
                     })
                 {
                     self.canvas_zoom = CanvasZoom::Manual;
@@ -850,70 +863,25 @@ impl eframe::App for OxyLayerApp {
 
         let total_rect = central_panel_response.inner;
 
-        // 4. FLOATING FAR-RIGHT TOOL STRIP (The signature dark vertical pill bar)
         let tool_strip_rect = Rect::from_min_size(
             Pos2::new(
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 460.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 482.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
         egui::Frame::new()
             .fill(Color32::from_rgba_unmultiplied(26, 27, 31, 235))
-            .corner_radius(CornerRadius::same(23))
+            .corner_radius(CornerRadius::same(16))
             .stroke(Stroke::new(
                 1.0,
                 Color32::from_rgba_unmultiplied(255, 255, 255, 18),
             ))
             .inner_margin(egui::Margin::symmetric(4, 8))
             .show(&mut tool_ui, |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(0.0, 5.0);
-
-                    let mut tool_icon = |tool: ActiveTool, icon: &str, label: &str| {
-                        let is_active = self.active_tool == tool;
-                        let text = egui::RichText::new(icon).size(15.0).color(if is_active {
-                            Color32::BLACK
-                        } else {
-                            Color32::from_rgb(200, 200, 210)
-                        });
-
-                        let btn_bg = if is_active {
-                            Color32::WHITE
-                        } else {
-                            Color32::TRANSPARENT
-                        };
-
-                        let btn = egui::Button::new(text)
-                            .fill(btn_bg)
-                            .corner_radius(CornerRadius::same(17))
-                            .min_size(Vec2::new(34.0, 32.0));
-
-                        if ui.add(btn).on_hover_text(label).clicked() {
-                            ctx.request_repaint();
-                            self.choose_tool(tool);
-                        }
-                    };
-
-                    tool_icon(ActiveTool::Arrange, "✥", "Arrange (V)");
-                    tool_icon(ActiveTool::Select, "⬚", "Select (M) · Lasso (L)");
-                    tool_icon(ActiveTool::Crop, "◰", "Crop (C)");
-                    tool_icon(ActiveTool::Text, "T", "Text (T)");
-                    tool_icon(ActiveTool::Shape, "◇", "Shape (U)");
-                    tool_icon(ActiveTool::Pen, "✎", "Pen (P)");
-                    tool_icon(ActiveTool::Brush, "🖌", "Brush (B)");
-                    tool_icon(ActiveTool::Eraser, "⌫", "Eraser (E)");
-                    tool_icon(
-                        ActiveTool::Retouch,
-                        "✚",
-                        "Retouch · Repair (J) · Heal (H) · Clone (S)",
-                    );
-                    tool_icon(ActiveTool::Eyedropper, "◩", "Eyedropper (I)");
-                    tool_icon(ActiveTool::Effects, "✻", "Effects");
-                    tool_icon(ActiveTool::ColorGrading, "◐", "Color Adjustments");
-                });
+                ui.vertical_centered(|ui| self.tool_strip(ui));
             });
 
         self.layers_panel(ui, total_rect);
@@ -930,6 +898,7 @@ impl eframe::App for OxyLayerApp {
         if !ctx.input(|i| i.pointer.primary_down()) {
             self.editing_control = false;
         }
+        self.shortcuts_dialog(&ctx);
         self.canvas_dialog(&ctx);
         self.export_dialog(&ctx);
         self.recovery_tick(&ctx);

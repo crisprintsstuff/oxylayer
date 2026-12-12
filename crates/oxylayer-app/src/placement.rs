@@ -32,6 +32,29 @@ impl OxyLayerApp {
         let response = egui::Modal::new(egui::Id::unique("new_canvas")).show(ctx, |ui| {
             ui.heading("New canvas");
             ui.horizontal(|ui| {
+                for (name, w, h) in [
+                    ("Square", 1080, 1080),
+                    ("Portrait", 1080, 1350),
+                    ("HD", 1920, 1080),
+                    ("4K", 3840, 2160),
+                ] {
+                    if ui
+                        .add_enabled(
+                            w.max(h) <= limit,
+                            egui::Button::selectable(
+                                (settings.width, settings.height) == (w, h),
+                                name,
+                            ),
+                        )
+                        .on_hover_text(format!("{w} × {h} px"))
+                        .clicked()
+                    {
+                        settings.width = w;
+                        settings.height = h;
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
                 ui.label("Width");
                 ui.add(
                     egui::DragValue::new(&mut settings.width)
@@ -45,6 +68,9 @@ impl OxyLayerApp {
                         .suffix(" px"),
                 );
             });
+            if ui.button("Swap width and height").clicked() {
+                std::mem::swap(&mut settings.width, &mut settings.height);
+            }
             ui.horizontal(|ui| {
                 ui.checkbox(&mut settings.transparent, "Transparent background");
                 if !settings.transparent {
