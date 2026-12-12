@@ -163,7 +163,7 @@ impl OxyLayerApp {
             let Some(l) = self
                 .document
                 .selected_layer()
-                .filter(|l| !l.locked && l.as_raster().is_some())
+                .filter(|l| self.document.unlocked(l.id) && l.as_raster().is_some())
             else {
                 self.status_message = "Select an unlocked raster layer to replace".into();
                 return;
@@ -197,14 +197,7 @@ impl OxyLayerApp {
         } else {
             let mut layer = Layer::new_raster(name, buffer);
             layer.transform = t;
-            let index = self
-                .document
-                .layers
-                .iter()
-                .position(|l| Some(l.id) == self.document.selected_layer_id)
-                .map_or(self.document.layers.len(), |i| i + 1);
-            self.document.selected_layer_id = Some(layer.id);
-            self.document.layers.insert(index, layer);
+            self.document.insert_above_selection(layer);
         }
         self.choose_tool(ActiveTool::Arrange);
         self.document_changed();

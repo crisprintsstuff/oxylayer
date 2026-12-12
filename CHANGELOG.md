@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select multiple layers, search by name or type, and organize layers in nested groups. Move members between groups and duplicate, reorder or delete a selection in one undo step.
+- Arrange groups and selections with a shared frame for movement, proportional scaling, rotation, flips and alignment. Keep individual layer contents editable.
+- Save groups in OXY1 projects. Group visibility applies to the canvas and exports, and group locks protect their members. Older builds can ignore those group settings.
+
 - Work in multiple document tabs with independent selections, views and history. Jump between named undo and redo entries.
 - Save local recovery copies of changed projects every 30 seconds. Reopen recovered work in separate unsaved tabs after an interruption.
 - Export PNG, JPEG and lossless WebP with scale, transparency, background and JPEG quality controls.

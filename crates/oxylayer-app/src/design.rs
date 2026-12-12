@@ -83,7 +83,8 @@ pub(super) fn editor(layer: &Layer) -> Option<ActiveTool> {
 impl OxyLayerApp {
     pub(super) fn edit_design(&mut self, id: LayerId) {
         if let Some(tool) = self.document.find_layer(id).and_then(editor) {
-            self.document.selected_layer_id = Some(id);
+            self.document.select_only(Some(id));
+            self.reveal_layer(id);
             self.choose_tool(tool);
             if tool == ActiveTool::Text {
                 self.design.focus = Some(id);
@@ -108,14 +109,8 @@ impl OxyLayerApp {
             "Add shape"
         });
         layer.transform.translation = (center - layer.size().unwrap() * 0.5).round();
-        let index = self
-            .document
-            .layers
-            .iter()
-            .position(|l| Some(l.id) == self.document.selected_layer_id)
-            .map_or(self.document.layers.len(), |i| i + 1);
         let id = layer.id;
-        self.document.layers.insert(index, layer);
+        self.document.insert_above_selection(layer);
         self.edit_design(id);
         self.document_changed();
     }
@@ -269,7 +264,7 @@ impl OxyLayerApp {
             return;
         };
         ui.separator();
-        if layer.locked {
+        if !self.document.unlocked(layer.id) {
             ui.weak("Unlock this layer to edit it.");
             return;
         }

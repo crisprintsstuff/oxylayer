@@ -1,6 +1,6 @@
 use crate::OxyLayerApp;
 use eframe::egui::{self, Color32, Rect, Stroke, Vec2};
-use oxylayer_core::{BlendMode, Layer, LayerId, PixelBuffer};
+use oxylayer_core::{BlendMode, Layer, LayerId, LayerKind, PixelBuffer, StackEdit};
 
 pub(super) const LAYERS_WIDTH: f32 = 300.;
 
@@ -13,6 +13,11 @@ pub(super) struct RenameLayer {
 #[derive(Clone, Copy)]
 pub(super) enum Action {
     Select,
+    Group,
+    Ungroup,
+    Fold,
+    MoveInto(LayerId),
+    MoveOut,
     EditMask,
     EditDesign,
     Visibility,
@@ -54,7 +59,7 @@ impl OxyLayerApp {
         let buffer = PixelBuffer::new(self.document.width, self.document.height);
         let number = self.document.layer_count() + 1;
         self.document
-            .add_layer(Layer::new_raster(format!("Layer {number}"), buffer));
+            .insert_above_selection(Layer::new_raster(format!("Layer {number}"), buffer));
         self.document_changed();
     }
 
@@ -63,20 +68,58 @@ impl OxyLayerApp {
             return;
         };
         let locked = layer.locked;
+        let group = layer.is_group();
+        let parent_locked = self
+            .document
+            .state(id)
+            .and_then(|s| s.parent)
+            .is_some_and(|p| !self.document.unlocked(self.document.layers[p].id));
+        if parent_locked && !matches!(action, Action::Select | Action::Fold) {
+            self.status_message = "Unlock the parent group first".into();
+            return;
+        }
         match action {
             Action::Select => {
-                self.document.selected_layer_id = Some(id);
+                self.document.select_only(Some(id));
                 self.select.editing = None;
+                if group {
+                    self.choose_tool(crate::ActiveTool::Arrange);
+                }
+            }
+            Action::Group => self.stack_edit(id, StackEdit::Group),
+            Action::Ungroup => self.stack_edit(id, StackEdit::Ungroup),
+            Action::MoveInto(target) => self.stack_edit(id, StackEdit::MoveInto(target)),
+            Action::MoveOut => self.stack_edit(id, StackEdit::MoveOut),
+            Action::Fold => {
+                if !self.browser.folded.remove(&id) {
+                    self.browser.folded.insert(id);
+                    if let Some(tree) = self.document.layer_tree() {
+                        let i = self
+                            .document
+                            .layers
+                            .iter()
+                            .position(|l| l.id == id)
+                            .unwrap();
+                        if tree[tree[i].first..i].iter().any(|s| s.selected) {
+                            self.document.select_only(Some(id));
+                            self.choose_tool(crate::ActiveTool::Arrange);
+                        }
+                    }
+                }
             }
             Action::EditDesign => self.edit_design(id),
             Action::EditMask => {
-                self.document.selected_layer_id = Some(id);
+                self.document.select_only(Some(id));
                 self.select.editing = Some(id);
                 self.choose_tool(crate::ActiveTool::Brush);
             }
             Action::Visibility => self.toggle_layer_visibility(id),
             Action::Rename => {
                 self.show_layers_panel = true;
+                self.browser.query.clear();
+                self.reveal_layer(id);
+                self.document.select_only(Some(id));
+                let layer = self.document.find_layer(id).unwrap();
                 self.layer_rename = Some(RenameLayer {
                     id,
                     name: layer.name.clone(),
@@ -84,7 +127,7 @@ impl OxyLayerApp {
                 })
             }
             Action::Replace if !locked => {
-                self.document.selected_layer_id = Some(id);
+                self.document.select_only(Some(id));
                 self.choose_image(true);
             }
             Action::Lock => {
@@ -92,27 +135,10 @@ impl OxyLayerApp {
                 self.document.find_layer_mut(id).unwrap().locked = !locked;
                 self.document_changed();
             }
-            Action::Duplicate => {
-                self.checkpoint("Duplicate layer");
-                self.document.duplicate_layer(id);
-                self.document_changed();
-            }
-            Action::Delete if !locked => {
-                self.checkpoint("Delete layer");
-                self.document.remove_layer(id);
-                self.layer_rename = None;
-                self.thumbnails.remove(&id);
-                self.mask_previews.remove(&id);
-                self.document_changed();
-            }
+            Action::Duplicate => self.stack_edit(id, StackEdit::Duplicate),
+            Action::Delete if !locked => self.stack_edit(id, StackEdit::Delete),
             Action::Reorder(target) if !locked && target != id => {
-                if let Some(index) = self.document.layers.iter().position(|l| l.id == target) {
-                    self.checkpoint("Reorder layer");
-                    let l = self.document.remove_layer(id).unwrap();
-                    self.document.layers.insert(index, l);
-                    self.document.selected_layer_id = Some(id);
-                    self.document_changed();
-                }
+                self.stack_edit(id, StackEdit::Reorder(target))
             }
             _ => {}
         }
@@ -122,8 +148,21 @@ impl OxyLayerApp {
         let Some(layer) = self.document.selected_layer() else {
             return;
         };
+        if !self.document.additional_layers.is_empty() {
+            ui.horizontal(|ui| {
+                ui.strong(format!("{} selected", self.document.selected_ids().count()));
+                if ui.button("Select one").clicked() {
+                    self.document.additional_layers.clear();
+                }
+            });
+            return;
+        }
+        if let LayerKind::Group(ids) = &layer.kind {
+            ui.label(format!("Group  ·  {} members", ids.len()));
+            return;
+        }
         let (mut mode, mut opacity) = (layer.blend_mode, layer.opacity);
-        ui.add_enabled_ui(!layer.locked, |ui| {
+        ui.add_enabled_ui(self.document.unlocked(layer.id), |ui| {
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("blend")
                     .width(105.)
@@ -193,32 +232,73 @@ impl OxyLayerApp {
                         }
                     });
                 });
+                ui.horizontal(|ui| {
+                    let search = ui.add(
+                        egui::TextEdit::singleline(&mut self.browser.query)
+                            .hint_text("Search layers by name or type")
+                            .desired_width(230.),
+                    );
+                    if search.changed() {
+                        self.layer_rename = None;
+                    }
+                    if std::mem::take(&mut self.browser.focus) {
+                        search.request_focus();
+                    }
+                    if (search.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)))
+                        || (!self.browser.query.is_empty()
+                            && ui.button("✕").on_hover_text("Clear search").clicked())
+                    {
+                        self.browser.query.clear();
+                    }
+                });
                 ui.separator();
                 self.layer_properties(ui);
                 ui.add_space(4.);
                 let mut action = None;
                 let mut renamed = None;
-                if self.document.layers.is_empty() {
-                    ui.weak("No layers");
+                let Some(tree) = self.document.layer_tree() else {
+                    return;
+                };
+                let visible = self.browser.rows(&self.document, &tree);
+                let count = visible.len();
+                if count == 0 {
+                    ui.weak(if self.document.layers.is_empty() {
+                        "No layers"
+                    } else {
+                        "No matching layers"
+                    });
                 }
-                let count = self.document.layers.len();
-                let height = (rect.height() - 135.).max(24.);
+                let filtering = !self.browser.query.trim().is_empty();
+                if filtering && count > 0 {
+                    ui.horizontal(|ui| {
+                        ui.weak(format!("{} matching", count));
+                        let level = tree[visible[0]].parent;
+                        if visible.iter().all(|&i| tree[i].parent == level)
+                            && ui.button("Select results").clicked()
+                        {
+                            let ids: Vec<_> = visible
+                                .iter()
+                                .map(|&i| self.document.layers[i].id)
+                                .collect();
+                            self.document.select_layers(ids);
+                            self.choose_tool(crate::ActiveTool::Arrange);
+                        }
+                    });
+                }
+                let height = (rect.height() - if filtering { 193. } else { 165. }).max(24.);
                 let key = ui.scope_id().with(("layer focus", self.document.id));
                 let focus = self.document.selected_layer_id;
                 let (previous, top) = ui
                     .data_mut(|d| d.get_temp::<(Option<LayerId>, f32)>(key))
                     .unwrap_or_default();
                 let mut scroll = egui::ScrollArea::vertical()
-                    .id_salt(self.document.id)
+                    .id_salt((self.document.id, self.browser.query.is_empty()))
                     .max_height(height);
                 // Bring the selected object into view even in a large EPS.
                 if previous != focus || self.layer_rename.as_ref().is_some_and(|r| r.focus) {
-                    if let Some(i) = self
-                        .document
-                        .layers
+                    if let Some(i) = visible
                         .iter()
-                        .rev()
-                        .position(|l| Some(l.id) == focus)
+                        .position(|&i| Some(self.document.layers[i].id) == focus)
                     {
                         let row = 32. + ui.spacing().item_spacing.y;
                         let offset = (i as f32 + 0.5) * row - height * 0.5;
@@ -229,7 +309,9 @@ impl OxyLayerApp {
                 }
                 let panel = scroll.show_rows(ui, 32., count, |ui, rows| {
                     for index in rows {
-                        let layer = &self.document.layers[count - 1 - index];
+                        let slot = visible[index];
+                        let state = tree[slot];
+                        let layer = &self.document.layers[slot];
                         let id = layer.id;
                         ui.push_id(id, |ui| {
                             ui.horizontal(|ui| {
@@ -240,6 +322,24 @@ impl OxyLayerApp {
                                     .clicked()
                                 {
                                     action = Some((id, Action::Visibility));
+                                }
+                                ui.add_space(state.depth.min(5) as f32 * 10.);
+                                if layer.is_group() {
+                                    let folded = self.browser.folded.contains(&id);
+                                    if ui
+                                        .add_sized(
+                                            [26., 26.],
+                                            egui::Button::new(if folded { "▶" } else { "▼" }),
+                                        )
+                                        .on_hover_text(if folded {
+                                            "Expand group"
+                                        } else {
+                                            "Collapse group"
+                                        })
+                                        .clicked()
+                                    {
+                                        action = Some((id, Action::Fold));
+                                    }
                                 }
                                 if layer.as_raster().is_some()
                                     || crate::design::editor(layer).is_some()
@@ -324,8 +424,10 @@ impl OxyLayerApp {
                                         self.layer_rename = None;
                                     }
                                 } else {
-                                    let selected = self.document.selected_layer_id == Some(id);
-                                    let name = if !layer.effects.is_empty()
+                                    let selected = state.selected;
+                                    let name = if let LayerKind::Group(ids) = &layer.kind {
+                                        format!("{}  ·  {}", layer.name, ids.len())
+                                    } else if !layer.effects.is_empty()
                                         || !layer.adjustments.is_identity()
                                     {
                                         format!("fx  ·  {}", layer.name)
@@ -335,9 +437,18 @@ impl OxyLayerApp {
                                     let row = ui
                                         .add_sized(
                                             [width, 32.],
-                                            egui::Button::selectable(selected, name)
-                                                .truncate()
-                                                .sense(egui::Sense::click_and_drag()),
+                                            egui::Button::selectable(selected, {
+                                                let mut label = egui::RichText::new(name);
+                                                if layer.is_group() {
+                                                    label = label.strong();
+                                                }
+                                                if !state.visible {
+                                                    label = label.weak();
+                                                }
+                                                label
+                                            })
+                                            .truncate()
+                                            .sense(egui::Sense::click_and_drag()),
                                         )
                                         .on_hover_text(&layer.name);
                                     if row.clicked() {
@@ -346,10 +457,23 @@ impl OxyLayerApp {
                                     if row.double_clicked() {
                                         action = Some((id, Action::Rename));
                                     }
-                                    if !layer.locked {
+                                    if !state.locked {
                                         row.dnd_set_drag_payload(id);
                                     }
+                                    let inside = layer.is_group()
+                                        && ui.input(|i| {
+                                            i.pointer.interact_pos().is_some_and(|p| {
+                                                (p.y - row.rect.center().y).abs() < 10.
+                                            })
+                                        });
                                     if row.dnd_hover_payload::<LayerId>().is_some() {
+                                        if inside {
+                                            ui.painter().rect_filled(
+                                                row.rect,
+                                                4.,
+                                                Color32::from_rgba_unmultiplied(80, 170, 255, 55),
+                                            );
+                                        }
                                         ui.painter().rect_stroke(
                                             row.rect,
                                             4.,
@@ -358,13 +482,33 @@ impl OxyLayerApp {
                                         );
                                     }
                                     if let Some(source) = row.dnd_release_payload::<LayerId>() {
-                                        action = Some((*source, Action::Reorder(id)));
+                                        action = Some((
+                                            *source,
+                                            if inside {
+                                                Action::MoveInto(id)
+                                            } else {
+                                                Action::Reorder(id)
+                                            },
+                                        ));
                                     }
                                     row.context_menu(|ui| {
+                                        if state.parent.is_some()
+                                            && ui
+                                                .add_enabled(
+                                                    !state.locked,
+                                                    egui::Button::new("Move out of group"),
+                                                )
+                                                .clicked()
+                                        {
+                                            action = Some((id, Action::MoveOut));
+                                            ui.close();
+                                        }
                                         for (name, cmd) in [
                                             ("Rename", Action::Rename),
                                             ("Duplicate", Action::Duplicate),
-                                            if crate::design::editor(layer).is_some() {
+                                            if layer.is_group() {
+                                                ("Ungroup", Action::Ungroup)
+                                            } else if crate::design::editor(layer).is_some() {
                                                 ("Edit contents", Action::EditDesign)
                                             } else {
                                                 ("Replace Image…", Action::Replace)
@@ -389,7 +533,7 @@ impl OxyLayerApp {
                                     });
                                 }
                                 if ui
-                                    .button(if layer.locked { "🔒" } else { "🔓" })
+                                    .button(if state.locked { "🔒" } else { "🔓" })
                                     .on_hover_text("Toggle lock")
                                     .clicked()
                                 {
@@ -405,7 +549,11 @@ impl OxyLayerApp {
                     if let Some(l) = self.document.selected_layer() {
                         for (name, cmd) in [
                             ("Duplicate", Action::Duplicate),
-                            if crate::design::editor(l).is_some() {
+                            if !self.document.additional_layers.is_empty() {
+                                ("Group", Action::Group)
+                            } else if l.is_group() {
+                                ("Ungroup", Action::Ungroup)
+                            } else if crate::design::editor(l).is_some() {
                                 ("Edit…", Action::EditDesign)
                             } else {
                                 ("Replace…", Action::Replace)
@@ -424,11 +572,22 @@ impl OxyLayerApp {
                         }
                     }
                 });
+                if self.layer_rename.as_ref().is_some_and(|edit| {
+                    !visible
+                        .iter()
+                        .any(|&i| self.document.layers[i].id == edit.id)
+                }) {
+                    self.layer_rename = None;
+                }
                 if let Some((id, name)) = renamed {
                     self.rename_layer(id, name);
                 }
                 if let Some((id, cmd)) = action {
-                    self.layer_action(id, cmd);
+                    if matches!(cmd, Action::Select) {
+                        self.select_row(id, &visible, &tree, ui.input(|i| i.modifiers));
+                    } else {
+                        self.layer_action(id, cmd);
+                    }
                 }
             });
     }

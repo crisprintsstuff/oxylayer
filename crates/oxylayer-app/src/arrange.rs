@@ -9,38 +9,42 @@ fn canvas_size(doc: &Document) -> Vec2 {
 }
 
 pub(super) fn hit(doc: &Document, point: Vec2) -> Option<LayerId> {
-    doc.layers.iter().rev().find_map(|layer| {
-        if !layer.visible || layer.locked || layer.opacity <= 0.0 {
-            return None;
-        }
-        let size = layer.size()?;
-        let local = layer
-            .transform
-            .to_inverse_affine2(size.x, size.y)?
-            .transform_point2(point);
-        if local.min_element() < 0.0 {
-            return None;
-        }
-        if local.x >= size.x || local.y >= size.y {
-            return None;
-        }
-        let visible = if let Some(buffer) = layer.as_raster() {
-            buffer.get_pixel(local.x as u32, local.y as u32)?.a > 0
-        } else if matches!(layer.kind, oxylayer_core::LayerKind::Text(_)) {
-            // Make whitespace between letters selectable too.
-            true
-        } else {
-            let preview = layer.drawing()?.render((512. / size.max_element()).min(1.));
-            let p = local / size * Vec2::new(preview.width() as f32, preview.height() as f32);
-            preview.get_pixel(p.x as u32, p.y as u32)?.a > 0
-        };
-        (visible
-            && layer.mask.as_ref().is_none_or(|m| {
-                m.get_pixel(local.x as u32, local.y as u32)
-                    .is_some_and(|p| p.a > 0)
-            }))
-        .then_some(layer.id)
-    })
+    doc.layers
+        .iter()
+        .zip(doc.layer_tree()?)
+        .rev()
+        .find_map(|(layer, state)| {
+            if !state.visible || state.locked || layer.opacity <= 0.0 {
+                return None;
+            }
+            let size = layer.size()?;
+            let local = layer
+                .transform
+                .to_inverse_affine2(size.x, size.y)?
+                .transform_point2(point);
+            if local.min_element() < 0.0 {
+                return None;
+            }
+            if local.x >= size.x || local.y >= size.y {
+                return None;
+            }
+            let visible = if let Some(buffer) = layer.as_raster() {
+                buffer.get_pixel(local.x as u32, local.y as u32)?.a > 0
+            } else if matches!(layer.kind, oxylayer_core::LayerKind::Text(_)) {
+                // Make whitespace between letters selectable too.
+                true
+            } else {
+                let preview = layer.drawing()?.render((512. / size.max_element()).min(1.));
+                let p = local / size * Vec2::new(preview.width() as f32, preview.height() as f32);
+                preview.get_pixel(p.x as u32, p.y as u32)?.a > 0
+            };
+            (visible
+                && layer.mask.as_ref().is_none_or(|m| {
+                    m.get_pixel(local.x as u32, local.y as u32)
+                        .is_some_and(|p| p.a > 0)
+                }))
+            .then_some(layer.id)
+        })
 }
 
 // Corners alternate with edge midpoints. The opposite handle stays fixed.
@@ -77,14 +81,110 @@ fn snap(doc: &Document, t: &mut Transform2D, size: Vec2, threshold: f32) {
         }
     };
     compare([Vec2::ZERO, canvas * 0.5, canvas]);
-    for l in &doc.layers {
-        if l.visible && Some(l.id) != doc.selected_layer_id {
+    for (l, state) in doc.layers.iter().zip(doc.layer_tree().unwrap_or_default()) {
+        if state.visible && !state.included {
             if let Some(s) = l.size() {
                 compare(bounds(l.transform, s));
             }
         }
     }
     t.translation += Vec2::select(best.abs().cmplt(Vec2::splat(threshold)), best, Vec2::ZERO);
+}
+
+pub(super) fn multiple(doc: &Document) -> bool {
+    !doc.additional_layers.is_empty() || doc.selected_layer().is_some_and(|l| l.is_group())
+}
+
+/// Individual layers retain their oriented handles. A collection starts
+/// each gesture with one canvas-aligned frame around all member corners.
+pub(super) fn frame(doc: &Document) -> Option<(Transform2D, Vec2)> {
+    let active = doc.selected_layer()?;
+    if !multiple(doc) {
+        let info = doc.state(active.id)?;
+        if !info.visible || info.locked {
+            return None;
+        }
+        return Some((active.transform, active.size()?));
+    }
+    let mut min = Vec2::splat(f32::INFINITY);
+    let mut max = Vec2::splat(f32::NEG_INFINITY);
+    let mut visible = false;
+    for (layer, state) in doc.layers.iter().zip(doc.layer_tree()?) {
+        if !state.included {
+            continue;
+        }
+        if state.locked {
+            return None;
+        }
+        if let Some(size) = layer.size() {
+            visible |= state.visible;
+            let [lo, _, hi] = bounds(layer.transform, size);
+            min = min.min(lo);
+            max = max.max(hi);
+        }
+    }
+    (visible && min.is_finite() && max.is_finite())
+        .then_some((Transform2D::new(min.x, min.y), (max - min).max(Vec2::ONE)))
+}
+
+/// Transform each world pivot by the same similarity. Reflection reverses
+/// the handedness of the local rotation. No raster or mask is resampled.
+pub(super) fn apply_frame(
+    doc: &mut Document,
+    before: &Document,
+    target: Transform2D,
+    (initial, size): (Transform2D, Vec2),
+) {
+    if !multiple(before) {
+        if let Some(layer) = doc.selected_layer_mut() {
+            layer.transform = target;
+        }
+        return;
+    }
+    let matrix = target.to_affine2(size.x, size.y);
+    let reflected = target.scale.x.signum() != target.scale.y.signum();
+    let Some(tree) = before.layer_tree() else {
+        return;
+    };
+    for ((layer, old), state) in doc.layers.iter_mut().zip(&before.layers).zip(tree) {
+        if !state.included {
+            continue;
+        }
+        if target.scale == Vec2::ONE && target.rotation == 0. {
+            if !old.is_group() {
+                layer.transform.translation =
+                    old.transform.translation + (target.translation - initial.translation);
+            }
+            continue;
+        }
+        let Some(dims) = old.size() else {
+            continue;
+        };
+        let pivot = old.transform.pivot * dims;
+        let local = old.transform.translation + pivot - initial.translation;
+        let t = &mut layer.transform;
+        t.translation = matrix.transform_point2(local) - pivot;
+        t.scale = old.transform.scale * target.scale;
+        t.rotation = target.rotation
+            + if reflected {
+                -old.transform.rotation
+            } else {
+                old.transform.rotation
+            };
+    }
+}
+
+fn canvas_target(doc: &Document, hit: LayerId, drag: bool) -> Option<LayerId> {
+    let tree = doc.layer_tree()?;
+    let mut i = doc.layers.iter().position(|l| l.id == hit)?;
+    // Dragging an explicitly selected child or collection keeps it intact.
+    if drag && tree[i].included {
+        return doc.selected_layer_id;
+    }
+    while let Some(parent) = tree[i].parent {
+        i = parent;
+    }
+    Some(doc.layers[i].id)
 }
 
 #[derive(Clone, Copy)]
@@ -96,6 +196,7 @@ enum Mode {
 
 pub(super) struct Gesture {
     before: Project,
+    initial: (Transform2D, Vec2),
     start: Vec2,
     mode: Mode,
 }
@@ -103,9 +204,7 @@ pub(super) struct Gesture {
 impl Gesture {
     fn transform(&self, p: Vec2, snap_distance: Option<f32>) -> Transform2D {
         let doc = &self.before.document;
-        let layer = doc.selected_layer().unwrap();
-        let size = layer.size().unwrap();
-        let mut t = layer.transform;
+        let (mut t, size) = self.initial;
         let matrix = t.to_affine2(size.x, size.y);
         match self.mode {
             Mode::Move => {
@@ -157,11 +256,13 @@ impl OxyLayerApp {
                 i.pointer.primary_down(),
             )
         });
-        if !space && response.double_clicked() {
+        let extend = ctx.input(|i| i.modifiers.command || i.modifiers.shift);
+        if !space && !extend && response.double_clicked() {
             if let Some(id) = pos
                 .filter(|p| canvas.contains(*p))
                 .and_then(|p| hit(&self.document, world(p)))
             {
+                self.reveal_layer(id);
                 if self
                     .document
                     .find_layer(id)
@@ -171,61 +272,78 @@ impl OxyLayerApp {
                     self.edit_design(id);
                     return;
                 }
+                self.document.select_only(Some(id));
+                return;
             }
         }
         let mut mode = None;
-        if let Some(l) = self
-            .document
-            .selected_layer()
-            .filter(|l| l.visible && !l.locked)
-        {
-            if let Some(size) = l.size() {
-                let matrix = l.transform.to_affine2(size.x, size.y);
-                let pts = HANDLES.map(|v| screen(matrix.transform_point2(size * v)));
-                let stroke = Stroke::new(1.5, Color32::from_rgb(99, 185, 255));
-                let rotate = pts[1] + (pts[1] - pts[5]).normalized() * 24.;
-                painter.line_segment([pts[1], rotate], stroke);
-                painter.circle(rotate, 5., Color32::WHITE, stroke);
-                for i in 0..8 {
-                    painter.line_segment([pts[i], pts[(i + 1) % 8]], stroke);
-                    painter.rect_filled(
-                        Rect::from_center_size(pts[i], egui::Vec2::splat(8.)),
-                        2.,
-                        Color32::WHITE,
-                    );
+        let snap_distance = (self.snapping && !alt).then_some(5. / zoom);
+        let mut motion = self
+            .gesture
+            .as_ref()
+            .and_then(|g| pos.map(|p| g.transform(world(p), snap_distance)));
+        let current = if let Some(g) = &self.gesture {
+            Some((motion.unwrap_or(g.initial.0), g.initial.1))
+        } else {
+            frame(&self.document)
+        };
+        if let Some((t, size)) = current {
+            let matrix = t.to_affine2(size.x, size.y);
+            let pts = HANDLES.map(|v| screen(matrix.transform_point2(size * v)));
+            let stroke = Stroke::new(1.5, Color32::from_rgb(99, 185, 255));
+            let rotate = pts[1] + (pts[1] - pts[5]).normalized() * 24.;
+            painter.line_segment([pts[1], rotate], stroke);
+            painter.circle(rotate, 5., Color32::WHITE, stroke);
+            for i in 0..8 {
+                painter.line_segment([pts[i], pts[(i + 1) % 8]], stroke);
+                painter.rect_filled(
+                    Rect::from_center_size(pts[i], egui::Vec2::splat(8.)),
+                    2.,
+                    Color32::WHITE,
+                );
+            }
+            let handle = |p: Pos2| {
+                if p.distance(rotate) < 10. {
+                    Some(Mode::Rotate)
+                } else {
+                    pts.iter()
+                        .position(|h| h.distance(p) < 9.)
+                        .map(Mode::Resize)
                 }
-                let handle = |p: Pos2| {
-                    if p.distance(rotate) < 10. {
-                        Some(Mode::Rotate)
-                    } else {
-                        pts.iter()
-                            .position(|h| h.distance(p) < 9.)
-                            .map(Mode::Resize)
-                    }
-                };
-                mode = origin.and_then(handle);
-                if response.hover_pos().and_then(handle).is_some() {
-                    ctx.set_cursor_icon(egui::CursorIcon::Grab);
-                }
+            };
+            mode = origin.and_then(handle);
+            if response.hover_pos().and_then(handle).is_some() {
+                ctx.set_cursor_icon(egui::CursorIcon::Grab);
             }
         }
         if !space && self.gesture.is_none() {
             let drag = response.drag_started_by(PointerButton::Primary);
             if drag || response.clicked_by(PointerButton::Primary) {
                 if let Some(start) = origin.or(pos) {
-                    if mode.is_none() && canvas.contains(start) {
-                        self.document.selected_layer_id = hit(&self.document, world(start));
-                        if self.document.selected_layer_id.is_some() {
-                            mode = Some(Mode::Move);
+                    if (mode.is_none() || extend) && canvas.contains(start) {
+                        let target = hit(&self.document, world(start))
+                            .and_then(|id| canvas_target(&self.document, id, drag && !extend));
+                        if extend {
+                            if let Some(id) = target {
+                                self.toggle_selection(id);
+                            }
+                        } else if !drag || target != self.document.selected_layer_id {
+                            self.document.select_only(target);
                         }
+                        mode = Some(Mode::Move);
                         ctx.request_repaint();
                     }
                     if let (true, Some(mode)) = (drag, mode) {
-                        self.gesture = Some(Gesture {
-                            before: self.snapshot(),
-                            start: world(start),
-                            mode,
-                        });
+                        if let Some(initial) = frame(&self.document) {
+                            let g = Gesture {
+                                before: self.snapshot(),
+                                initial,
+                                start: world(start),
+                                mode,
+                            };
+                            motion = pos.map(|p| g.transform(world(p), snap_distance));
+                            self.gesture = Some(g);
+                        }
                     }
                 }
             }
@@ -237,18 +355,13 @@ impl OxyLayerApp {
                 self.history_changed();
                 return;
             }
-            if let Some(p) = pos {
-                let t = g.transform(world(p), (self.snapping && !alt).then_some(5. / zoom));
-                if let Some(l) = self.document.selected_layer_mut() {
-                    if l.transform != t {
-                        l.transform = t;
-                        self.document_changed();
-                    }
-                }
+            if let Some(t) = motion {
+                apply_frame(&mut self.document, &g.before.document, t, g.initial);
+                self.document_changed();
             }
             if down {
                 self.gesture = Some(g);
-            } else if self.document.selected_layer() != g.before.document.selected_layer() {
+            } else if self.document.layers != g.before.document.layers {
                 self.history.push_named(&g.before, "Transform");
             } else {
                 self.history_changed();
@@ -257,17 +370,12 @@ impl OxyLayerApp {
     }
 
     pub(super) fn nudge(&mut self, delta: Vec2) {
-        if self
-            .document
-            .selected_layer()
-            .is_some_and(|l| !l.locked && l.visible && l.size().is_some())
-        {
-            self.checkpoint("Nudge");
-            self.document
-                .selected_layer_mut()
-                .unwrap()
-                .transform
-                .translation += delta;
+        if let Some((mut t, size)) = frame(&self.document) {
+            let before = self.snapshot();
+            self.history.push_named(&before, "Nudge");
+            let initial = (t, size);
+            t.translation += delta;
+            apply_frame(&mut self.document, &before.document, t, initial);
             self.document_changed();
         }
     }
@@ -309,6 +417,7 @@ mod tests {
             let anchor = (1. - h) * size;
             let fixed = matrix.transform_point2(anchor);
             let gesture = Gesture {
+                initial: frame(&before.document).unwrap(),
                 before: before.clone(),
                 start,
                 mode: Mode::Resize(index),
@@ -326,6 +435,7 @@ mod tests {
     fn rotation_and_snap_use_canvas_coordinates() {
         let before = Project::from_image("Rotate", PixelBuffer::new(100, 100));
         let mut gesture = Gesture {
+            initial: frame(&before.document).unwrap(),
             before,
             start: Vec2::new(50., 0.),
             mode: Mode::Rotate,

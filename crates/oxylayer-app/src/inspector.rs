@@ -90,6 +90,13 @@ impl OxyLayerApp {
         }
     }
     pub(super) fn choose_tool(&mut self, tool: ActiveTool) {
+        // Pixel and design tools edit a single explicit layer.
+        if !matches!(
+            tool,
+            ActiveTool::Arrange | ActiveTool::Crop | ActiveTool::Eyedropper
+        ) {
+            self.document.additional_layers.clear();
+        }
         if tool != ActiveTool::Crop {
             self.crop = Default::default();
         }
@@ -137,6 +144,22 @@ impl OxyLayerApp {
         if mods.command {
             match key {
                 Key::D => self.select.deselect(),
+                Key::G => {
+                    if let Some(id) = selected {
+                        self.stack_edit(
+                            id,
+                            if mods.shift {
+                                oxylayer_core::StackEdit::Ungroup
+                            } else {
+                                oxylayer_core::StackEdit::Group
+                            },
+                        );
+                    }
+                }
+                Key::F => {
+                    self.show_layers_panel = true;
+                    self.browser.focus = true;
+                }
                 Key::A => {
                     self.choose_tool(ActiveTool::Select);
                     self.select_all();
@@ -222,9 +245,11 @@ impl OxyLayerApp {
             }
             if ui
                 .add_enabled(
-                    self.document
-                        .selected_layer()
-                        .is_some_and(|l| !l.locked && l.as_raster().is_some()),
+                    self.document.selected_layer().is_some_and(|l| {
+                        self.document.additional_layers.is_empty()
+                            && self.document.unlocked(l.id)
+                            && l.as_raster().is_some()
+                    }),
                     egui::Button::new("Replace…"),
                 )
                 .clicked()
@@ -239,15 +264,18 @@ impl OxyLayerApp {
             ui.weak("Select a layer or place an image.");
             return;
         };
-        let Some(size) = layer.size() else {
+        let multiple = crate::arrange::multiple(&self.document);
+        let title = if self.document.additional_layers.is_empty() {
+            layer.name.clone()
+        } else {
+            format!("{} layers selected", self.document.selected_ids().count())
+        };
+        ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
+        let Some((mut t, size)) = crate::arrange::frame(&self.document) else {
+            ui.weak("Show the selection and unlock its members to arrange it.");
             return;
         };
-        ui.add(egui::Label::new(egui::RichText::new(&layer.name).strong()).truncate());
-        if layer.locked || !layer.visible {
-            ui.weak("Unlock and show this layer to arrange it.");
-            return;
-        }
-        let mut t = layer.transform;
+        let initial = (t, size);
         let mut center = t.to_affine2(size.x, size.y).transform_point2(size * 0.5);
         let mut dimensions = size * t.scale.abs();
         let mut position = center - dimensions * 0.5;
@@ -285,7 +313,14 @@ impl OxyLayerApp {
         });
         ui.horizontal(|ui| {
             ui.label("Rotation");
-            if ui
+            if multiple {
+                for (label, delta) in [("−90°", -90f32), ("+90°", 90f32)] {
+                    if ui.button(label).clicked() {
+                        t.rotation = delta.to_radians();
+                        changed = true;
+                    }
+                }
+            } else if ui
                 .add(egui::DragValue::new(&mut angle).speed(0.5).suffix("°"))
                 .changed()
             {
@@ -326,7 +361,9 @@ impl OxyLayerApp {
                 }
             });
         }
-        if let Some(tool) = crate::design::editor(layer) {
+        if multiple {
+            ui.weak("Drag the round handle to rotate the selection.");
+        } else if let Some(tool) = crate::design::editor(layer) {
             let id = layer.id;
             if ui
                 .button(if tool == ActiveTool::Text {
@@ -343,8 +380,9 @@ impl OxyLayerApp {
         }
         if changed {
             t.translation += center - t.to_affine2(size.x, size.y).transform_point2(size * 0.5);
-            self.record_control(&self.snapshot(), ui.ctx());
-            self.document.selected_layer_mut().unwrap().transform = t;
+            let before = self.snapshot();
+            self.record_control(&before, ui.ctx());
+            crate::arrange::apply_frame(&mut self.document, &before.document, t, initial);
             self.document_changed();
         }
     }

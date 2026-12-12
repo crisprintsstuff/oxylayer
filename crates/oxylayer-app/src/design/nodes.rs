@@ -31,11 +31,11 @@ impl OxyLayerApp {
         painter: &egui::Painter,
         canvas: Rect,
     ) -> bool {
-        let Some(layer) = self
-            .document
-            .selected_layer()
-            .filter(|l| l.visible && !l.locked)
-        else {
+        let Some(layer) = self.document.selected_layer().filter(|l| {
+            self.document
+                .state(l.id)
+                .is_some_and(|s| s.visible && !s.locked)
+        }) else {
             return false;
         };
         let LayerKind::Shape(ShapeData {
