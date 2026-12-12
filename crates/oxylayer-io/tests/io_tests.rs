@@ -142,3 +142,25 @@ fn time_arrange_preview() {
         println!("preview={preview}: {:?} per frame", start.elapsed() / 10);
     }
 }
+
+#[test]
+fn masked_cropped_project_keeps_original_raster_and_matches_png() {
+    let mut project =
+        oxylayer_io::Project::from_image("Cutout", PixelBuffer::filled(8, 8, Rgba8::BLUE));
+    let mut mask = PixelBuffer::new(8, 8);
+    mask.set_pixel(2, 3, Rgba8::new(255, 255, 255, 125));
+    project.document.layers[0].mask = Some(mask);
+    assert!(project.document.crop(1, 1, 6, 6));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cutout.oxy");
+    ProjectFile::save_project(&project, &path).unwrap();
+    let opened = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(opened, project);
+    let rendered = opened.effects.render(&opened.document);
+    let export = dir.path().join("cutout.png");
+    ImageCodec::save_png(&rendered, &export).unwrap();
+    let image = ImageCodec::load_image(export).unwrap();
+    assert_eq!(image, rendered);
+    assert_eq!(image.get_pixel(1, 2), Some(Rgba8::new(0, 0, 255, 125)));
+    assert_eq!(image.get_pixel(2, 2), Some(Rgba8::TRANSPARENT));
+}

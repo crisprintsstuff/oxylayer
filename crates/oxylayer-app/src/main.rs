@@ -7,12 +7,14 @@ use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
 mod arrange;
+mod crop;
 mod inspector;
 mod layer_ui;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod placement;
 mod project_ui;
+mod select;
 mod view_ui;
 
 use project_ui::{RECENT_PROJECTS_KEY, RECENT_PROJECTS_LIMIT};
@@ -21,6 +23,8 @@ use view_ui::{CanvasZoom, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTool {
     Arrange,
+    Select,
+    Crop,
     Eyedropper,
     Brush,
     Eraser,
@@ -30,6 +34,8 @@ pub enum ActiveTool {
 
 pub struct OxyLayerApp {
     document: Document,
+    select: select::SelectState,
+    crop: crop::CropState,
     history: HistoryManager<Project>,
     gesture: Option<arrange::Gesture>,
     editing_control: bool,
@@ -43,6 +49,7 @@ pub struct OxyLayerApp {
     project_path: Option<PathBuf>,
     recent_projects: Vec<PathBuf>,
     document_dirty: bool,
+    mask_previews: std::collections::HashMap<oxylayer_core::LayerId, egui::TextureHandle>,
     thumbnails: std::collections::HashMap<oxylayer_core::LayerId, egui::TextureHandle>,
     layer_rename: Option<layer_ui::RenameLayer>,
     close_confirmed: bool,
@@ -59,6 +66,7 @@ pub struct OxyLayerApp {
     pan: Vec2,
     last_mouse_pos: Option<glam::Vec2>,
     brush_residual_dist: f32,
+    stroke_recorded: bool,
 
     // Render cache
     canvas_texture: Option<egui::TextureHandle>,
@@ -97,6 +105,8 @@ impl OxyLayerApp {
             document,
             history,
             active_tool: ActiveTool::Arrange,
+            select: Default::default(),
+            crop: Default::default(),
             gesture: None,
             editing_control: false,
             snapping: true,
@@ -117,6 +127,7 @@ impl OxyLayerApp {
             recent_projects,
             document_dirty: false,
             thumbnails: Default::default(),
+            mask_previews: Default::default(),
             layer_rename: None,
             close_confirmed: false,
             #[cfg(target_os = "macos")]
@@ -130,6 +141,7 @@ impl OxyLayerApp {
             pan: Vec2::ZERO,
             last_mouse_pos: None,
             brush_residual_dist: 0.0,
+            stroke_recorded: false,
 
             canvas_texture: None,
             needs_recomposite: true,
@@ -192,16 +204,28 @@ impl OxyLayerApp {
             self.history.undo(&mut current)
         };
         if changed {
+            if (current.document.width, current.document.height)
+                != (self.document.width, self.document.height)
+            {
+                self.select.deselect();
+                self.crop = Default::default();
+                self.canvas_zoom = CanvasZoom::Fit;
+            }
             self.document = current.document;
             self.layer_rename = None;
             self.thumbnails.clear();
+            self.mask_previews.clear();
             self.effects = current.effects;
+            self.status_message = if redo { "Redone" } else { "Undone" }.into();
             self.history_changed();
         }
     }
 
     fn history_changed(&mut self) {
-        self.document_dirty = self.document.layers != self.saved_project.document.layers;
+        let saved = &self.saved_project.document;
+        self.document_dirty = self.document.width != saved.width
+            || self.document.height != saved.height
+            || self.document.layers != saved.layers;
         self.needs_recomposite = true;
     }
 
@@ -216,7 +240,9 @@ impl OxyLayerApp {
         }
         let layer = self.document.selected_layer().unwrap();
         let size = arrange::raster_size(layer).unwrap();
-        self.thumbnails.remove(&layer.id);
+        let forward = layer.transform.to_affine2(size.x, size.y);
+        let id = layer.id;
+        let painting_mask = self.select.editing == Some(id);
         let Some(inverse) = layer.transform.to_inverse_affine2(size.x, size.y) else {
             return;
         };
@@ -227,27 +253,52 @@ impl OxyLayerApp {
             return;
         }
         if self.last_mouse_pos.is_none() {
-            self.checkpoint();
+            self.stroke_recorded = false;
         }
+        // A stroke can begin outside the selection. Preserve redo and the clean
+        // indicator until the first dab that actually changes a pixel.
+        let before = (!self.stroke_recorded).then(|| self.snapshot());
+        let mut settings = self.brush_settings.clone();
+        if painting_mask {
+            settings.color = Rgba8::WHITE;
+        }
+        let selection = self.select.pixels.as_ref();
+        let coverage = |local| {
+            selection.map_or(1., |s| {
+                s.sample(forward.transform_point2(local)) as f32 / 255.
+            })
+        };
         if let Some(buffer) = self
             .document
             .selected_layer_mut()
-            .and_then(Layer::as_raster_mut)
+            .and_then(|l| select::paint_target(l, self.select.editing))
         {
-            if let Some(previous) = self.last_mouse_pos {
-                BrushEngine::stroke_segment(
+            let changed = if let Some(previous) = self.last_mouse_pos {
+                BrushEngine::segment_with_coverage(
                     buffer,
                     previous,
                     position,
-                    &self.brush_settings,
+                    &settings,
                     &mut self.brush_residual_dist,
-                );
+                    coverage,
+                )
             } else {
-                BrushEngine::stamp(buffer, position, &self.brush_settings);
-                self.status_message = "Ready".into();
-            }
+                BrushEngine::stamp_with_coverage(buffer, position, &settings, coverage)
+            };
             self.last_mouse_pos = Some(position);
-            self.document_changed();
+            if changed {
+                if let Some(before) = before {
+                    self.history.push_snapshot(&before);
+                    self.stroke_recorded = true;
+                    self.status_message = "Ready".into();
+                }
+                if painting_mask {
+                    self.mask_previews.remove(&id);
+                } else {
+                    self.thumbnails.remove(&id);
+                }
+                self.document_changed();
+            }
         }
     }
 
@@ -682,6 +733,10 @@ impl eframe::App for OxyLayerApp {
                     StrokeKind::Inside,
                 );
 
+                self.selection_canvas(&response, &painter, canvas_rect);
+                if self.active_tool == ActiveTool::Crop {
+                    self.crop_canvas(&response, &painter, canvas_rect);
+                }
                 self.arrange_canvas(&response, &painter, canvas_rect);
                 let paint_tool = matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser);
                 let dragging = response.dragged_by(egui::PointerButton::Primary);
@@ -715,7 +770,7 @@ impl eframe::App for OxyLayerApp {
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 240.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 312.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
@@ -757,6 +812,8 @@ impl eframe::App for OxyLayerApp {
                     };
 
                     tool_icon(ActiveTool::Arrange, "✥", "Arrange (V)");
+                    tool_icon(ActiveTool::Select, "⬚", "Select (M) · Lasso (L)");
+                    tool_icon(ActiveTool::Crop, "◰", "Crop (C)");
                     tool_icon(ActiveTool::Brush, "🖌", "Brush (B)");
                     tool_icon(ActiveTool::Eraser, "⌫", "Eraser (E)");
                     tool_icon(ActiveTool::Eyedropper, "◩", "Eyedropper (I)");
@@ -767,6 +824,14 @@ impl eframe::App for OxyLayerApp {
 
         self.layers_panel(ui, total_rect);
 
+        if self.select.editing.is_some()
+            && !self
+                .document
+                .selected_layer()
+                .is_some_and(|l| self.select.editing == Some(l.id) && l.mask.is_some())
+        {
+            self.select.editing = None;
+        }
         self.inspector(ui, total_rect);
         if !ctx.input(|i| i.pointer.primary_down()) {
             self.editing_control = false;
