@@ -1,8 +1,8 @@
 use crate::OxyLayerApp;
-use eframe::egui::{self, Color32, CornerRadius, Rect, Stroke, Vec2};
-use oxylayer_core::{Layer, LayerId, LayerKind, PixelBuffer};
+use eframe::egui::{self, Color32, Rect, Stroke, Vec2};
+use oxylayer_core::{BlendMode, Layer, LayerId, PixelBuffer};
 
-pub(super) const LAYERS_WIDTH: f32 = 300.0;
+pub(super) const LAYERS_WIDTH: f32 = 300.;
 
 pub(super) struct RenameLayer {
     id: LayerId,
@@ -10,9 +10,33 @@ pub(super) struct RenameLayer {
     focus: bool,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Action {
+    Select,
+    Visibility,
+    Lock,
+    Rename,
+    Duplicate,
+    Delete,
+    Replace,
+    Reorder(LayerId),
+}
+
+fn thumbnail(ctx: &egui::Context, buffer: &PixelBuffer) -> egui::TextureHandle {
+    let scale = 64. / buffer.width().max(buffer.height()) as f32;
+    let w = (buffer.width() as f32 * scale).round().max(1.) as u32;
+    let h = (buffer.height() as f32 * scale).round().max(1.) as u32;
+    let small = buffer.resize_bilinear(w, h);
+    ctx.load_texture(
+        "layer preview",
+        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], small.as_raw()),
+        egui::TextureOptions::LINEAR,
+    )
+}
+
 impl OxyLayerApp {
     pub(super) fn add_layer(&mut self) {
-        self.history.push_snapshot(&self.document);
+        self.checkpoint();
         let buffer = PixelBuffer::new(self.document.width, self.document.height);
         let number = self.document.layer_count() + 1;
         self.document
@@ -20,16 +44,105 @@ impl OxyLayerApp {
         self.document_changed();
     }
 
+    pub(super) fn layer_action(&mut self, id: LayerId, action: Action) {
+        let Some(layer) = self.document.find_layer(id) else {
+            return;
+        };
+        let locked = layer.locked;
+        match action {
+            Action::Select => self.document.selected_layer_id = Some(id),
+            Action::Visibility => self.toggle_layer_visibility(id),
+            Action::Rename => {
+                self.show_layers_panel = true;
+                self.layer_rename = Some(RenameLayer {
+                    id,
+                    name: layer.name.clone(),
+                    focus: true,
+                })
+            }
+            Action::Replace if !locked => {
+                self.document.selected_layer_id = Some(id);
+                self.choose_image(true);
+            }
+            Action::Lock => {
+                self.checkpoint();
+                self.document.find_layer_mut(id).unwrap().locked = !locked;
+                self.document_changed();
+            }
+            Action::Duplicate => {
+                self.checkpoint();
+                self.document.duplicate_layer(id);
+                self.document_changed();
+            }
+            Action::Delete if !locked => {
+                self.checkpoint();
+                self.document.remove_layer(id);
+                self.layer_rename = None;
+                self.thumbnails.remove(&id);
+                self.document_changed();
+            }
+            Action::Reorder(target) if !locked && target != id => {
+                if let Some(index) = self.document.layers.iter().position(|l| l.id == target) {
+                    self.checkpoint();
+                    let l = self.document.remove_layer(id).unwrap();
+                    self.document.layers.insert(index, l);
+                    self.document.selected_layer_id = Some(id);
+                    self.document_changed();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn layer_properties(&mut self, ui: &mut egui::Ui) {
+        let Some(layer) = self.document.selected_layer() else {
+            return;
+        };
+        let (mut mode, mut opacity) = (layer.blend_mode, layer.opacity);
+        ui.add_enabled_ui(!layer.locked, |ui| {
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt("blend")
+                    .width(105.)
+                    .selected_text(mode.display_name())
+                    .show_ui(ui, |ui| {
+                        for m in BlendMode::ALL
+                            .into_iter()
+                            .filter(|m| *m != BlendMode::Dissolve)
+                        {
+                            ui.selectable_value(&mut mode, m, m.display_name());
+                        }
+                    });
+                ui.label("Opacity");
+                let mut percent = opacity * 100.;
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut percent)
+                            .range(0.0..=100.)
+                            .suffix("%"),
+                    )
+                    .changed()
+                {
+                    opacity = percent / 100.;
+                }
+            });
+        });
+        if layer.blend_mode != mode || layer.opacity != opacity {
+            self.record_control(&self.snapshot(), ui.ctx());
+            let l = self.document.selected_layer_mut().unwrap();
+            l.blend_mode = mode;
+            l.opacity = opacity;
+            self.document_changed();
+        }
+    }
+
     pub(super) fn layers_panel(&mut self, ui: &mut egui::Ui, workspace: Rect) {
         if !self.show_layers_panel {
+            self.layer_rename = None;
             return;
         }
         let rect = Rect::from_min_size(
-            workspace.min + Vec2::splat(16.0),
-            Vec2::new(
-                LAYERS_WIDTH,
-                (workspace.height() - 32.0).clamp(110.0, 560.0),
-            ),
+            workspace.min + Vec2::splat(16.),
+            Vec2::new(LAYERS_WIDTH, (workspace.height() - 32.).clamp(110., 560.)),
         );
         let mut panel = ui.new_child(
             egui::UiBuilder::new()
@@ -37,174 +150,179 @@ impl OxyLayerApp {
                 .max_rect(rect),
         );
         egui::Frame::new()
-            .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 235))
-            .corner_radius(CornerRadius::same(18))
-            .stroke(Stroke::new(1.0, Color32::from_white_alpha(20)))
-            .inner_margin(12.0)
+            .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 246))
+            .corner_radius(18)
+            .stroke(Stroke::new(1., Color32::from_white_alpha(20)))
+            .inner_margin(12.)
             .show(&mut panel, |ui| {
                 ui.visuals_mut().selection.bg_fill = Color32::from_rgb(88, 49, 60);
                 ui.visuals_mut().selection.stroke =
-                    Stroke::new(1.0, Color32::from_rgb(255, 130, 151));
+                    Stroke::new(1., Color32::from_rgb(255, 130, 151));
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Layers").size(15.0).strong());
+                    ui.label(egui::RichText::new("Layers").size(15.).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("✕").on_hover_text("Hide Layers").clicked() {
                             self.show_layers_panel = false;
                         }
+                        if ui.button("+").on_hover_text("New layer").clicked() {
+                            self.add_layer();
+                        }
                     });
                 });
                 ui.separator();
-
-                let mut select = None;
-                let mut visibility = None;
-                let mut rename = None;
+                self.layer_properties(ui);
+                ui.add_space(4.);
+                let mut action = None;
+                let mut renamed = None;
                 egui::ScrollArea::vertical()
-                    .max_height((rect.height() - 90.0).max(24.0))
+                    .max_height((rect.height() - 135.).max(24.))
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 6.0;
                         if self.document.layers.is_empty() {
                             ui.weak("No layers");
                         }
-                        // The last layer is composited on top.
                         for layer in self.document.layers.iter().rev() {
-                            ui.push_id(layer.id, |ui| {
-                                let selected = self.document.selected_layer_id == Some(layer.id);
+                            let id = layer.id;
+                            ui.push_id(id, |ui| {
                                 ui.horizontal(|ui| {
-                                    let visibility_label =
-                                        if layer.visible { "Hide" } else { "Show" };
+                                    ui.spacing_mut().item_spacing.x = 4.;
                                     if ui
-                                        .add_sized(
-                                            [45.0, 28.0],
-                                            egui::Button::new(visibility_label),
-                                        )
-                                        .on_hover_text(format!("{visibility_label} {}", layer.name))
+                                        .button(if layer.visible { "●" } else { "○" })
+                                        .on_hover_text("Toggle visibility")
                                         .clicked()
                                     {
-                                        visibility = Some(layer.id);
+                                        action = Some((id, Action::Visibility));
                                     }
-
-                                    let description = match &layer.kind {
-                                        LayerKind::Raster(buffer) => {
-                                            format!("{} × {} px", buffer.width(), buffer.height())
+                                    if let Some(b) = layer.as_raster() {
+                                        let tex = self
+                                            .thumbnails
+                                            .entry(id)
+                                            .or_insert_with(|| thumbnail(ui.ctx(), b));
+                                        let preview = egui::Image::new((tex.id(), tex.size_vec2()))
+                                            .fit_to_exact_size(Vec2::splat(32.))
+                                            .maintain_aspect_ratio(true)
+                                            .sense(egui::Sense::click());
+                                        if ui.add(preview).clicked() {
+                                            action = Some((id, Action::Select));
                                         }
-                                        LayerKind::Text(_) => "Text layer".into(),
-                                        LayerKind::Group(_) => "Group".into(),
-                                    };
-                                    let name = if layer.locked {
-                                        format!("{} · Locked", layer.name)
-                                    } else {
-                                        layer.name.clone()
-                                    };
-                                    let response = ui
-                                        .add_sized(
-                                            [ui.available_width(), 28.0],
-                                            egui::Button::selectable(selected, name).truncate(),
-                                        )
-                                        .on_hover_text(format!("{}\n{description}", layer.name));
-                                    if response.clicked() {
-                                        select = Some(layer.id);
                                     }
-                                    if response.double_clicked() {
-                                        rename = Some(layer.id);
+                                    let width = (ui.available_width() - 34.).max(60.);
+                                    if let Some(edit) =
+                                        self.layer_rename.as_mut().filter(|e| e.id == id)
+                                    {
+                                        let input = ui.add_sized(
+                                            [width, 28.],
+                                            egui::TextEdit::singleline(&mut edit.name),
+                                        );
+                                        if edit.focus {
+                                            input.request_focus();
+                                            edit.focus = false;
+                                        }
+                                        if input.lost_focus()
+                                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                        {
+                                            if !ui.input(|i| i.key_pressed(egui::Key::Escape))
+                                                && !edit.name.trim().is_empty()
+                                            {
+                                                renamed = Some((id, edit.name.trim().to_owned()));
+                                            }
+                                            self.layer_rename = None;
+                                        }
+                                    } else {
+                                        let selected = self.document.selected_layer_id == Some(id);
+                                        let row = ui
+                                            .add_sized(
+                                                [width, 32.],
+                                                egui::Button::selectable(selected, &layer.name)
+                                                    .truncate()
+                                                    .sense(egui::Sense::click_and_drag()),
+                                            )
+                                            .on_hover_text(&layer.name);
+                                        if row.clicked() {
+                                            action = Some((id, Action::Select));
+                                        }
+                                        if row.double_clicked() {
+                                            action = Some((id, Action::Rename));
+                                        }
+                                        if !layer.locked {
+                                            row.dnd_set_drag_payload(id);
+                                        }
+                                        if row.dnd_hover_payload::<LayerId>().is_some() {
+                                            ui.painter().rect_stroke(
+                                                row.rect,
+                                                4.,
+                                                Stroke::new(1., Color32::LIGHT_BLUE),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                        }
+                                        if let Some(source) = row.dnd_release_payload::<LayerId>() {
+                                            action = Some((*source, Action::Reorder(id)));
+                                        }
+                                        row.context_menu(|ui| {
+                                            for (name, cmd) in [
+                                                ("Rename", Action::Rename),
+                                                ("Duplicate", Action::Duplicate),
+                                                ("Replace Image…", Action::Replace),
+                                                ("Delete", Action::Delete),
+                                            ] {
+                                                if ui
+                                                    .add_enabled(
+                                                        !layer.locked
+                                                            || matches!(
+                                                                cmd,
+                                                                Action::Duplicate | Action::Rename
+                                                            ),
+                                                        egui::Button::new(name),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    action = Some((id, cmd));
+                                                    ui.close();
+                                                }
+                                            }
+                                        });
+                                    }
+                                    if ui
+                                        .button(if layer.locked { "🔒" } else { "🔓" })
+                                        .on_hover_text("Toggle lock")
+                                        .clicked()
+                                    {
+                                        action = Some((id, Action::Lock));
                                     }
                                 });
                             });
                         }
                     });
-                if let Some(id) = select {
-                    self.document.selected_layer_id = Some(id);
-                }
-                if let Some(id) = visibility {
-                    self.toggle_layer_visibility(id);
-                }
-
                 ui.separator();
-                let selected = self.document.selected_layer_id;
-                let index = self
-                    .document
-                    .layers
-                    .iter()
-                    .position(|layer| Some(layer.id) == selected);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(index.is_some(), egui::Button::new("Rename…"))
-                        .clicked()
-                    {
-                        rename = selected;
-                    }
-                    if ui
-                        .add_enabled(
-                            index.is_some_and(|i| i + 1 < self.document.layers.len()),
-                            egui::Button::new("Move up"),
-                        )
-                        .clicked()
-                    {
-                        if let Some(id) = selected {
-                            self.history.push_snapshot(&self.document);
-                            self.document.move_layer_up(id);
-                            self.document_changed();
-                        }
-                    }
-                    if ui
-                        .add_enabled(index.is_some_and(|i| i > 0), egui::Button::new("Move down"))
-                        .clicked()
-                    {
-                        if let Some(id) = selected {
-                            self.history.push_snapshot(&self.document);
-                            self.document.move_layer_down(id);
-                            self.document_changed();
+                    if let Some(l) = self.document.selected_layer() {
+                        for (name, cmd) in [
+                            ("Duplicate", Action::Duplicate),
+                            ("Replace…", Action::Replace),
+                            ("Delete", Action::Delete),
+                        ] {
+                            if ui
+                                .add_enabled(
+                                    !l.locked || matches!(cmd, Action::Duplicate),
+                                    egui::Button::new(name),
+                                )
+                                .clicked()
+                            {
+                                action = Some((l.id, cmd));
+                            }
                         }
                     }
                 });
-
-                if let Some(layer) = rename.and_then(|id| self.document.find_layer(id)) {
-                    self.layer_rename = Some(RenameLayer {
-                        id: layer.id,
-                        name: layer.name.clone(),
-                        focus: true,
-                    });
+                if let Some((id, name)) = renamed {
+                    self.rename_layer(id, name);
+                }
+                if let Some((id, cmd)) = action {
+                    self.layer_action(id, cmd);
                 }
             });
     }
-
-    pub(super) fn rename_layer_dialog(&mut self, ctx: &egui::Context) {
-        let Some(rename) = &mut self.layer_rename else {
-            return;
-        };
-        let response = egui::Modal::new(egui::Id::unique("rename_layer")).show(ctx, |ui| {
-            ui.heading("Rename layer");
-            let input = ui.text_edit_singleline(&mut rename.name);
-            if rename.focus && !ui.is_sizing_pass() {
-                input.request_focus();
-                rename.focus = false;
-            }
-            let entered =
-                input.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            let valid_name = !rename.name.trim().is_empty();
-            let mut commit = entered && valid_name;
-            ui.horizontal(|ui| {
-                commit |= ui
-                    .add_enabled(valid_name, egui::Button::new("Rename"))
-                    .clicked();
-                if ui.button("Cancel").clicked() {
-                    ui.close();
-                }
-            });
-            commit
-        });
-        if response.inner {
-            let id = rename.id;
-            let name = rename.name.trim().to_owned();
-            self.layer_rename = None;
-            self.rename_layer(id, name);
-        } else if response.should_close() {
-            self.layer_rename = None;
-        }
-    }
-
     fn toggle_layer_visibility(&mut self, id: LayerId) {
         if let Some(index) = self.document.layers.iter().position(|layer| layer.id == id) {
-            self.history.push_snapshot(&self.document);
+            self.checkpoint();
             let layer = &mut self.document.layers[index];
             layer.visible = !layer.visible;
             self.document_changed();
@@ -218,7 +336,7 @@ impl OxyLayerApp {
             .iter()
             .position(|layer| layer.id == id && layer.name != name)
         {
-            self.history.push_snapshot(&self.document);
+            self.checkpoint();
             self.document.layers[index].name = name;
             self.document_changed();
         }
@@ -243,13 +361,11 @@ mod tests {
         assert!(!app.document.layers[0].visible);
         assert!(app.has_unsaved_changes());
 
-        assert!(app.history.undo(&mut app.document));
-        app.history_changed();
+        app.travel_history(false);
         assert_eq!(app.document.layers[0].name, original_name);
         assert!(app.has_unsaved_changes());
 
-        assert!(app.history.undo(&mut app.document));
-        app.history_changed();
+        app.travel_history(false);
         assert!(app.document.layers[0].visible);
         assert!(!app.has_unsaved_changes());
     }

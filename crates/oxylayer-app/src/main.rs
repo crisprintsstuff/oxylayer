@@ -6,40 +6,44 @@ use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
+mod arrange;
+mod inspector;
 mod layer_ui;
 #[cfg(target_os = "macos")]
 mod native_menu;
+mod placement;
 mod project_ui;
 mod view_ui;
 
 use project_ui::{RECENT_PROJECTS_KEY, RECENT_PROJECTS_LIMIT};
-use view_ui::{CanvasZoom, EFFECTS_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
+use view_ui::{CanvasZoom, INSPECTOR_WIDTH, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTool {
+    Arrange,
+    Eyedropper,
     Brush,
     Eraser,
     Effects,
     ColorGrading,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SidebarTab {
-    Effects,
-    ColorAdjustments,
-}
-
 pub struct OxyLayerApp {
     document: Document,
-    history: HistoryManager,
+    history: HistoryManager<Project>,
+    gesture: Option<arrange::Gesture>,
+    editing_control: bool,
+    snapping: bool,
+    new_canvas: Option<placement::CanvasSettings>,
     active_tool: ActiveTool,
-    active_sidebar_tab: SidebarTab,
+    rendered: Option<PixelBuffer>,
     brush_settings: BrushSettings,
     effects: Effects,
     saved_project: Project,
     project_path: Option<PathBuf>,
     recent_projects: Vec<PathBuf>,
     document_dirty: bool,
+    thumbnails: std::collections::HashMap<oxylayer_core::LayerId, egui::TextureHandle>,
     layer_rename: Option<layer_ui::RenameLayer>,
     close_confirmed: bool,
     #[cfg(target_os = "macos")]
@@ -47,7 +51,7 @@ pub struct OxyLayerApp {
 
     // Panels visibility
     show_layers_panel: bool,
-    show_effects_panel: bool,
+    show_inspector: bool,
 
     // Viewport pan & zoom
     zoom: f32,
@@ -92,8 +96,12 @@ impl OxyLayerApp {
         Self {
             document,
             history,
-            active_tool: ActiveTool::Effects,
-            active_sidebar_tab: SidebarTab::Effects,
+            active_tool: ActiveTool::Arrange,
+            gesture: None,
+            editing_control: false,
+            snapping: true,
+            new_canvas: None,
+            rendered: None,
             brush_settings: BrushSettings {
                 size: 28.0,
                 hardness: 0.8,
@@ -108,13 +116,14 @@ impl OxyLayerApp {
             project_path: None,
             recent_projects,
             document_dirty: false,
+            thumbnails: Default::default(),
             layer_rename: None,
             close_confirmed: false,
             #[cfg(target_os = "macos")]
             native_menu: None,
 
             show_layers_panel: true,
-            show_effects_panel: true,
+            show_inspector: true,
 
             zoom: 1.0,
             canvas_zoom: CanvasZoom::Fit,
@@ -145,7 +154,7 @@ impl OxyLayerApp {
             menu.sync(
                 &self.recent_projects,
                 self.show_layers_panel,
-                self.show_effects_panel,
+                self.show_inspector,
             );
         }
     }
@@ -155,8 +164,43 @@ impl OxyLayerApp {
         self.needs_recomposite = true;
     }
 
+    fn snapshot(&self) -> Project {
+        Project {
+            document: self.document.clone(),
+            effects: self.effects.clone(),
+        }
+    }
+
+    fn checkpoint(&mut self) {
+        self.history.push_snapshot(&self.snapshot());
+    }
+
+    // Numeric controls and sliders emit a change per frame during a drag.
+    fn record_control(&mut self, before: &Project, ctx: &egui::Context) {
+        if !self.editing_control {
+            self.history.push_snapshot(before);
+        }
+        self.editing_control = ctx.input(|i| i.pointer.primary_down());
+        self.needs_recomposite = true;
+    }
+
+    fn travel_history(&mut self, redo: bool) {
+        let mut current = self.snapshot();
+        let changed = if redo {
+            self.history.redo(&mut current)
+        } else {
+            self.history.undo(&mut current)
+        };
+        if changed {
+            self.document = current.document;
+            self.layer_rename = None;
+            self.thumbnails.clear();
+            self.effects = current.effects;
+            self.history_changed();
+        }
+    }
+
     fn history_changed(&mut self) {
-        // Layer edits and brush strokes are the document operations in history.
         self.document_dirty = self.document.layers != self.saved_project.document.layers;
         self.needs_recomposite = true;
     }
@@ -170,8 +214,20 @@ impl OxyLayerApp {
             self.status_message = "Select a visible, unlocked raster layer to paint".into();
             return;
         }
+        let layer = self.document.selected_layer().unwrap();
+        let size = arrange::raster_size(layer).unwrap();
+        self.thumbnails.remove(&layer.id);
+        let Some(inverse) = layer.transform.to_inverse_affine2(size.x, size.y) else {
+            return;
+        };
+        let position = inverse.transform_point2(position);
+        if position.min_element() < 0.0 || position.cmpge(size).any() {
+            self.last_mouse_pos = None;
+            self.brush_residual_dist = 0.0;
+            return;
+        }
         if self.last_mouse_pos.is_none() {
-            self.history.push_snapshot(&self.document);
+            self.checkpoint();
         }
         if let Some(buffer) = self
             .document
@@ -249,6 +305,7 @@ impl OxyLayerApp {
         }
         let mut subj_layer = Layer::new_raster("Media Placeholder: Replace", subject_buf);
         subj_layer.opacity = 0.95;
+        doc.selected_layer_id = Some(subj_layer.id);
         doc.layers.push(subj_layer);
 
         // 3. Viewfinder Reticle Layer
@@ -317,13 +374,16 @@ impl OxyLayerApp {
         }
         let focus_layer = Layer::new_raster("Focusing Screen Ring", focus_buf);
         doc.layers.push(focus_layer);
-
-        doc.selected_layer_id = doc.layers.last().map(|l| l.id);
     }
 
     /// Rerenders the document layer composite into an egui TextureHandle
     fn update_texture(&mut self, ctx: &egui::Context) {
-        let composite = self.effects.render(&self.document);
+        let preview = self.gesture.is_some() && ctx.input(|i| i.pointer.primary_down());
+        let composite = if preview {
+            self.effects.render_preview(&self.document, 640)
+        } else {
+            self.effects.render(&self.document)
+        };
 
         let w = composite.width() as usize;
         let h = composite.height() as usize;
@@ -337,40 +397,8 @@ impl OxyLayerApp {
                 Some(ctx.load_texture("canvas_composite", image, egui::TextureOptions::LINEAR));
         }
 
+        self.rendered = Some(composite);
         self.needs_recomposite = false;
-    }
-
-    /// Renders the compact effect toggle
-    fn draw_toggle_switch(ui: &mut egui::Ui, on: &mut bool) -> bool {
-        let desired_size = Vec2::new(38.0, 22.0);
-        let (rect, response) = ui.allocate_exact_size(desired_size, Sense::click());
-        let mut changed = false;
-
-        if response.clicked() {
-            *on = !*on;
-            changed = true;
-        }
-
-        let painter = ui.painter();
-        let bg_color = if *on {
-            Color32::from_rgb(255, 59, 92) // Signature Coral Pink/Red
-        } else {
-            Color32::from_rgb(60, 60, 65)
-        };
-
-        painter.rect_filled(rect, CornerRadius::same(11), bg_color);
-
-        // Thumb circle
-        let thumb_radius = 8.5;
-        let thumb_x = if *on {
-            rect.max.x - 3.0 - thumb_radius
-        } else {
-            rect.min.x + 3.0 + thumb_radius
-        };
-        let thumb_center = Pos2::new(thumb_x, rect.center().y);
-        painter.circle_filled(thumb_center, thumb_radius, Color32::WHITE);
-
-        changed
     }
 }
 
@@ -404,8 +432,12 @@ impl eframe::App for OxyLayerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let in_window_menu = self.use_in_window_menu();
-        if in_window_menu {
-            self.file_shortcuts(&ctx);
+        if self.new_canvas.is_none() && self.layer_rename.is_none() && self.gesture.is_none() {
+            if in_window_menu {
+                self.file_shortcuts(&ctx);
+            }
+            self.import_events(&ctx);
+            self.editor_shortcuts(&ctx);
         }
 
         let mut visuals = egui::Visuals::dark();
@@ -507,18 +539,16 @@ impl eframe::App for OxyLayerApp {
                             .add_enabled(self.history.can_redo(), egui::Button::new("↷"))
                             .on_hover_text("Redo")
                             .clicked()
-                            && self.history.redo(&mut self.document)
                         {
-                            self.history_changed();
+                            self.travel_history(true);
                             ctx.request_repaint();
                         }
                         if ui
                             .add_enabled(self.history.can_undo(), egui::Button::new("↶"))
                             .on_hover_text("Undo")
                             .clicked()
-                            && self.history.undo(&mut self.document)
                         {
-                            self.history_changed();
+                            self.travel_history(false);
                             ctx.request_repaint();
                         }
                     });
@@ -624,6 +654,11 @@ impl eframe::App for OxyLayerApp {
                     }
                 }
 
+                // A gesture may stop between motion events. Always restore the
+                // full-resolution canvas on release, even at the same position.
+                if self.gesture.is_some() && !ctx.input(|i| i.pointer.primary_down()) {
+                    self.needs_recomposite = true;
+                }
                 // Recomposite document if needed
                 if self.needs_recomposite || self.canvas_texture.is_none() {
                     self.update_texture(&ctx);
@@ -647,6 +682,7 @@ impl eframe::App for OxyLayerApp {
                     StrokeKind::Inside,
                 );
 
+                self.arrange_canvas(&response, &painter, canvas_rect);
                 let paint_tool = matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser);
                 let dragging = response.dragged_by(egui::PointerButton::Primary);
                 let paint_input = dragging || response.clicked_by(egui::PointerButton::Primary);
@@ -662,6 +698,7 @@ impl eframe::App for OxyLayerApp {
                         ));
                     }
                 }
+                self.paint_cursor(&response, &painter, canvas_rect);
                 if !dragging {
                     self.last_mouse_pos = None;
                     self.brush_residual_dist = 0.0;
@@ -678,7 +715,7 @@ impl eframe::App for OxyLayerApp {
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 160.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 240.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
@@ -715,28 +752,14 @@ impl eframe::App for OxyLayerApp {
 
                         if ui.add(btn).on_hover_text(label).clicked() {
                             ctx.request_repaint();
-                            self.active_tool = tool;
-                            match tool {
-                                ActiveTool::Effects => {
-                                    self.show_effects_panel = true;
-                                    self.active_sidebar_tab = SidebarTab::Effects;
-                                }
-                                ActiveTool::ColorGrading => {
-                                    self.show_effects_panel = true;
-                                    self.active_sidebar_tab = SidebarTab::ColorAdjustments;
-                                }
-                                ActiveTool::Brush => {
-                                    self.brush_settings.is_eraser = false;
-                                }
-                                ActiveTool::Eraser => {
-                                    self.brush_settings.is_eraser = true;
-                                }
-                            }
+                            self.choose_tool(tool);
                         }
                     };
 
-                    tool_icon(ActiveTool::Brush, "🖌", "Brush");
-                    tool_icon(ActiveTool::Eraser, "⌫", "Eraser");
+                    tool_icon(ActiveTool::Arrange, "✥", "Arrange (V)");
+                    tool_icon(ActiveTool::Brush, "🖌", "Brush (B)");
+                    tool_icon(ActiveTool::Eraser, "⌫", "Eraser (E)");
+                    tool_icon(ActiveTool::Eyedropper, "◩", "Eyedropper (I)");
                     tool_icon(ActiveTool::Effects, "✻", "Effects");
                     tool_icon(ActiveTool::ColorGrading, "◐", "Color Adjustments");
                 });
@@ -744,363 +767,11 @@ impl eframe::App for OxyLayerApp {
 
         self.layers_panel(ui, total_rect);
 
-        // 6. Effects and color controls
-        if self.show_effects_panel {
-            let effects_panel_height = (total_rect.height() - 32.0).clamp(110.0, 580.0);
-            let effects_panel_rect = Rect::from_min_size(
-                Pos2::new(
-                    total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN - EFFECTS_WIDTH - 12.0,
-                    total_rect.min.y + 16.0,
-                ),
-                Vec2::new(EFFECTS_WIDTH, effects_panel_height),
-            );
-
-            let mut effects_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt("effects_panel")
-                    .max_rect(effects_panel_rect),
-            );
-            egui::Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 235))
-                .corner_radius(CornerRadius::same(18))
-                .stroke(Stroke::new(
-                    1.0,
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 20),
-                ))
-                .inner_margin(14.0)
-                .show(&mut effects_ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let title = match self.active_sidebar_tab {
-                            SidebarTab::Effects => "Effects",
-                            SidebarTab::ColorAdjustments => "Color",
-                        };
-                        ui.label(
-                            egui::RichText::new(title)
-                                .size(15.0)
-                                .strong()
-                                .color(Color32::from_rgb(240, 240, 245)),
-                        );
-
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .button(
-                                    egui::RichText::new("✕")
-                                        .size(12.0)
-                                        .color(Color32::from_rgb(160, 160, 170)),
-                                )
-                                .clicked()
-                            {
-                                self.show_effects_panel = false;
-                            }
-                        });
-                    });
-
-                    ui.add_space(8.0);
-
-                    let scroll = egui::ScrollArea::vertical()
-                        .max_height((effects_panel_height - 64.0).max(24.0));
-                    scroll.show(ui, |ui| {
-                        ui.spacing_mut().item_spacing = Vec2::new(0.0, 10.0);
-
-                        // Vignette
-                        egui::Frame::new()
-                            .fill(Color32::from_rgba_unmultiplied(38, 39, 45, 180))
-                            .corner_radius(CornerRadius::same(14))
-                            .inner_margin(12.0)
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new("Vignette")
-                                            .size(14.0)
-                                            .strong()
-                                            .color(Color32::from_rgb(240, 240, 245)),
-                                    );
-
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if Self::draw_toggle_switch(
-                                                ui,
-                                                &mut self.effects.vignette_enabled,
-                                            ) {
-                                                self.needs_recomposite = true;
-                                            }
-                                        },
-                                    );
-                                });
-
-                                if self.effects.vignette_enabled {
-                                    ui.add_space(8.0);
-
-                                    // Radius Slider
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new("Radius")
-                                                .size(12.5)
-                                                .color(Color32::from_rgb(190, 190, 200)),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.label(format!(
-                                                    "{:.0}%",
-                                                    self.effects.vignette_radius * 100.0
-                                                ));
-                                            },
-                                        );
-                                    });
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.effects.vignette_radius,
-                                                0.0..=1.0,
-                                            )
-                                            .show_value(false),
-                                        )
-                                        .changed()
-                                    {
-                                        self.needs_recomposite = true;
-                                    }
-
-                                    ui.add_space(4.0);
-
-                                    // Intensity Slider
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new("Intensity")
-                                                .size(12.5)
-                                                .color(Color32::from_rgb(190, 190, 200)),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.label(format!(
-                                                    "{:.0}%",
-                                                    self.effects.vignette_intensity * 100.0
-                                                ));
-                                            },
-                                        );
-                                    });
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.effects.vignette_intensity,
-                                                0.0..=1.0,
-                                            )
-                                            .show_value(false),
-                                        )
-                                        .changed()
-                                    {
-                                        self.needs_recomposite = true;
-                                    }
-
-                                    ui.add_space(4.0);
-
-                                    // Falloff Slider
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new("Falloff")
-                                                .size(12.5)
-                                                .color(Color32::from_rgb(190, 190, 200)),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.label(format!(
-                                                    "{:.0}%",
-                                                    self.effects.vignette_falloff * 100.0
-                                                ));
-                                            },
-                                        );
-                                    });
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.effects.vignette_falloff,
-                                                0.0..=1.0,
-                                            )
-                                            .show_value(false),
-                                        )
-                                        .changed()
-                                    {
-                                        self.needs_recomposite = true;
-                                    }
-                                }
-                            });
-
-                        // Focus blur
-                        egui::Frame::new()
-                            .fill(Color32::from_rgba_unmultiplied(38, 39, 45, 180))
-                            .corner_radius(CornerRadius::same(14))
-                            .inner_margin(12.0)
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        egui::RichText::new("Focus")
-                                            .size(14.0)
-                                            .strong()
-                                            .color(Color32::from_rgb(240, 240, 245)),
-                                    );
-
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            if Self::draw_toggle_switch(
-                                                ui,
-                                                &mut self.effects.focus_enabled,
-                                            ) {
-                                                self.needs_recomposite = true;
-                                            }
-                                        },
-                                    );
-                                });
-
-                                if self.effects.focus_enabled {
-                                    ui.add_space(8.0);
-
-                                    // Blur Slider
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new("Blur")
-                                                .size(12.5)
-                                                .color(Color32::from_rgb(190, 190, 200)),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.label(format!(
-                                                    "{:.1} px",
-                                                    self.effects.focus_blur
-                                                ));
-                                            },
-                                        );
-                                    });
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.effects.focus_blur,
-                                                0.0..=20.0,
-                                            )
-                                            .show_value(false),
-                                        )
-                                        .changed()
-                                    {
-                                        self.needs_recomposite = true;
-                                    }
-
-                                    ui.add_space(4.0);
-
-                                    // Transition Slider
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            egui::RichText::new("Transition")
-                                                .size(12.5)
-                                                .color(Color32::from_rgb(190, 190, 200)),
-                                        );
-                                        ui.with_layout(
-                                            egui::Layout::right_to_left(egui::Align::Center),
-                                            |ui| {
-                                                ui.label(format!(
-                                                    "{:.0}%",
-                                                    self.effects.focus_transition * 100.0
-                                                ));
-                                            },
-                                        );
-                                    });
-                                    if ui
-                                        .add(
-                                            egui::Slider::new(
-                                                &mut self.effects.focus_transition,
-                                                0.0..=1.0,
-                                            )
-                                            .show_value(false),
-                                        )
-                                        .changed()
-                                    {
-                                        self.needs_recomposite = true;
-                                    }
-                                }
-                            });
-
-                        // EFFECT BLOCK 3: COLOR ADJUSTMENTS (If Color Grading tab active)
-                        if self.active_sidebar_tab == SidebarTab::ColorAdjustments {
-                            egui::Frame::new()
-                                .fill(Color32::from_rgba_unmultiplied(38, 39, 45, 180))
-                                .corner_radius(CornerRadius::same(14))
-                                .inner_margin(12.0)
-                                .show(ui, |ui| {
-                                    ui.label(
-                                        egui::RichText::new("Color Adjustments")
-                                            .size(14.0)
-                                            .strong()
-                                            .color(Color32::from_rgb(240, 240, 245)),
-                                    );
-                                    ui.add_space(6.0);
-
-                                    let mut changed = false;
-
-                                    ui.horizontal(|ui| {
-                                        ui.label("Exposure:");
-                                        changed |= ui
-                                            .add(
-                                                egui::Slider::new(
-                                                    &mut self.effects.color_adjustments.exposure,
-                                                    -3.0..=3.0,
-                                                )
-                                                .suffix(" EV"),
-                                            )
-                                            .changed();
-                                    });
-
-                                    ui.horizontal(|ui| {
-                                        ui.label("Brightness:");
-                                        changed |= ui
-                                            .add(egui::Slider::new(
-                                                &mut self.effects.color_adjustments.brightness,
-                                                -0.8..=0.8,
-                                            ))
-                                            .changed();
-                                    });
-
-                                    ui.horizontal(|ui| {
-                                        ui.label("Contrast:");
-                                        changed |= ui
-                                            .add(egui::Slider::new(
-                                                &mut self.effects.color_adjustments.contrast,
-                                                -0.8..=0.8,
-                                            ))
-                                            .changed();
-                                    });
-
-                                    ui.horizontal(|ui| {
-                                        ui.label("Saturation:");
-                                        changed |= ui
-                                            .add(egui::Slider::new(
-                                                &mut self.effects.color_adjustments.saturation,
-                                                -1.0..=1.0,
-                                            ))
-                                            .changed();
-                                    });
-
-                                    ui.horizontal(|ui| {
-                                        ui.label("Temperature:");
-                                        changed |= ui
-                                            .add(egui::Slider::new(
-                                                &mut self.effects.color_adjustments.temperature,
-                                                -1.0..=1.0,
-                                            ))
-                                            .changed();
-                                    });
-
-                                    if changed {
-                                        self.needs_recomposite = true;
-                                    }
-                                });
-                        }
-                    });
-                });
+        self.inspector(ui, total_rect);
+        if !ctx.input(|i| i.pointer.primary_down()) {
+            self.editing_control = false;
         }
-        self.rename_layer_dialog(&ctx);
+        self.canvas_dialog(&ctx);
         if self.needs_recomposite {
             ctx.request_repaint();
         }

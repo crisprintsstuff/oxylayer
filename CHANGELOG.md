@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add Arrange with on-canvas selection, proportional resize, rotation, snapping, nudging, numeric transforms, alignment and flips.
+- Place, drop or paste an image as a new layer, replace an existing image in place, or create a canvas with custom dimensions and background.
+- Add layer previews, inline rename, drag reordering, lock, duplicate, delete, blend modes and opacity.
+- Show controls for the active tool in the Inspector. Add brush color, hardness, flow, cursor preview, eyedropper and keyboard shortcuts. Map brush input into transformed layers.
+- Include effects in undo and redo. Share unchanged raster data across history snapshots and render a smaller preview while arranging large canvases.
+- Correct flipped image edges and interpolation around transparent pixels. Existing OXY1 projects remain editable.
+
 ## 0.1.1
 
 - Add a per-user Windows setup executable with Start menu and optional desktop shortcuts.
