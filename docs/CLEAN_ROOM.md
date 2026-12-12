@@ -71,3 +71,7 @@ Adjustment layers reuse the Rust color and filter stack. The compositor filters 
 ## Workspace
 
 The tool strip uses original icons drawn in Rust with egui lines, curves and simple geometric shapes. The editor draws them at the current display scale without loading an external icon set.
+
+## Freehand brush strokes
+
+The public behavior reports in [PhotoCraft issue 2138](https://github.com/storytold/photocraft/issues/2138) and [PR 23767](https://github.com/storytold/photocraft/pull/23767) motivated separate controls for curve interpolation, stabilization and catch-up. OxyLayer uses original Rust code with cubic Hermite interpolation, unit tangent bisectors and its own stabilization response. The implementation uses no external brush code, calibration tables, artwork or input recordings. Tests generate circles, waves, spirals, zigzags and simulated pressure locally.

@@ -144,6 +144,15 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
+## Brush and Eraser smoothing (development build)
+
+Press **B** for Brush or **E** for Eraser. Try drawing a quick circle with **Smoothing** on and **Stabilize** at 0%. Turn Smoothing off and draw the same circle to compare the straight segments between input positions.
+
+- **Smoothing** starts on. It uses the next position to round curves and keeps sharp turns. A pause or release completes the last segment.
+- Increase **Stabilize** to damp hand movement. Higher values make the brush trail the pointer. **Catch up while paused** lets the brush follow a stationary pointer. **Finish at cursor on release** extends the stroke to the final position. Turn either off to keep the corresponding lag.
+- Under **Pen pressure**, enable **Size**, **Opacity** or **Flow** independently. Pressure requires the device and platform to provide force data. A mouse or device without force data uses the slider values.
+- The editor remembers these settings locally. They apply to Brush and Eraser on images and masks. Undo removes one gesture. Clone Stamp, Healing Brush and Spot Repair keep their direct input.
+
 ## Retouch
 
 Choose **Retouch** (✚) and a visible, unlocked image layer. To keep the original untouched, add a blank layer above it with **+** and turn on **Sample visible layers**. Hide that layer to compare your changes.

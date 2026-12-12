@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
-use oxylayer_brush::{BrushEngine, BrushSettings};
+use oxylayer_brush::{BrushSettings, StrokeOptions};
 use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
@@ -16,6 +16,7 @@ mod layer_ui;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod organization;
+mod painting;
 mod placement;
 mod preview;
 mod project_ui;
@@ -87,9 +88,9 @@ pub struct OxyLayerApp {
     zoom: f32,
     canvas_zoom: CanvasZoom,
     pan: Vec2,
-    last_mouse_pos: Option<glam::Vec2>,
-    brush_residual_dist: f32,
-    stroke_recorded: bool,
+    stroke_options: StrokeOptions,
+    painting: Option<painting::Gesture>,
+    paint_exclusions: [Rect; 3],
 
     // Render cache
     previews: preview::Preview,
@@ -177,9 +178,11 @@ impl OxyLayerApp {
             canvas_zoom: CanvasZoom::Fit,
             pan: Vec2::ZERO,
             retouch: Default::default(),
-            last_mouse_pos: None,
-            brush_residual_dist: 0.0,
-            stroke_recorded: false,
+            stroke_options: storage
+                .and_then(|s| eframe::get_value(s, "stroke_options"))
+                .unwrap_or_default(),
+            painting: None,
+            paint_exclusions: [Rect::NOTHING; 3],
 
             canvas_texture: None,
             previews: Default::default(),
@@ -254,6 +257,7 @@ impl OxyLayerApp {
     }
 
     fn travel_history(&mut self, redo: bool) {
+        self.painting = None;
         self.design.cancel();
         let mut current = self.snapshot();
         let changed = if redo {
@@ -285,88 +289,6 @@ impl OxyLayerApp {
             || self.document.height != saved.height
             || self.document.layers != saved.layers;
         self.needs_recomposite = true;
-    }
-
-    fn paint_at(&mut self, position: glam::Vec2) {
-        let can_paint = self.document.selected_layer().is_some_and(|layer| {
-            self.document
-                .state(layer.id)
-                .is_some_and(|s| s.visible && !s.locked)
-                && self.select.can_paint(layer)
-        });
-        if !can_paint {
-            self.status_message = "Select a visible, unlocked image or mask to paint".into();
-            return;
-        }
-        let layer = self.document.selected_layer().unwrap();
-        let size = layer.transform_size().unwrap();
-        let forward = layer.transform.to_affine2(size.x, size.y);
-        let id = layer.id;
-        let painting_mask = self.select.editing == Some(id);
-        let Some(inverse) = layer.transform.to_inverse_affine2(size.x, size.y) else {
-            return;
-        };
-        let position = inverse.transform_point2(position);
-        if position.min_element() < 0.0 || position.cmpge(size).any() {
-            self.last_mouse_pos = None;
-            self.brush_residual_dist = 0.0;
-            return;
-        }
-        if self.last_mouse_pos.is_none() {
-            self.stroke_recorded = false;
-        }
-        // A stroke can begin outside the selection. Preserve redo and the clean
-        // indicator until the first dab that actually changes a pixel.
-        let before = (!self.stroke_recorded).then(|| self.snapshot());
-        let mut settings = self.brush_settings.clone();
-        if painting_mask {
-            settings.color = Rgba8::WHITE;
-        }
-        let selection = self.select.pixels.as_ref();
-        let coverage = |local| {
-            selection.map_or(1., |s| {
-                s.sample(forward.transform_point2(local)) as f32 / 255.
-            })
-        };
-        if let Some(buffer) = self
-            .document
-            .selected_layer_mut()
-            .and_then(|l| select::paint_target(l, self.select.editing))
-        {
-            let changed = if let Some(previous) = self.last_mouse_pos {
-                BrushEngine::segment_with_coverage(
-                    buffer,
-                    previous,
-                    position,
-                    &settings,
-                    &mut self.brush_residual_dist,
-                    coverage,
-                )
-            } else {
-                BrushEngine::stamp_with_coverage(buffer, position, &settings, coverage)
-            };
-            self.last_mouse_pos = Some(position);
-            if changed {
-                if let Some(before) = before {
-                    self.history.push_named(
-                        &before,
-                        if settings.is_eraser {
-                            "Erase"
-                        } else {
-                            "Brush stroke"
-                        },
-                    );
-                    self.stroke_recorded = true;
-                    self.status_message = "Ready".into();
-                }
-                if painting_mask {
-                    self.mask_previews.remove(&id);
-                } else {
-                    self.thumbnails.remove(&id);
-                }
-                self.document_changed();
-            }
-        }
     }
 
     fn use_in_window_menu(&self) -> bool {
@@ -532,6 +454,7 @@ impl OxyLayerApp {
 
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "stroke_options", &self.stroke_options);
         eframe::set_value(storage, "panel_widths", &self.panel_widths);
         eframe::set_value(storage, "gpu_arrange", &self.previews.enabled);
         eframe::set_value(storage, "favorite_fonts", &self.favorite_fonts);
@@ -733,6 +656,8 @@ impl eframe::App for OxyLayerApp {
                 let canvas_rect =
                     Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
 
+                self.paint_canvas(&response, canvas_rect);
+
                 // Checkerboard pattern
                 let painter = ui.painter_at(viewport_rect);
                 let checker_size = 14.0;
@@ -825,39 +750,10 @@ impl eframe::App for OxyLayerApp {
                 }
                 self.design_canvas(&response, &painter, canvas_rect);
                 self.arrange_canvas(&response, &painter, canvas_rect);
-                let paint_tool = matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser);
-                let dragging = response.dragged_by(egui::PointerButton::Primary);
-                let paint_input = dragging || response.clicked_by(egui::PointerButton::Primary);
-                if paint_tool && paint_input && !ui.input(|input| input.key_down(egui::Key::Space))
-                {
-                    let zoom = self.zoom;
-                    let world = |pos: Pos2| {
-                        let p = (pos - canvas_rect.min) / zoom;
-                        glam::vec2(p.x, p.y)
-                    };
-                    // The first drag event can be several brush widths away
-                    // from the press, particularly on a complex masked stack.
-                    if response.drag_started_by(egui::PointerButton::Primary) {
-                        if let Some(origin) = ctx
-                            .input(|i| i.pointer.press_origin())
-                            .filter(|p| canvas_rect.contains(*p))
-                        {
-                            self.paint_at(world(origin));
-                        }
-                    }
-                    if let Some(pos) = response.hover_pos().filter(|p| canvas_rect.contains(*p)) {
-                        self.paint_at(world(pos));
-                    }
-                }
                 if self.active_tool == ActiveTool::Retouch {
                     self.retouch_canvas(&response, &painter, canvas_rect);
                 }
                 self.paint_cursor(&response, &painter, canvas_rect);
-                if !dragging {
-                    self.last_mouse_pos = None;
-                    self.brush_residual_dist = 0.0;
-                }
-
                 viewport_rect
             });
 
@@ -871,6 +767,7 @@ impl eframe::App for OxyLayerApp {
             Vec2::new(TOOL_STRIP_WIDTH, 482.0),
         );
 
+        self.paint_exclusions = [Rect::NOTHING, Rect::NOTHING, tool_strip_rect];
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
         egui::Frame::new()
             .fill(Color32::from_rgba_unmultiplied(26, 27, 31, 235))

@@ -725,6 +725,7 @@ impl OxyLayerApp {
                     }
                 }
             });
+        self.paint_exclusions[0] = frame.response.rect.expand(6.);
         crate::workspace::resize(
             ui,
             frame.response.rect,
