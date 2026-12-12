@@ -4,14 +4,14 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Retouch, adjustment layers, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups, clipping masks, the Pen tool and SVG support are in the development build. The packaged 0.1.1 release predates these changes.
+OxyLayer 0.2.0 adds adjustment layers, masks, retouching, editable type and vector paths, SVG and EPS import, and a resizable workspace. Use **Save As** to keep a copy of older projects. Earlier versions may skip group settings or fail to read newer layer types.
 
-- [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
+- [Release notes](docs/releases/v0.2.0.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
 
 ## Download
 
-Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). Starting with 0.1.1, each release includes these packages and `SHA256SUMS.txt`.
+Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.2.0 release includes these packages and `SHA256SUMS.txt`.
 
 | Platform | Packages |
 | --- | --- |
@@ -20,7 +20,7 @@ Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/
 | Linux x86-64 | Extract the portable tarball and run `oxylayer`, or install the Flatpak bundle. |
 
 ```sh
-flatpak install --user ./OxyLayer-0.1.1-linux-x86_64.flatpak
+flatpak install --user ./OxyLayer-0.2.0-linux-x86_64.flatpak
 flatpak run io.github.crisprintsstuff.OxyLayer
 ```
 
