@@ -6,6 +6,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+uuid.workspace = true
 oxylayer-core = { path = "../oxylayer-core" }
 oxylayer-filter = { path = "../oxylayer-filter" }
 oxylayer-brush = { path = "../oxylayer-brush" }

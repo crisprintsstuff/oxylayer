@@ -1,10 +1,10 @@
 # OxyLayer
 
-OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, written in Rust. Place photos, arrange layers directly on the canvas, paint, and save your work as an editable `.oxy` project or export a PNG.
+OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, written in Rust. Place photos, arrange layers directly on the canvas, paint, and save your work as an editable `.oxy` project or export a flattened PNG, JPEG or WebP.
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Adjust & Enhance and Design & Typography are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery and EPS import are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -29,10 +29,31 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 ## Quick start
 
 1. In the Viewfinder sample, choose **Replace…** to put your own image in the selected placeholder. The frame and ring stay above it. To start from scratch, use **File → New** for a transparent or solid canvas, or **File → Open** for an existing image or project.
-2. Choose **File → Place Image…**, drop a file, or paste a clipboard image to add it above the selected layer. OxyLayer supports PNG, JPEG, WebP, TIFF and BMP files.
+2. Choose **File → Place Image…**, drop a file, or paste a clipboard image to add it above the selected layer. OxyLayer supports PNG, JPEG, WebP, TIFF and BMP files, plus the EPS formats described below.
 3. Use **Arrange** to drag the artwork, resize with any square handle or rotate with the round handle. The inspector offers precise position, proportional size, rotation, flips and alignment. The original pixels stay intact as you arrange.
-4. Add a layer with **+**, switch to **Brush** and choose a color, or sample from the rendered canvas with **Eyedropper**. Brush size is measured in layer pixels.
-5. **Save As** preserves layers and effects in an `.oxy` project. **Export PNG** renders the full canvas without selection handles.
+4. Add a layer with **+** in Layers, switch to **Brush** and choose a color, or sample from the rendered canvas with **Eyedropper**. Brush size is measured in layer pixels.
+5. **Save As** preserves layers and effects in an `.oxy` project. **Export…** renders the canvas without selection handles.
+
+## Documents, recovery and export
+
+**New** and **Open** each add a tab. Opening the same project again brings its tab forward. Drop an `.oxy` file to open a project or drop an image to place it in the active document. Each tab keeps its own view, selection and undo history. Choose **History** to jump between up to 50 edits. Editing from an earlier step replaces the redo entries.
+
+| Recover a project | Export a copy |
+| --- | --- |
+| ![A recovered version of the Alpine project in a separate tab](docs/images/recovery.png) | ![JPEG export with scale, quality and background controls](docs/images/export.png) |
+
+A dot marks unsaved changes. Every 30 seconds, OxyLayer checks open tabs and writes changed projects to the local app data folder under `recovery`. After an interruption, the last completed copies reopen as **Recovered** tabs. Use **Save As** to keep one. The original files stay untouched. Recovery preserves project contents only. Temporary selections, undo history and edits made since the last copy are lost after a crash. Saving or discarding a project removes its recovery copy.
+
+Use **Export…** to choose PNG, JPEG or lossless WebP and preview the output dimensions. Scale resamples the rendered canvas from 1% to 400%, up to 100 megapixels and 32,768 pixels per side. PNG and WebP can keep transparency or use a solid background. JPEG always uses a background and offers a quality slider.
+
+## Import EPS
+
+Use **Open**, **Place Image…**, **Replace…** or drag an `.eps` or `.epsi` file into the editor. The status bar identifies the source. OxyLayer imports one raster layer. Text, paths and Illustrator layers in the EPS are flattened.
+
+- An embedded TIFF or grayscale EPSI preview supplies the pixels at its own resolution. A low-resolution or dithered preview will look the same in OxyLayer.
+- Without a preview, OxyLayer can rasterize simple drawings with a numeric bounding box, straight lines, cubic curves, arcs, rectangles, RGB or grayscale fills, strokes and basic transforms. It uses one pixel per PostScript point.
+- The reader never runs PostScript programs. Complex drawings with procedures, fonts or embedded images need a supported preview. For higher fidelity, export a full-resolution PNG from the source application.
+- EPS input is limited to 128 MiB, with a 2 MiB limit for the simple drawing reader. Raster dimensions are limited to 16,384 pixels per side and 33,554,432 pixels total. The display may impose a smaller texture limit.
 
 ## Select, mask and crop
 
@@ -58,7 +79,7 @@ Select an unlocked image layer and open **Color Adjustments**. Start with exposu
 
 Layer color adjustments and effects run before the layer mask, transform and blend. Canvas vignette and focus run after compositing, followed by canvas color adjustments and the canvas stack. A slider drag previews at reduced resolution on large images and counts as one undo step.
 
-Save an **.oxy** project to keep the original pixels and editable settings. Older OXY1 projects open with their existing canvas effects. Older builds may discard new settings if they resave the file. **Export PNG** uses the full-resolution result.
+Save an **.oxy** project to keep the original pixels and editable settings. Older OXY1 projects open with their existing canvas effects. Older builds may discard new settings if they resave the file. **Export…** uses the full-resolution result before scaling.
 
 ## Design & Typography
 
@@ -83,6 +104,7 @@ Save as **.oxy** to keep live text, shape geometry and styling. Open these proje
 | --- | --- | --- |
 | New | Ctrl+N | Command+N |
 | Open | Ctrl+O | Command+O |
+| Close tab | Ctrl+W | Command+W |
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
 | Paste image | Ctrl+V | Command+V |
 | Arrange / Brush / Eraser / Eyedropper | V / B / E / I | V / B / E / I |
@@ -99,7 +121,7 @@ Save as **.oxy** to keep live text, shape geometry and styling. Open these proje
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Command+Z / Command+Shift+Z |
 | Save | Ctrl+S | Command+S |
 | Save As | Ctrl+Shift+S | Command+Shift+S |
-| Export PNG | Ctrl+E | Command+E |
+| Export | Ctrl+E | Command+E |
 | Pan canvas | Space+drag or middle-button drag | Space+drag or middle-button drag |
 | Zoom canvas | Scroll wheel | Scroll wheel |
 

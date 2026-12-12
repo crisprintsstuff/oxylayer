@@ -61,22 +61,20 @@ impl OxyLayerApp {
             .inner
         });
         if response.inner {
-            if self.can_leave_project() {
-                let [r, g, b] = settings.color;
-                let color = if settings.transparent {
-                    Rgba8::TRANSPARENT
-                } else {
-                    Rgba8::new(r, g, b, 255)
-                };
-                self.replace_project(
-                    Project::from_image(
-                        "Untitled",
-                        PixelBuffer::filled(settings.width, settings.height, color),
-                    ),
-                    None,
-                );
-                self.status_message = "New canvas".into();
-            }
+            let [r, g, b] = settings.color;
+            let color = if settings.transparent {
+                Rgba8::TRANSPARENT
+            } else {
+                Rgba8::new(r, g, b, 255)
+            };
+            self.open_tab(
+                Project::from_image(
+                    "Untitled",
+                    PixelBuffer::filled(settings.width, settings.height, color),
+                ),
+                None,
+            );
+            self.status_message = "New canvas".into();
         } else if !response.should_close() {
             self.new_canvas = Some(settings);
         }
@@ -87,7 +85,9 @@ impl OxyLayerApp {
             .file_dialog()
             .add_filter(
                 "Images",
-                &["png", "jpg", "jpeg", "tiff", "tif", "bmp", "webp"],
+                &[
+                    "png", "jpg", "jpeg", "tiff", "tif", "bmp", "eps", "epsi", "webp",
+                ],
             )
             .pick_file()
         {
@@ -96,12 +96,17 @@ impl OxyLayerApp {
     }
 
     fn place_path(&mut self, path: &Path, replace: bool) {
-        match ImageCodec::load_image(path) {
-            Ok(buffer) => self.place_image(
-                path.file_stem().and_then(|s| s.to_str()).unwrap_or("Image"),
-                buffer,
-                replace,
-            ),
+        match ImageCodec::import_image(path) {
+            Ok((buffer, source)) => {
+                self.place_image(
+                    path.file_stem().and_then(|s| s.to_str()).unwrap_or("Image"),
+                    buffer,
+                    replace,
+                );
+                if let Some(kind) = source.filter(|_| self.status_message.starts_with("Placed ")) {
+                    self.status_message = format!("Placed {kind} as a raster layer");
+                }
+            }
             Err(err) => self.status_message = format!("Could not place {}. {err}", path.display()),
         }
     }
@@ -114,7 +119,14 @@ impl OxyLayerApp {
                 .map(|f| f.path().to_owned())
                 .collect::<Vec<_>>()
         }) {
-            self.place_path(&path, false);
+            if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("oxy"))
+            {
+                self.open_document(&path, ctx);
+            } else {
+                self.place_path(&path, false);
+            }
         }
         if ctx.egui_wants_keyboard_input() {
             return;
@@ -167,7 +179,11 @@ impl OxyLayerApp {
         }
         t.scale *= scale;
         t.translation = center - size * 0.5;
-        self.checkpoint();
+        self.checkpoint(if replace {
+            "Replace image"
+        } else {
+            "Place image"
+        });
         if replace {
             let l = self.document.selected_layer_mut().unwrap();
             if let Some(mask) = &mut l.mask {
@@ -231,7 +247,7 @@ mod tests {
         app.open_path(&path, 4096);
         assert_eq!(app.snapshot(), expected);
         let png = dir.path().join("viewfinder.png");
-        app.export_png(&png);
+        app.export_image(&Default::default(), &png);
         assert_eq!(
             ImageCodec::load_image(&png).unwrap(),
             expected.effects.render(&expected.document)
@@ -262,7 +278,7 @@ mod tests {
                 .get_pixel(2, 3),
             Some(Rgba8::RED)
         );
-        app.checkpoint();
+        app.checkpoint("Edit");
         app.effects.focus_enabled = true;
         app.travel_history(false);
         assert_eq!(app.snapshot(), painted);

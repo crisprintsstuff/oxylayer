@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Work in multiple document tabs with independent selections, views and history. Jump between named undo and redo entries.
+- Save local recovery copies of changed projects every 30 seconds. Reopen recovered work in separate unsaved tabs after an interruption.
+- Export PNG, JPEG and lossless WebP with scale, transparency, background and JPEG quality controls.
+- Open, place or replace an image from EPS or EPSI as a single raster layer using an embedded TIFF or grayscale preview, or a limited set of simple drawing commands.
+
 - Add multiline text layers with Ubuntu Light and Hack Regular, alignment, tracking, line height and size controls. Group typing into a single document undo step.
 - Draw rectangles, rounded rectangles, ellipses and stars. Edit fills, two-color linear gradients, strokes and drop shadows on text and shapes.
 - Arrange, duplicate, apply effects and save editable design layers. Rebuild outlines at the placed scale for previews and flattened PNG export.

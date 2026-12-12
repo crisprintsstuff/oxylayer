@@ -99,7 +99,11 @@ impl OxyLayerApp {
     }
 
     fn insert_design(&mut self, mut layer: Layer, center: Vec2) {
-        self.checkpoint();
+        self.checkpoint(if matches!(layer.kind, LayerKind::Text(_)) {
+            "Add text"
+        } else {
+            "Add shape"
+        });
         layer.transform.translation = (center - layer.size().unwrap() * 0.5).round();
         let index = self
             .document

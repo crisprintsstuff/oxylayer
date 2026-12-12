@@ -15,3 +15,11 @@ the project's MIT or Apache-2.0 licensing.
 The typefaces come from [epaint_default_fonts 0.37.0](https://docs.rs/epaint_default_fonts/0.37.0/epaint_default_fonts/). OxyLayer uses the unmodified Ubuntu Light and Hack Regular font bytes. Their [Ubuntu Font Licence](licenses/Ubuntu.txt) and [Hack license notices](licenses/Hack.txt) are also available under **Font licenses** in the Text inspector.
 
 [HarfRust](https://docs.rs/harfrust/0.12.0/harfrust/) shapes the text. [ttf-parser](https://docs.rs/ttf-parser/0.25.1/ttf_parser/) reads glyph outlines. [tiny-skia](https://docs.rs/tiny-skia/0.11.4/tiny_skia/) renders those outlines and the existing kurbo paths. The mountain artwork in the typography screenshot was generated locally with an original Rust fixture. The title, caption and gradient disc were created in OxyLayer.
+
+## EPS import
+
+- Adobe Systems, *Encapsulated PostScript File Format Specification*, version 3.0, Technical Note 5002. The reader uses the DOS binary header and TIFF section offsets, EPSI hexadecimal preview rows and the bounding box comments.
+- Adobe Systems, *TIFF Revision 6.0*, sections 5 and 8. Indexed TIFF previews use the palette and strip tags. Original two-pixel test data exercises palette lookup and an interleaved alpha sample.
+- Adobe Systems, *PostScript Language Reference*, third edition, chapters 4 and 8. The fallback maps a limited set of literal numeric path and graphics operations to tiny-skia. Original fixtures check the origin and Y direction, saved paths, arcs and rejection of unsupported operators.
+
+The recovery and export screenshots use the original mountain illustration and editable typography described above. No third-party EPS artwork is distributed.

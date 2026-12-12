@@ -50,7 +50,7 @@ fn thumbnail(
 
 impl OxyLayerApp {
     pub(super) fn add_layer(&mut self) {
-        self.checkpoint();
+        self.checkpoint("New layer");
         let buffer = PixelBuffer::new(self.document.width, self.document.height);
         let number = self.document.layer_count() + 1;
         self.document
@@ -88,17 +88,17 @@ impl OxyLayerApp {
                 self.choose_image(true);
             }
             Action::Lock => {
-                self.checkpoint();
+                self.checkpoint(if locked { "Unlock layer" } else { "Lock layer" });
                 self.document.find_layer_mut(id).unwrap().locked = !locked;
                 self.document_changed();
             }
             Action::Duplicate => {
-                self.checkpoint();
+                self.checkpoint("Duplicate layer");
                 self.document.duplicate_layer(id);
                 self.document_changed();
             }
             Action::Delete if !locked => {
-                self.checkpoint();
+                self.checkpoint("Delete layer");
                 self.document.remove_layer(id);
                 self.layer_rename = None;
                 self.thumbnails.remove(&id);
@@ -107,7 +107,7 @@ impl OxyLayerApp {
             }
             Action::Reorder(target) if !locked && target != id => {
                 if let Some(index) = self.document.layers.iter().position(|l| l.id == target) {
-                    self.checkpoint();
+                    self.checkpoint("Reorder layer");
                     let l = self.document.remove_layer(id).unwrap();
                     self.document.layers.insert(index, l);
                     self.document.selected_layer_id = Some(id);
@@ -151,7 +151,7 @@ impl OxyLayerApp {
             });
         });
         if layer.blend_mode != mode || layer.opacity != opacity {
-            self.record_control(&self.snapshot(), ui.ctx());
+            self.record_named_control(&self.snapshot(), ui.ctx(), "Layer opacity / blend");
             let l = self.document.selected_layer_mut().unwrap();
             l.blend_mode = mode;
             l.opacity = opacity;
@@ -408,7 +408,7 @@ impl OxyLayerApp {
     }
     fn toggle_layer_visibility(&mut self, id: LayerId) {
         if let Some(index) = self.document.layers.iter().position(|layer| layer.id == id) {
-            self.checkpoint();
+            self.checkpoint("Layer visibility");
             let layer = &mut self.document.layers[index];
             layer.visible = !layer.visible;
             self.document_changed();
@@ -422,7 +422,7 @@ impl OxyLayerApp {
             .iter()
             .position(|layer| layer.id == id && layer.name != name)
         {
-            self.checkpoint();
+            self.checkpoint("Rename layer");
             self.document.layers[index].name = name;
             self.document_changed();
         }
