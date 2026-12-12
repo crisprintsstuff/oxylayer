@@ -35,13 +35,19 @@ impl ImageCodec {
 
     /// Loads an image file into a PixelBuffer
     pub fn load_image<P: AsRef<Path>>(path: P) -> Result<PixelBuffer, IoError> {
-        if Self::is_eps(path.as_ref()) {
-            return eps::load(path.as_ref());
+        Self::import_image(path.as_ref()).map(|(buffer, _)| buffer)
+    }
+
+    /// Include the EPS source type so the editor can distinguish a preview
+    /// from paths rendered at one pixel per point.
+    pub fn import_image(path: &Path) -> Result<(PixelBuffer, Option<&'static str>), IoError> {
+        if Self::is_eps(path) {
+            return eps::load(path).map(|(buffer, source)| (buffer, Some(source)));
         }
         let img = image::open(path)?.to_rgba8();
         let (width, height) = img.dimensions();
         let raw = img.into_raw();
-        Ok(PixelBuffer::from_raw(width, height, raw).unwrap())
+        Ok((PixelBuffer::from_raw(width, height, raw).unwrap(), None))
     }
 
     /// Saves PixelBuffer as PNG
@@ -60,7 +66,7 @@ impl ImageCodec {
     pub fn save_jpeg<P: AsRef<Path>>(
         buffer: &PixelBuffer,
         path: P,
-        _quality: u8,
+        quality: u8,
     ) -> Result<(), IoError> {
         let w = buffer.width();
         let h = buffer.height();
@@ -68,8 +74,11 @@ impl ImageCodec {
             ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         // Convert to RGB for standard JPEG
         let rgb_img = DynamicImage::ImageRgba8(img).to_rgb8();
-        rgb_img.save_with_format(path, ImageFormat::Jpeg)?;
-        Ok(())
+        write_atomic(path.as_ref(), |file| {
+            image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality.clamp(1, 100))
+                .encode_image(&rgb_img)?;
+            Ok(())
+        })
     }
 
     /// Saves PixelBuffer as WebP
@@ -78,8 +87,10 @@ impl ImageCodec {
         let h = buffer.height();
         let img: ImageBuffer<Rgba<u8>, _> =
             ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
-        img.save_with_format(path, ImageFormat::WebP)?;
-        Ok(())
+        write_atomic(path.as_ref(), |file| {
+            img.write_to(file, ImageFormat::WebP)?;
+            Ok(())
+        })
     }
 }
 

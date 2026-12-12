@@ -15,16 +15,18 @@ pub(super) enum Command {
     Place,
     Save,
     SaveAs,
-    ExportPng,
+    Export,
+    Close,
 }
 
-pub(super) const COMMANDS: [Command; 6] = [
+pub(super) const COMMANDS: [Command; 7] = [
     Command::New,
     Command::Open,
     Command::Place,
     Command::Save,
     Command::SaveAs,
-    Command::ExportPng,
+    Command::Export,
+    Command::Close,
 ];
 
 impl Command {
@@ -35,12 +37,13 @@ impl Command {
             Self::Place => "Place Image…",
             Self::Save => "Save",
             Self::SaveAs => "Save As…",
-            Self::ExportPng => "Export PNG…",
+            Self::Export => "Export…",
+            Self::Close => "Close Tab",
         }
     }
 
     pub(super) fn starts_group(self) -> bool {
-        matches!(self, Self::Save | Self::ExportPng)
+        matches!(self, Self::Save | Self::Export)
     }
 
     pub(super) fn shortcut(self) -> KeyboardShortcut {
@@ -57,7 +60,8 @@ impl Command {
                 modifiers |= Modifiers::SHIFT;
                 Key::S
             }
-            Self::ExportPng => Key::E,
+            Self::Export => Key::E,
+            Self::Close => Key::W,
         };
         KeyboardShortcut::new(modifiers, key)
     }
@@ -102,7 +106,7 @@ impl OxyLayerApp {
                     });
                     if let Some(path) = recent {
                         ui.close();
-                        self.open_with_confirmation(&path, ui.ctx());
+                        self.open_document(&path, ui.ctx());
                     }
                 }
             }
@@ -126,7 +130,7 @@ impl OxyLayerApp {
     pub(super) fn confirm_close(&mut self, ctx: &egui::Context) {
         if !self.close_confirmed
             && ctx.input(|input| input.viewport().close_requested())
-            && self.has_unsaved_changes()
+            && (self.has_unsaved_changes() || self.tabs.others.iter().any(|t| t.dirty()))
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.quit_from_menu(ctx);
@@ -134,7 +138,7 @@ impl OxyLayerApp {
     }
 
     pub(super) fn quit_from_menu(&mut self, ctx: &egui::Context) {
-        if self.can_leave_project() {
+        if self.confirm_all_tabs() {
             self.close_confirmed = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -143,6 +147,7 @@ impl OxyLayerApp {
     pub(super) fn run_file_command(&mut self, command: Command, ctx: &egui::Context) {
         match command {
             Command::New => self.new_canvas = Some(crate::placement::CanvasSettings::default()),
+            Command::Close => self.close_tab(),
             Command::Place => self.choose_image(false),
             Command::Open => {
                 if let Some(path) = self
@@ -156,7 +161,7 @@ impl OxyLayerApp {
                     )
                     .pick_file()
                 {
-                    self.open_with_confirmation(&path, ctx);
+                    self.open_document(&path, ctx);
                 }
             }
             Command::Save => {
@@ -167,11 +172,7 @@ impl OxyLayerApp {
                     self.save_path(&path);
                 }
             }
-            Command::ExportPng => {
-                if let Some(path) = self.choose_save_path("PNG image", "png") {
-                    self.export_png(&path);
-                }
-            }
+            Command::Export => self.export = Some(Default::default()),
         }
     }
 
@@ -183,7 +184,7 @@ impl OxyLayerApp {
         }
     }
 
-    fn choose_save_path(&mut self, label: &str, extension: &str) -> Option<PathBuf> {
+    pub(super) fn choose_save_path(&mut self, label: &str, extension: &str) -> Option<PathBuf> {
         let path = self
             .file_dialog()
             .add_filter(label, &[extension])
@@ -191,7 +192,8 @@ impl OxyLayerApp {
             .save_file()?;
 
         if path.extension().is_some() {
-            if is_extension(&path, extension) {
+            if is_extension(&path, extension) || (extension == "jpg" && is_extension(&path, "jpeg"))
+            {
                 return Some(path);
             }
             self.status_message = format!("Choose a .{extension} filename");
@@ -221,7 +223,7 @@ impl OxyLayerApp {
     }
 
     pub(super) fn has_unsaved_changes(&self) -> bool {
-        self.document_dirty || self.effects != self.saved_project.effects
+        self.backup.recovered || self.document_dirty || self.effects != self.saved_project.effects
     }
 
     pub(super) fn can_leave_project(&mut self) -> bool {
@@ -253,11 +255,8 @@ impl OxyLayerApp {
         path.is_some_and(|path| self.save_path(&path))
     }
 
-    pub(super) fn open_with_confirmation(&mut self, path: &Path, ctx: &egui::Context) {
-        if self.can_leave_project() {
-            let max_size = ctx.input(|input| input.max_texture_side);
-            self.open_path(path, max_size);
-        }
+    pub(super) fn open_document(&mut self, path: &Path, ctx: &egui::Context) {
+        self.open_path(path, ctx.input(|input| input.max_texture_side));
     }
 
     fn remember_project(&mut self, path: &Path) {
@@ -272,10 +271,15 @@ impl OxyLayerApp {
 
     pub(super) fn open_path(&mut self, path: &Path, max_size: usize) {
         let is_project = is_extension(path, "oxy");
+        if is_project && self.focus_open_project(path) {
+            return;
+        }
+        let mut source = None;
         let project = if is_project {
             ProjectFile::load_project(path)
         } else {
-            ImageCodec::load_image(path).map(|buffer| {
+            ImageCodec::import_image(path).map(|(buffer, kind)| {
+                source = kind;
                 let title = path
                     .file_stem()
                     .and_then(|name| name.to_str())
@@ -285,12 +289,12 @@ impl OxyLayerApp {
         };
         match project {
             Ok(project) if renderable(&project.document, max_size) => {
-                self.replace_project(project, is_project.then(|| path.to_owned()));
+                self.open_tab(project, is_project.then(|| path.to_owned()));
                 if is_project {
                     self.remember_project(path);
                 }
-                self.status_message = if ImageCodec::is_eps(path) {
-                    "Imported EPS preview as a raster layer".into()
+                self.status_message = if let Some(kind) = source {
+                    format!("Imported {kind} as a raster layer")
                 } else {
                     format!("Opened {}", path.display())
                 };
@@ -306,6 +310,8 @@ impl OxyLayerApp {
     }
 
     pub(super) fn replace_project(&mut self, project: Project, path: Option<PathBuf>) {
+        self.brush_settings.is_eraser = false;
+        self.rendered = None;
         self.document = project.document.clone();
         self.effects = project.effects.clone();
         self.saved_project = project;
@@ -330,6 +336,20 @@ impl OxyLayerApp {
     }
 
     fn save_path(&mut self, path: &Path) -> bool {
+        if self
+            .tabs
+            .directory
+            .as_ref()
+            .is_some_and(|dir| path.starts_with(dir))
+        {
+            self.status_message = "Choose a location outside the recovery directory".into();
+            return false;
+        }
+        if self.other_path(path).is_some() {
+            self.status_message =
+                "That project is open in another tab. Choose another name.".into();
+            return false;
+        }
         let project = Project {
             document: self.document.clone(),
             effects: self.effects.clone(),
@@ -340,23 +360,17 @@ impl OxyLayerApp {
                 self.saved_project = project;
                 self.project_path = Some(path.to_owned());
                 self.document_dirty = false;
+                self.backup.recovered = false;
                 self.remember_project(path);
-                self.status_message = format!("Saved {}", path.display());
+                self.status_message = match self.backup.clear() {
+                    Ok(()) => format!("Saved {}", path.display()),
+                    Err(e) => format!("Saved. Recovery cleanup failed. {e}"),
+                };
                 true
             }
             Err(error) => {
                 self.status_message = format!("Could not save {}. {error}", path.display());
                 false
-            }
-        }
-    }
-
-    pub(super) fn export_png(&mut self, path: &Path) {
-        let image = self.effects.render(&self.document);
-        match ImageCodec::save_png(&image, path) {
-            Ok(()) => self.status_message = format!("Exported {}", path.display()),
-            Err(error) => {
-                self.status_message = format!("Could not export {}. {error}", path.display())
             }
         }
     }
@@ -426,7 +440,7 @@ fn is_extension(path: &Path, expected: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
-fn renderable(document: &Document, max_size: usize) -> bool {
+pub(super) fn renderable(document: &Document, max_size: usize) -> bool {
     let width = document.width as usize;
     let height = document.height as usize;
     width > 0
@@ -461,6 +475,7 @@ mod tests {
         assert_eq!(app.recent_projects.as_slice(), std::slice::from_ref(&path));
         assert!(!app.has_unsaved_changes());
 
+        app.close_tab();
         app.open_path(&path, 4096);
         assert_eq!(app.recent_projects, [path]);
         assert_eq!(app.document.layer_count(), 5);
@@ -509,21 +524,23 @@ mod tests {
         project.document.add_layer(subtitle);
         app.replace_project(project.clone(), None);
         assert!(app.save_path(&path));
+        app.close_tab();
         app.open_path(&path, 4096);
         assert_eq!(app.snapshot(), project);
         let original = app.document.composite();
-        app.checkpoint();
+        app.checkpoint("Edit");
         let LayerKind::Text(data) = &mut app.document.layers[2].kind else {
             panic!("text flattened")
         };
         data.text = "RIDGE".into();
         app.document_changed();
         assert!(app.save_path(&path));
+        app.close_tab();
         app.open_path(&path, 4096);
         let result = app.effects.render(&app.document);
         assert_ne!(result, original);
         assert!(matches!(app.document.layers[1].kind, LayerKind::Shape(_)));
-        app.export_png(&png);
+        app.export_image(&Default::default(), &png);
         assert_eq!(ImageCodec::load_image(png).unwrap(), result);
     }
 }

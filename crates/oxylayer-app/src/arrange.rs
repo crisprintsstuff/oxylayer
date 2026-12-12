@@ -249,7 +249,7 @@ impl OxyLayerApp {
             if down {
                 self.gesture = Some(g);
             } else if self.document.selected_layer() != g.before.document.selected_layer() {
-                self.history.push_snapshot(&g.before);
+                self.history.push_named(&g.before, "Transform");
             } else {
                 self.history_changed();
             }
@@ -262,7 +262,7 @@ impl OxyLayerApp {
             .selected_layer()
             .is_some_and(|l| !l.locked && l.visible && l.size().is_some())
         {
-            self.checkpoint();
+            self.checkpoint("Nudge");
             self.document
                 .selected_layer_mut()
                 .unwrap()

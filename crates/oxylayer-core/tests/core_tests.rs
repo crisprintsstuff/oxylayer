@@ -239,3 +239,21 @@ fn layer_adjustments_precede_local_effects_mask_and_transform() {
     assert_eq!(rendered.get_pixel(2, 0), Some(Rgba8::BLUE));
     assert_eq!(doc.layers[1].as_raster(), Some(&source));
 }
+
+#[test]
+fn history_labels_follow_redo_eviction_and_branching() {
+    let mut h = HistoryManager::new(2);
+    h.push_named(&0, "First");
+    h.push_named(&1, "Second");
+    h.push_named(&2, "Third");
+    let mut now = 3;
+    assert!(h.undo(&mut now));
+    assert_eq!(h.position(), 1);
+    assert_eq!(h.actions().collect::<Vec<_>>(), ["Second", "Third"]);
+    assert!(h.redo(&mut now));
+    assert_eq!(now, 3);
+    h.undo(&mut now);
+    h.push_named(&now, "Other");
+    assert!(!h.can_redo());
+    assert_eq!(h.actions().collect::<Vec<_>>(), ["Second", "Other"]);
+}

@@ -10,13 +10,16 @@ mod arrange;
 mod crop;
 mod design;
 mod enhance;
+mod export;
 mod inspector;
 mod layer_ui;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod placement;
 mod project_ui;
+mod recovery;
 mod select;
+mod tabs;
 mod view_ui;
 
 use project_ui::{RECENT_PROJECTS_KEY, RECENT_PROJECTS_LIMIT};
@@ -38,6 +41,8 @@ pub enum ActiveTool {
 
 pub struct OxyLayerApp {
     document: Document,
+    tabs: tabs::Tabs,
+    backup: recovery::Backup,
     select: select::SelectState,
     crop: crop::CropState,
     design: design::Design,
@@ -46,6 +51,7 @@ pub struct OxyLayerApp {
     editing_control: bool,
     snapping: bool,
     new_canvas: Option<placement::CanvasSettings>,
+    export: Option<export::Export>,
     active_tool: ActiveTool,
     rendered: Option<PixelBuffer>,
     brush_settings: BrushSettings,
@@ -110,6 +116,8 @@ impl OxyLayerApp {
         Self {
             document,
             history,
+            tabs: Default::default(),
+            backup: Default::default(),
             active_tool: ActiveTool::Arrange,
             select: Default::default(),
             crop: Default::default(),
@@ -118,6 +126,7 @@ impl OxyLayerApp {
             editing_control: false,
             snapping: true,
             new_canvas: None,
+            export: None,
             rendered: None,
             brush_settings: BrushSettings {
                 size: 28.0,
@@ -191,14 +200,31 @@ impl OxyLayerApp {
         }
     }
 
-    fn checkpoint(&mut self) {
-        self.history.push_snapshot(&self.snapshot());
+    fn checkpoint(&mut self, label: &'static str) {
+        self.history.push_named(&self.snapshot(), label);
     }
 
     // Numeric controls and sliders emit a change per frame during a drag.
     fn record_control(&mut self, before: &Project, ctx: &egui::Context) {
+        let action = match self.active_tool {
+            ActiveTool::Text => "Edit text",
+            ActiveTool::Shape => "Edit shape",
+            ActiveTool::ColorGrading => "Color adjustments",
+            ActiveTool::Effects => "Effects",
+            ActiveTool::Arrange => "Arrange",
+            _ => "Layer properties",
+        };
+        self.record_named_control(before, ctx, action);
+    }
+
+    fn record_named_control(
+        &mut self,
+        before: &Project,
+        ctx: &egui::Context,
+        action: &'static str,
+    ) {
         if !self.editing_control {
-            self.history.push_snapshot(before);
+            self.history.push_named(before, action);
         }
         self.editing_control = ctx.input(|i| i.pointer.primary_down());
         self.needs_recomposite = true;
@@ -297,7 +323,14 @@ impl OxyLayerApp {
             self.last_mouse_pos = Some(position);
             if changed {
                 if let Some(before) = before {
-                    self.history.push_snapshot(&before);
+                    self.history.push_named(
+                        &before,
+                        if settings.is_eraser {
+                            "Erase"
+                        } else {
+                            "Brush stroke"
+                        },
+                    );
                     self.stroke_recorded = true;
                     self.status_message = "Ready".into();
                 }
@@ -488,7 +521,7 @@ impl eframe::App for OxyLayerApp {
             {
                 match action {
                     native_menu::Action::File(command) => self.run_file_command(command, ctx),
-                    native_menu::Action::Recent(path) => self.open_with_confirmation(&path, ctx),
+                    native_menu::Action::Recent(path) => self.open_document(&path, ctx),
                     native_menu::Action::View(command) => self.run_view_command(command),
                     native_menu::Action::Quit => {
                         self.quit_from_menu(ctx);
@@ -502,7 +535,11 @@ impl eframe::App for OxyLayerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let in_window_menu = self.use_in_window_menu();
-        if self.new_canvas.is_none() && self.layer_rename.is_none() && self.gesture.is_none() {
+        if self.export.is_none()
+            && self.new_canvas.is_none()
+            && self.layer_rename.is_none()
+            && self.gesture.is_none()
+        {
             if in_window_menu {
                 self.file_shortcuts(&ctx);
             }
@@ -534,53 +571,7 @@ impl eframe::App for OxyLayerApp {
                         self.view_menu(ui);
                     }
 
-                    let (doc_icon_rect, _) =
-                        ui.allocate_exact_size(Vec2::new(32.0, 26.0), Sense::hover());
-                    ui.painter().rect_filled(
-                        doc_icon_rect,
-                        CornerRadius::same(8),
-                        Color32::from_rgb(255, 75, 105),
-                    );
-                    ui.painter().text(
-                        doc_icon_rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "⧉",
-                        egui::FontId::proportional(16.0),
-                        Color32::WHITE,
-                    );
-
-                    if ui.button("+").on_hover_text("Add raster layer").clicked() {
-                        self.add_layer();
-                    }
-
-                    let title = self.project_name();
-                    let title_width = ui
-                        .fonts_mut(|fonts| {
-                            fonts
-                                .layout_no_wrap(
-                                    title.to_owned(),
-                                    egui::FontId::proportional(15.0),
-                                    Color32::WHITE,
-                                )
-                                .size()
-                                .x
-                                + 4.0
-                        })
-                        .min(180.0);
-                    ui.add_sized(
-                        [title_width, 22.0],
-                        egui::Label::new(egui::RichText::new(title).size(15.0).strong()).truncate(),
-                    )
-                    .on_hover_text(title);
-                    if self.has_unsaved_changes() {
-                        ui.label(
-                            egui::RichText::new("●")
-                                .size(10.0)
-                                .color(Color32::from_rgb(255, 75, 105)),
-                        )
-                        .on_hover_text("Unsaved changes");
-                    }
-
+                    self.tab_bar(ui);
                     if matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser) {
                         ui.separator();
                         ui.label("Size");
@@ -605,6 +596,10 @@ impl eframe::App for OxyLayerApp {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Export…").clicked() {
+                            self.export = Some(Default::default());
+                        }
+                        self.history_menu(ui);
                         if ui
                             .add_enabled(self.history.can_redo(), egui::Button::new("↷"))
                             .on_hover_text("Redo")
@@ -862,6 +857,8 @@ impl eframe::App for OxyLayerApp {
             self.editing_control = false;
         }
         self.canvas_dialog(&ctx);
+        self.export_dialog(&ctx);
+        self.recovery_tick(&ctx);
         if self.needs_recomposite {
             ctx.request_repaint();
         }
@@ -907,6 +904,21 @@ fn main() -> eframe::Result<()> {
         Box::new(|creation| {
             let mut app = OxyLayerApp::new(creation.storage);
             app.install_platform_menu(&creation.egui_ctx);
+            let limit = creation.egui_ctx.input(|i| i.max_texture_side);
+            if let Some(root) = eframe::storage_dir("oxylayer") {
+                if let Err(e) = app.start_recovery(root.join("recovery"), limit) {
+                    app.status_message = format!("Recovery error. {e}");
+                }
+            } else {
+                app.status_message = "Autosave unavailable. No local data directory.".into();
+            }
+            for path in std::env::args_os()
+                .skip(1)
+                .map(PathBuf::from)
+                .filter(|p| p.is_file())
+            {
+                app.open_path(&path, limit);
+            }
             Ok(Box::new(app))
         }),
     )

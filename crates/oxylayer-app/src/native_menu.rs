@@ -176,6 +176,7 @@ fn file_accelerator(command: Command) -> Accelerator {
         Key::P => Code::KeyP,
         Key::S => Code::KeyS,
         Key::E => Code::KeyE,
+        Key::W => Code::KeyW,
         _ => unreachable!("file command without a macOS key mapping"),
     };
     Accelerator::new(modifiers, code)

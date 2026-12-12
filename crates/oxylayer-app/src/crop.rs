@@ -93,7 +93,7 @@ impl OxyLayerApp {
             area.width() as u32,
             area.height() as u32,
         ) {
-            self.history.push_snapshot(&before);
+            self.history.push_named(&before, "Crop");
             self.select.deselect();
             self.canvas_zoom = CanvasZoom::Fit;
             self.document_changed();

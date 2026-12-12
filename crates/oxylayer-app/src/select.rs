@@ -220,7 +220,7 @@ impl OxyLayerApp {
         self.mask_previews.remove(&layer.id);
         sel.clear(paint_target(layer, self.select.editing).unwrap(), matrix);
         if before.document.selected_layer() != self.document.selected_layer() {
-            self.history.push_snapshot(&before);
+            self.history.push_named(&before, "Clear selection");
             self.document_changed();
         }
     }
@@ -256,7 +256,7 @@ impl OxyLayerApp {
             }
             MaskAction::Remove => None,
         };
-        self.history.push_snapshot(&before);
+        self.history.push_named(&before, "Layer mask");
         self.mask_previews.remove(&layer.id);
         self.document.selected_layer_mut().unwrap().mask = new_mask;
         self.select.editing = None;

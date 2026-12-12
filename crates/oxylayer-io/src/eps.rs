@@ -1,5 +1,6 @@
-//! Read the self-contained bitmap portions of EPS files. The PostScript
+//! Import embedded previews or simple numeric drawing commands. The PostScript
 //! program, Illustrator private data and external references are never run.
+mod paths;
 use crate::{IoError, PixelBuffer};
 use std::io::{Cursor, Read};
 use std::path::Path;
@@ -7,7 +8,7 @@ use tiff::{decoder::Decoder, tags::Tag};
 
 const INVALID: IoError = IoError::Eps("damaged or incomplete preview");
 const MISSING: IoError = IoError::Eps(
-    "no supported TIFF or EPSI preview. Re-save the EPS with a TIFF preview or export a PNG",
+    "unsupported drawing commands or missing preview. Re-save the EPS with a TIFF preview or export a PNG",
 );
 const LIMIT: u64 = 128 * 1024 * 1024;
 
@@ -18,7 +19,7 @@ fn dimensions(w: u32, h: u32) -> Result<(), IoError> {
     Ok(())
 }
 
-pub fn load(path: &Path) -> Result<PixelBuffer, IoError> {
+pub fn load(path: &Path) -> Result<(PixelBuffer, &'static str), IoError> {
     let mut data = Vec::new();
     std::fs::File::open(path)?
         .take(LIMIT + 1)
@@ -29,7 +30,7 @@ pub fn load(path: &Path) -> Result<PixelBuffer, IoError> {
     decode(&data)
 }
 
-fn decode(data: &[u8]) -> Result<PixelBuffer, IoError> {
+fn decode(data: &[u8]) -> Result<(PixelBuffer, &'static str), IoError> {
     let mut ps = data;
     if data.starts_with(&[0xc5, 0xd0, 0xd3, 0xc6]) {
         let field = |i: usize| -> Result<usize, IoError> {
@@ -49,13 +50,16 @@ fn decode(data: &[u8]) -> Result<PixelBuffer, IoError> {
             return Err(INVALID);
         }
         if field(24)? > 0 {
-            return tiff_preview(section(20)?);
+            return Ok((tiff_preview(section(20)?)?, "EPS TIFF preview"));
         }
     }
     if !ps.starts_with(b"%!PS-Adobe-") {
         return Err(IoError::Eps("missing EPS header"));
     }
-    ascii_preview(ps)
+    if ps.windows(15).any(|w| w == b"%%BeginPreview:") {
+        return Ok((ascii_preview(ps)?, "EPSI preview"));
+    }
+    Ok((paths::render(ps)?, "EPS paths"))
 }
 
 fn tiff_preview(bytes: &[u8]) -> Result<PixelBuffer, IoError> {
@@ -254,7 +258,7 @@ mod tests {
     #[test]
     fn indexed_preview_supports_alpha_and_rejects_corrupt_offsets() {
         let mut eps = indexed_eps();
-        let image = decode(&eps).unwrap();
+        let image = decode(&eps).unwrap().0;
         assert_eq!(image.get_pixel(0, 0), Some(Rgba8::RED));
         assert_eq!(image.get_pixel(1, 0), Some(Rgba8::new(0, 255, 0, 80)));
         for n in 0..30 {
@@ -267,7 +271,7 @@ mod tests {
     #[test]
     fn epsi_rows_include_padding_and_ignore_program() {
         let ps=b"%!PS-Adobe-3.0 EPSF-3.0\r%%BeginPreview: 3 2 1 2\r% A0\r% 40\r%%EndPreview\runknownOp";
-        let image = decode(ps).unwrap();
+        let image = decode(ps).unwrap().0;
         assert_eq!(image.get_pixel(0, 0), Some(Rgba8::BLACK));
         assert_eq!(image.get_pixel(0, 1), Some(Rgba8::WHITE));
         assert!(decode(b"%!PS-Adobe-3.0 EPSF-3.0\nunknownOp").is_err());
