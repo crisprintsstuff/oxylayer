@@ -358,3 +358,33 @@ fn legacy_text_defaults_and_portable_path_type_round_trip() {
     ProjectFile::save(&doc, &path).unwrap();
     assert!(ProjectFile::load_project(&path).is_err());
 }
+
+#[test]
+fn masked_toucan_round_trips_with_the_original_image_and_transparent_png() {
+    use oxylayer_core::Selection;
+    use oxylayer_io::Project;
+    let source = ImageCodec::load_image("tests/fixtures/Toucan.png").unwrap();
+    let mut selection = Selection::subject(&source, 7, true).unwrap();
+    selection.shift_edge(-1);
+    selection.feather(1);
+    let mut project = Project::from_image("Toucan", source.clone());
+    project.document.layers[0].mask = selection.cutout_mask(&source, None);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cutout.oxy");
+    ProjectFile::save_project(&project, &path).unwrap();
+    let loaded = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(loaded.document.layers[0].as_raster(), Some(&source));
+    let pixels = loaded.effects.render(&loaded.document);
+    assert_eq!(pixels.get_pixel(0, 0).unwrap().a, 0);
+    assert_eq!(pixels.get_pixel(380, 222).unwrap().a, 255);
+    assert_eq!(pixels.get_pixel(375, 570).unwrap().a, 0);
+    assert!(pixels
+        .as_raw()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|p| (1..255).contains(&p[3])));
+    let png = dir.path().join("cutout.png");
+    ImageCodec::save_png(&pixels, &png).unwrap();
+    assert_eq!(pixels, ImageCodec::load_image(&png).unwrap());
+}

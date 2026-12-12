@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Select connected or matching canvas colors with the Wand (W). Combine picks and outlines, expand or contract edges and inspect protected areas with a red overlay.
+- Select a subject or hide a uniform background with an editable image mask. Optionally remove enclosed matching colors. Preserve source pixels and existing mask protection.
+
 - Edit linear, radial and angular gradients on text and shapes. Drag endpoints and stops on the canvas, adjust stop opacity and choose presets or repeating patterns.
 - Position strokes inside, outside or centered. Add inner shadows and outer glows. Copy, paste and clear styles without flattening the layer.
 - Preserve supported linear and centered radial gradients in SVG, including stop positions, opacity and spread. Keep older two-color OXY1 gradients editable.

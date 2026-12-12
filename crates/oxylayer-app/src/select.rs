@@ -1,7 +1,9 @@
 //! Transient selection gestures and undoable edits to raster pixels and masks.
+mod smart;
 use crate::{ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, Key, PointerButton, Pos2, Rect, Stroke};
 use glam::Vec2;
+use oxylayer_core::selection::Combine;
 use oxylayer_core::{Layer, LayerId, PixelBuffer, Rgba8, Selection};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +12,7 @@ pub(super) enum Shape {
     Rectangle,
     Ellipse,
     Lasso,
+    Wand,
 }
 
 #[derive(Default)]
@@ -20,7 +23,8 @@ pub(super) struct SelectState {
     outline: Vec<Vec2>,
     drag: Vec<Vec2>,
     feather: u32,
-    inverted: bool,
+    base: Option<Selection>,
+    smart: smart::Options,
     overlay: Option<egui::TextureHandle>,
 }
 
@@ -63,7 +67,8 @@ impl SelectState {
         self.outline.clear();
         self.drag.clear();
         self.overlay = None;
-        self.inverted = false;
+        self.base = None;
+        self.smart.forget_pick();
     }
 
     pub fn cancel_drag(&mut self) -> bool {
@@ -73,23 +78,21 @@ impl SelectState {
     }
 
     fn rebuild(&mut self, w: u32, h: u32) {
-        self.overlay = None;
-        self.pixels = Selection::from_outline(w, h, &self.outline);
-        if let Some(selection) = &mut self.pixels {
-            selection.feather(self.feather);
-            if self.inverted {
-                selection.invert();
-            }
-        } else {
+        if let Some(next) = Selection::from_outline(w, h, &self.outline) {
+            self.apply_selection(next, self.smart.drag_mode);
+        } else if self.smart.drag_mode == Combine::Replace {
             self.deselect();
+        } else {
+            self.outline.clear();
         }
     }
 
     pub fn invert(&mut self) {
-        if let Some(p) = &mut self.pixels {
-            p.invert();
-            self.inverted = !self.inverted;
-            self.overlay = None;
+        if let Some(base) = &mut self.base {
+            self.smart.forget_pick();
+            self.smart.shift = -self.smart.shift;
+            base.invert();
+            self.refine();
         }
     }
 }
@@ -105,6 +108,7 @@ impl OxyLayerApp {
     pub(super) fn select_all(&mut self) {
         let s = &mut self.select;
         s.deselect();
+        s.smart.drag_mode = Combine::Replace;
         s.outline = outline(
             Shape::Rectangle,
             &[
@@ -137,11 +141,12 @@ impl OxyLayerApp {
             if response.hover_pos().is_some_and(|p| canvas.contains(p)) {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             }
-            if response.drag_started_by(PointerButton::Primary) {
+            if s.shape != Shape::Wand && response.drag_started_by(PointerButton::Primary) {
                 if let Some(origin) = ctx
                     .input(|i| i.pointer.press_origin())
                     .filter(|p| canvas.contains(*p))
                 {
+                    s.smart.drag_mode = s.smart.operation(ctx.input(|i| i.modifiers));
                     s.drag = vec![world(origin)];
                 }
             }
@@ -158,16 +163,28 @@ impl OxyLayerApp {
                 if !ctx.input(|i| i.pointer.primary_down()) {
                     s.outline = outline(s.shape, &s.drag);
                     s.drag.clear();
-                    s.inverted = false;
                     s.rebuild(w, h);
                     ctx.request_repaint();
                 }
-            } else if response.clicked()
-                && response
+            } else if response.clicked_by(PointerButton::Primary) {
+                if let Some(p) = response
                     .interact_pointer_pos()
-                    .is_some_and(|p| canvas.contains(p))
-            {
-                s.deselect();
+                    .filter(|p| canvas.contains(*p))
+                {
+                    let mode = s.smart.operation(ctx.input(|i| i.modifiers));
+                    if s.shape == Shape::Wand {
+                        if let Some(image) = self
+                            .rendered
+                            .as_ref()
+                            .filter(|b| (b.width(), b.height()) == (w, h))
+                        {
+                            s.pick(image, world(p), mode);
+                        }
+                    } else if mode == Combine::Replace {
+                        s.deselect();
+                    }
+                    ctx.request_repaint();
+                }
             }
         }
         let path = if s.drag.is_empty() {
@@ -175,8 +192,26 @@ impl OxyLayerApp {
                 let texture = s.overlay.get_or_insert_with(|| {
                     let mut image =
                         egui::ColorImage::filled([w as usize, h as usize], Color32::TRANSPARENT);
-                    for (p, &a) in image.pixels.iter_mut().zip(pixels.alpha()) {
-                        *p = Color32::from_black_alpha((255 - a) / 2);
+                    let width = w as usize;
+                    let alpha = pixels.alpha();
+                    for (i, (p, &a)) in image.pixels.iter_mut().zip(alpha).enumerate() {
+                        let edge = (s.outline.is_empty() || s.smart.shift != 0)
+                            && a >= 128
+                            && ((i >= width && alpha[i - width] < 128)
+                                || (i + width < alpha.len() && alpha[i + width] < 128)
+                                || (i % width > 0 && alpha[i - 1] < 128)
+                                || (i % width + 1 < width && alpha[i + 1] < 128));
+                        *p = if edge {
+                            if (i % width + i / width) % 10 < 5 {
+                                Color32::WHITE
+                            } else {
+                                Color32::BLACK
+                            }
+                        } else if s.smart.red_overlay {
+                            Color32::from_rgba_unmultiplied(255, 32, 68, (255 - a) / 2)
+                        } else {
+                            Color32::from_black_alpha((255 - a) / 2)
+                        };
                     }
                     ctx.load_texture("Selection coverage", image, egui::TextureOptions::LINEAR)
                 });
@@ -191,7 +226,7 @@ impl OxyLayerApp {
         } else {
             &outline(s.shape, &s.drag)
         };
-        if path.len() >= 2 {
+        if path.len() >= 2 && (s.smart.shift == 0 || !s.drag.is_empty()) {
             let mut pts = path.iter().map(screen).collect::<Vec<_>>();
             pts.push(pts[0]);
             painter.add(egui::Shape::line(
@@ -334,23 +369,12 @@ impl OxyLayerApp {
                 (Shape::Rectangle, "Rectangle"),
                 (Shape::Ellipse, "Ellipse"),
                 (Shape::Lasso, "Lasso"),
+                (Shape::Wand, "Wand"),
             ] {
                 ui.selectable_value(&mut self.select.shape, shape, label);
             }
         });
-        ui.weak("Drag on the canvas. Shaded pixels are protected.");
-        if ui
-            .add(
-                egui::Slider::new(&mut self.select.feather, 0..=100)
-                    .suffix(" px")
-                    .text("Feather"),
-            )
-            .changed()
-            && self.select.pixels.is_some()
-        {
-            self.select
-                .rebuild(self.document.width, self.document.height);
-        }
+        self.smart_controls(ui);
         ui.horizontal(|ui| {
             if ui.button("Select all").clicked() {
                 self.select_all();
