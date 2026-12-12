@@ -3,6 +3,15 @@ use rayon::prelude::*;
 
 /// Fast separable Gaussian Blur
 pub fn gaussian_blur(src: &PixelBuffer, radius: f32) -> PixelBuffer {
+    // Preserve the original Focus effect on existing OXY1 projects.
+    blur_passes(src, radius, false)
+}
+
+pub(crate) fn blur_rgba(src: &PixelBuffer, radius: f32) -> PixelBuffer {
+    blur_passes(src, radius, true)
+}
+
+fn blur_passes(src: &PixelBuffer, radius: f32, alpha_weighted: bool) -> PixelBuffer {
     if radius <= 0.05 {
         return src.clone();
     }
@@ -26,77 +35,46 @@ pub fn gaussian_blur(src: &PixelBuffer, radius: f32) -> PixelBuffer {
     let w = src.width();
     let h = src.height();
 
-    // Horizontal pass
-    let mut temp = PixelBuffer::new(w, h);
-    let src_ref = src;
-    let k_slice = &kernel;
-
-    temp.as_raw_mut()
-        .par_chunks_exact_mut((w * 4) as usize)
-        .enumerate()
-        .for_each(|(y, row)| {
-            for x in 0..w {
-                let mut acc_r = 0.0;
-                let mut acc_g = 0.0;
-                let mut acc_b = 0.0;
-                let mut acc_a = 0.0;
-
-                for (idx, offset) in (-r..=r).enumerate() {
-                    let sample_x = (x as i32 + offset).clamp(0, (w - 1) as i32) as u32;
-                    let px = src_ref.get_pixel(sample_x, y as u32).unwrap().to_f32();
-                    let weight = k_slice[idx];
-
-                    acc_r += px.r * weight;
-                    acc_g += px.g * weight;
-                    acc_b += px.b * weight;
-                    acc_a += px.a * weight;
+    // Accumulate premultiplied colors in floating point. Each pass writes
+    // straight RGBA so faint colors retain precision even at very low alpha.
+    let pass = |input: &PixelBuffer, horizontal: bool| {
+        let mut output = PixelBuffer::new(w, h);
+        output
+            .as_raw_mut()
+            .par_chunks_exact_mut(w as usize * 4)
+            .enumerate()
+            .for_each(|(y, row)| {
+                for (x, dst) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    let mut sum = Rgba32F::new(0., 0., 0., 0.);
+                    for (&weight, offset) in kernel.iter().zip(-r..=r) {
+                        let (sx, sy) = if horizontal {
+                            ((x as i32 + offset).clamp(0, w as i32 - 1) as u32, y as u32)
+                        } else {
+                            (x as u32, (y as i32 + offset).clamp(0, h as i32 - 1) as u32)
+                        };
+                        let px = input.get_pixel(sx, sy).unwrap().to_f32();
+                        let color_weight = if alpha_weighted {
+                            weight * px.a
+                        } else {
+                            weight
+                        };
+                        sum.r += px.r * color_weight;
+                        sum.g += px.g * color_weight;
+                        sum.b += px.b * color_weight;
+                        sum.a += px.a * weight;
+                    }
+                    if alpha_weighted && sum.a > 0. {
+                        sum.r /= sum.a;
+                        sum.g /= sum.a;
+                        sum.b /= sum.a;
+                    }
+                    let px = sum.to_rgba8();
+                    *dst = [px.r, px.g, px.b, px.a];
                 }
-
-                let out_px = Rgba32F::new(acc_r, acc_g, acc_b, acc_a).to_rgba8();
-                let out_idx = (x * 4) as usize;
-                row[out_idx] = out_px.r;
-                row[out_idx + 1] = out_px.g;
-                row[out_idx + 2] = out_px.b;
-                row[out_idx + 3] = out_px.a;
-            }
-        });
-
-    // Vertical pass
-    let mut output = PixelBuffer::new(w, h);
-    let temp_ref = &temp;
-
-    output
-        .as_raw_mut()
-        .par_chunks_exact_mut((w * 4) as usize)
-        .enumerate()
-        .for_each(|(y, row)| {
-            for x in 0..w {
-                let mut acc_r = 0.0;
-                let mut acc_g = 0.0;
-                let mut acc_b = 0.0;
-                let mut acc_a = 0.0;
-
-                for (idx, offset) in (-r..=r).enumerate() {
-                    let sample_y = (y as i32 + offset).clamp(0, (h - 1) as i32) as u32;
-                    let px = temp_ref.get_pixel(x, sample_y).unwrap().to_f32();
-                    let weight = k_slice[idx];
-
-                    acc_r += px.r * weight;
-                    acc_g += px.g * weight;
-                    acc_b += px.b * weight;
-                    acc_a += px.a * weight;
-                }
-
-                let out_px = Rgba32F::new(acc_r, acc_g, acc_b, acc_a).to_rgba8();
-                let out_idx = (x * 4) as usize;
-                row[out_idx] = out_px.r;
-                row[out_idx + 1] = out_px.g;
-                row[out_idx + 2] = out_px.b;
-                row[out_idx + 3] = out_px.a;
-            }
-        });
-
-    output
+            });
+        output
+    };
+    pass(&pass(src, true), false)
 }
 
 /// Unsharp mask sharpening
@@ -105,7 +83,7 @@ pub fn sharpen(src: &PixelBuffer, amount: f32) -> PixelBuffer {
         return src.clone();
     }
 
-    let blurred = gaussian_blur(src, 1.5);
+    let blurred = blur_rgba(src, 1.5);
     let mut output = src.clone();
 
     output
@@ -183,17 +161,17 @@ pub fn pixelate(src: &PixelBuffer, block_size: u32) -> PixelBuffer {
             for y in by..by + block_h {
                 for x in bx..bx + block_w {
                     let px = src.get_pixel(x, y).unwrap();
-                    sum_r += px.r as u64;
-                    sum_g += px.g as u64;
-                    sum_b += px.b as u64;
+                    sum_r += px.r as u64 * px.a as u64;
+                    sum_g += px.g as u64 * px.a as u64;
+                    sum_b += px.b as u64 * px.a as u64;
                     sum_a += px.a as u64;
                 }
             }
 
             let avg = Rgba8 {
-                r: (sum_r / total) as u8,
-                g: (sum_g / total) as u8,
-                b: (sum_b / total) as u8,
+                r: ((sum_r + sum_a / 2) / sum_a.max(1)) as u8,
+                g: ((sum_g + sum_a / 2) / sum_a.max(1)) as u8,
+                b: ((sum_b + sum_a / 2) / sum_a.max(1)) as u8,
                 a: (sum_a / total) as u8,
             };
 

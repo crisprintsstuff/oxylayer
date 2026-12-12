@@ -155,7 +155,13 @@ impl Document {
 
             match &layer.kind {
                 LayerKind::Raster(buf) => {
-                    self.composite_raster_layer(&mut output, layer, buf);
+                    if layer.has_active_effects() {
+                        let mut rendered = buf.clone();
+                        layer.apply_effects(&mut rendered, 1.);
+                        self.composite_raster_layer(&mut output, layer, &rendered);
+                    } else {
+                        self.composite_raster_layer(&mut output, layer, buf);
+                    }
                 }
                 LayerKind::Text(_) => {
                     // In raster composite, text rendered via vector/font rasterizer if present

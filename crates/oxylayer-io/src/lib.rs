@@ -97,8 +97,14 @@ impl ProjectFile {
         let valid_buffer =
             |buf: &PixelBuffer| pixel_bytes(buf.width(), buf.height()) == Some(buf.as_raw().len());
         if pixel_bytes(doc.width, doc.height).is_none()
+            || project.effects.stack.iter().any(|e| !e.valid())
+            || project
+                .effects
+                .vignette_mix
+                .is_some_and(|mix| !(0.0..=1.).contains(&mix))
             || doc.layers.iter().any(|layer| {
-                layer.as_raster().is_some_and(|buf| !valid_buffer(buf))
+                layer.effects.iter().any(|e| !e.valid())
+                    || layer.as_raster().is_some_and(|buf| !valid_buffer(buf))
                     || layer.mask.as_ref().is_some_and(|buf| !valid_buffer(buf))
             })
         {

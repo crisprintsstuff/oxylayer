@@ -164,3 +164,117 @@ fn masked_cropped_project_keeps_original_raster_and_matches_png() {
     assert_eq!(image.get_pixel(1, 2), Some(Rgba8::new(0, 0, 255, 125)));
     assert_eq!(image.get_pixel(2, 2), Some(Rgba8::TRANSPARENT));
 }
+
+#[test]
+fn layered_effects_round_trip_without_baking_and_export_in_order() {
+    use oxylayer_filter::{Curves, Effect, Filter, Levels};
+    let dir = tempfile::tempdir().unwrap();
+    let source = PixelBuffer::filled(4, 4, Rgba8::new(80, 100, 120, 170));
+    let mut project = oxylayer_io::Project::from_image("Photo", source.clone());
+    let layer = &mut project.document.layers[0];
+    layer.adjustments.invert = true;
+    let mut curves = Curves::default();
+    curves.channels[1].points.insert(1, [175, 100]);
+    layer.effects.push(Effect::new(Filter::Curves(curves)));
+    layer.effects.push(Effect {
+        enabled: false,
+        mix: 0.6,
+        filter: Filter::Pixelate { size: 8 },
+    });
+    project
+        .effects
+        .stack
+        .push(Effect::new(Filter::Levels(Levels {
+            output_white: 204,
+            ..Default::default()
+        })));
+    let expected = project.effects.render(&project.document);
+    assert_eq!(
+        expected.get_pixel(0, 0),
+        Some(Rgba8::new(80, 124, 108, 170))
+    );
+    let path = dir.path().join("adjusted.oxy");
+    ProjectFile::save_project(&project, &path).unwrap();
+    let opened = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(project, opened);
+    assert_eq!(opened.document.layers[0].as_raster(), Some(&source));
+    let png = dir.path().join("adjusted.png");
+    ImageCodec::save_png(&opened.effects.render(&opened.document), &png).unwrap();
+    assert_eq!(ImageCodec::load_image(&png).unwrap(), expected);
+}
+
+#[test]
+fn filtered_preview_preserves_transformed_mask_and_source() {
+    let mut project = oxylayer_io::Project::from_image("Preview", PixelBuffer::new(20, 20));
+    let mut layer = Layer::new_raster("Large", PixelBuffer::filled(80, 40, Rgba8::RED));
+    layer.adjustments.invert = true;
+    let mut mask = PixelBuffer::new(80, 40);
+    for y in 0..40 {
+        for x in 0..40 {
+            mask.set_pixel(x, y, Rgba8::WHITE);
+        }
+    }
+    layer.mask = Some(mask);
+    layer.transform.scale *= 0.2;
+    layer.transform.translation.x = -30.;
+    layer.transform.translation.y = -10.;
+    project.document.add_layer(layer);
+    let original = project.clone();
+    let small = project.effects.render_preview(&project.document, 10);
+    assert_eq!(small.get_pixel(2, 4), Some(Rgba8::new(0, 255, 255, 255)));
+    assert_eq!(small.get_pixel(7, 4), Some(Rgba8::TRANSPARENT));
+    assert_eq!(small.get_pixel(2, 1), Some(Rgba8::TRANSPARENT));
+    assert_eq!(project, original);
+}
+
+#[test]
+fn legacy_canvas_vignette_retains_its_strength_until_edited() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy.oxy");
+    let original = PixelBuffer::filled(8, 8, Rgba8::WHITE);
+    let mut legacy =
+        serde_json::to_value(oxylayer_io::Project::from_image("Old", original)).unwrap();
+    legacy["effects"] = serde_json::json!({"vignette_enabled":true, "vignette_intensity":0.25});
+    assert!(legacy["layers"][0].get("adjustments").is_none());
+    assert!(legacy["layers"][0].get("effects").is_none());
+    let mut encoded = b"OXY1".to_vec();
+    encoded.extend(zstd::encode_all(&serde_json::to_vec(&legacy).unwrap()[..], 1).unwrap());
+    std::fs::write(&path, encoded).unwrap();
+    let mut project = ProjectFile::load_project(&path).unwrap();
+    let corner =
+        |p: &oxylayer_io::Project| p.effects.render(&p.document).get_pixel(0, 0).unwrap().r;
+    assert_eq!(corner(&project), 0);
+    project.effects.vignette_intensity = 0.;
+    assert_eq!(corner(&project), 255);
+    project.effects.vignette_mix = Some(0.5);
+    ProjectFile::save_project(&project, &path).unwrap();
+    assert_eq!(corner(&ProjectFile::load_project(&path).unwrap()), 128);
+}
+
+#[test]
+fn invalid_curves_and_effect_values_are_rejected_on_open() {
+    use oxylayer_filter::{Curves, Effect, Filter};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("invalid.oxy");
+    let mut project = oxylayer_io::Project::from_image("Invalid", PixelBuffer::new(4, 4));
+    let mut curves = Curves::default();
+    curves.channels[0].points.clear();
+    project.document.layers[0]
+        .effects
+        .push(Effect::new(Filter::Curves(curves)));
+    ProjectFile::save_project(&project, &path).unwrap();
+    assert!(matches!(
+        ProjectFile::load_project(&path),
+        Err(oxylayer_io::IoError::InvalidFormat)
+    ));
+    project.document.layers[0].effects.clear();
+    project
+        .effects
+        .stack
+        .push(Effect::new(Filter::Blur { radius: -1. }));
+    ProjectFile::save_project(&project, &path).unwrap();
+    assert!(matches!(
+        ProjectFile::load_project(&path),
+        Err(oxylayer_io::IoError::InvalidFormat)
+    ));
+}
