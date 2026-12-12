@@ -39,6 +39,7 @@ impl OxyLayerApp {
                             ActiveTool::Crop => "Crop",
                             ActiveTool::Text => "Text",
                             ActiveTool::Shape => "Shape",
+                            ActiveTool::Pen => "Pen",
                             ActiveTool::Brush => "Brush",
                             ActiveTool::Eraser => "Eraser",
                             ActiveTool::Eyedropper => "Eyedropper",
@@ -78,6 +79,7 @@ impl OxyLayerApp {
                             ActiveTool::Select => self.selection_controls(ui),
                             ActiveTool::Crop => self.crop_controls(ui),
                             ActiveTool::Text | ActiveTool::Shape => self.design_controls(ui),
+                            ActiveTool::Pen => self.pen_controls(ui),
                             ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Eyedropper => {
                                 self.paint_controls(ui)
                             }
@@ -141,6 +143,18 @@ impl OxyLayerApp {
     fn editor_key(&mut self, key: Key, mods: egui::Modifiers) {
         use crate::layer_ui::Action;
         let selected = self.document.selected_layer_id;
+        if self.active_tool == ActiveTool::Pen {
+            match key {
+                Key::Z if mods.command && !mods.shift && self.design.pen.undo() => return,
+                Key::Escape => return self.choose_tool(ActiveTool::Arrange),
+                Key::Enter => return self.finish_pen(false),
+                Key::Delete | Key::Backspace => {
+                    self.design.pen.undo();
+                    return;
+                }
+                _ => {}
+            }
+        }
         if mods.command {
             match key {
                 Key::D => self.select.deselect(),
@@ -205,6 +219,7 @@ impl OxyLayerApp {
                 self.choose_tool(ActiveTool::Select);
             }
             Key::T => self.choose_tool(ActiveTool::Text),
+            Key::P => self.choose_tool(ActiveTool::Pen),
             Key::U => self.choose_tool(ActiveTool::Shape),
             Key::C => self.choose_tool(ActiveTool::Crop),
             Key::V => self.choose_tool(ActiveTool::Arrange),
@@ -212,6 +227,11 @@ impl OxyLayerApp {
             Key::E => self.choose_tool(ActiveTool::Eraser),
             Key::I => self.choose_tool(ActiveTool::Eyedropper),
             Key::Delete | Key::Backspace => {
+                if self.active_tool == ActiveTool::Shape
+                    && self.edit_anchor(oxylayer_vector::NodeEdit::Delete)
+                {
+                    return;
+                }
                 if self.active_tool == ActiveTool::Crop {
                     self.crop = Default::default();
                 } else if self.select.pixels.is_some() {
@@ -265,6 +285,7 @@ impl OxyLayerApp {
             }
         });
         ui.separator();
+        self.boolean_controls(ui);
         ui.checkbox(&mut self.snapping, "Snap to canvas and layers")
             .on_hover_text("Hold Alt while dragging to bypass snapping");
         let Some(layer) = self.document.selected_layer() else {

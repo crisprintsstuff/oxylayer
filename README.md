@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups and clipping masks are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups, clipping masks, the Pen tool and SVG support are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -29,10 +29,10 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 ## Quick start
 
 1. In the Viewfinder sample, choose **Replace…** to put your own image in the selected placeholder. The frame and ring stay above it. To start from scratch, use **File → New** for a transparent or solid canvas, or **File → Open** for an existing image or project.
-2. Choose **File → Place Image…**, drop a file, or paste a clipboard image to add it above the selected layer. OxyLayer supports PNG, JPEG, WebP, TIFF and BMP files, plus the EPS formats described below.
+2. Choose **File → Place Image…**, drop a file, or paste a clipboard image to add it above the selected layer. OxyLayer supports PNG, JPEG, WebP, TIFF and BMP files, plus the SVG and EPS formats described below.
 3. Use **Arrange** to drag the artwork, resize with any square handle or rotate with the round handle. The inspector offers precise position, proportional size, rotation, flips and alignment. The original pixels stay intact as you arrange.
 4. Add a layer with **+** in Layers, switch to **Brush** and choose a color, or sample from the rendered canvas with **Eyedropper**. Brush size is measured in layer pixels.
-5. **Save As** preserves layers and effects in an `.oxy` project. **Export…** renders the canvas without selection handles.
+5. **Save As** preserves layers and effects in an `.oxy` project. **Export…** renders the canvas without selection handles or writes supported artwork as SVG.
 
 ## Documents, recovery and export
 
@@ -45,6 +45,24 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 A dot marks unsaved changes. Every 30 seconds, OxyLayer checks open tabs and writes changed projects to the local app data folder under `recovery`. After an interruption, the last completed copies reopen as **Recovered** tabs. Use **Save As** to keep one. The original files stay untouched. Recovery preserves project contents only. Temporary selections, undo history and edits made since the last copy are lost after a crash. Saving or discarding a project removes its recovery copy.
 
 Use **Export…** to choose PNG, JPEG or lossless WebP and preview the output dimensions. Scale resamples the rendered canvas from 1% to 400%, up to 100 megapixels and 32,768 pixels per side. PNG and WebP can keep transparency or use a solid background. JPEG always uses a background and offers a quality slider.
+
+## Draw and edit paths
+
+Try the [Orchard SVG](crates/oxylayer-io/tests/fixtures/Orchard.svg). Choose **File → Open**, sample the green leaf with **Eyedropper** (I) and press **P** to draw another leaf. Click at the stem, drag to make a curved edge, click for the tip, drag back along the opposite edge, then click the first anchor to close it.
+
+![A new leaf drawn with Pen and selected for node editing in Shape](docs/images/vector-tools.png)
+
+- **Pen** uses the current brush color. Click for a corner or drag to set the direction and length of the curve handles. Finish with Enter for an open 3 px stroke, or close a path with at least three anchors for a fill. Backspace takes back the last point. Esc cancels. A draft stays in its tab until you finish or switch tools. Finish it before saving or exporting.
+- **Shape** (U) edits the finished path. Drag a square anchor to move it with its cubic handles or drag a round handle to change the curve. Select an anchor and choose **Split** to insert a midpoint on the next segment without changing its shape. **Line / Curve** straightens the segment or adds curve handles. **Delete node** removes the selected anchor. **Convert to path** turns a preset shape into editable points.
+- **Arrange** (V) offers **Combine shapes** when you select two shape layers. Use visible, unlocked, closed shapes at the same level without clipping or masks. **Union** keeps both areas, **Subtract** cuts the upper shape out of the lower one, **Intersect** keeps only the overlap, and **Exclude** removes the overlap. The result is one editable path at the lower layer’s position in the stack, with its style. Undo restores both layers. Operations use outlines before stroke and effects, with up to 4,096 commands per input.
+
+## Import and export SVG
+
+**Open** reads supported SVG artwork as paths and groups. **Place Image…**, **Replace…** and dropping SVG onto the canvas render one image layer. Save an `.oxy` project to keep the full editor state.
+
+- The reader supports paths, rectangles, circles, ellipses, lines, polygons and polylines with transforms, opacity, solid colors, simple strokes and two-stop linear fills. Gradients span the shape bounds. Stop offsets, stroke caps and joins can look different. Some groups may be simplified.
+- Convert text to outlines first. Linked content, images, scripts, masks, clipping, filters, dashed strokes, patterns and radial gradients are unsupported. OxyLayer reads UTF-8 SVG locally with external image loading disabled. Limits include 8 MiB per file, 4,096 layers, 131,072 path commands, 16,384 pixels per side and 33,554,432 canvas pixels.
+- Choose **Export… → SVG** for visible artwork. **Selected layers only** preserves placement on the original canvas and omits unrelated layers, canvas effects and the canvas background. Text becomes outlines. Export generates new SVG IDs. Transparent layers and solid canvas backgrounds are supported. For photos, shadows, effects, masks, clipping or non-Normal blending, use a flattened image export.
 
 ## Import and edit EPS artwork
 
@@ -143,7 +161,8 @@ Save as **.oxy** to keep live text, shape geometry and styling. Open these proje
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
 | Paste image | Ctrl+V | Command+V |
 | Arrange / Brush / Eraser / Eyedropper | V / B / E / I | V / B / E / I |
-| Text / Shape | T / U | T / U |
+| Text / Shape / Pen | T / U / P | T / U / P |
+| Finish open path / undo last point / cancel | Enter / Backspace / Esc | Return / Delete / Esc |
 | Rectangle / Lasso / Crop | M / L / C | M / L / C |
 | Select all / Deselect | Ctrl+A / Ctrl+D | Command+A / Command+D |
 | Invert selection | Ctrl+Shift+I | Command+Shift+I |

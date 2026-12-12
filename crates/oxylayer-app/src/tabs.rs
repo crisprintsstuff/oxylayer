@@ -18,6 +18,7 @@ pub(super) struct Tab {
     select: SelectState,
     browser: crate::organization::Browser,
     crop: CropState,
+    pen: crate::design::pen::Pen,
     tool: ActiveTool,
     pan: egui::Vec2,
     zoom: f32,
@@ -69,6 +70,7 @@ impl OxyLayerApp {
             select: std::mem::take(&mut self.select),
             browser: std::mem::take(&mut self.browser),
             crop: std::mem::take(&mut self.crop),
+            pen: std::mem::take(&mut self.design.pen),
             tool: self.active_tool,
             pan: self.pan,
             zoom: self.zoom,
@@ -87,6 +89,7 @@ impl OxyLayerApp {
         self.select = tab.select;
         self.browser = tab.browser;
         self.crop = tab.crop;
+        self.design.pen = tab.pen;
         self.active_tool = tab.tool;
         self.brush_settings.is_eraser = tab.tool == ActiveTool::Eraser;
         self.pan = tab.pan;

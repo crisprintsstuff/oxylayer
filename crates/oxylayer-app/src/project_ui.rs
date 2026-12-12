@@ -156,7 +156,7 @@ impl OxyLayerApp {
                         "OxyLayer projects and images",
                         &[
                             "oxy", "png", "jpg", "jpeg", "webp", "tiff", "tif", "bmp", "eps",
-                            "epsi",
+                            "epsi", "svg",
                         ],
                     )
                     .pick_file()
@@ -289,11 +289,8 @@ impl OxyLayerApp {
                 if is_project {
                     self.remember_project(path);
                 }
-                self.status_message = if source == Some("EPS artwork") {
-                    format!(
-                        "Imported EPS artwork · {} layers",
-                        self.document.layer_count()
-                    )
+                self.status_message = if let Some(kind @ ("EPS artwork" | "SVG artwork")) = source {
+                    format!("Imported {kind} · {} layers", self.document.layer_count())
                 } else if let Some(kind) = source {
                     format!("Imported {kind} as a raster layer")
                 } else {

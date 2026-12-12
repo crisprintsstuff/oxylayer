@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Draw open strokes and closed Bézier shapes with Pen. Convert preset shapes to paths, split segments, switch between lines and curves and delete anchors.
+- Combine two selected shapes with Union, Subtract, Intersect or Exclude in Arrange. Keep an editable result and restore the inputs with Undo.
+- Open supported SVG artwork as editable paths and groups. Place SVG as an image layer. Export visible artwork or selected layers to SVG with text converted to outlines.
+
 - Apply opacity, blend modes, color adjustments and ordered effects to nested groups. Create group masks from selections or paint them, then transform them with their members.
 - Clip images, text, shapes or groups to the layer below. Keep the base silhouette across multiple clipped layers, including soft mask edges. Save these settings in editable OXY1 projects and render them in exports.
 - Correct blending over partially transparent pixels. Non-Normal modes in existing projects may look different along translucent edges.

@@ -33,6 +33,7 @@ pub enum ActiveTool {
     Crop,
     Text,
     Shape,
+    Pen,
     Eyedropper,
     Brush,
     Eraser,
@@ -793,7 +794,7 @@ impl eframe::App for OxyLayerApp {
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 386.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 423.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
@@ -839,6 +840,7 @@ impl eframe::App for OxyLayerApp {
                     tool_icon(ActiveTool::Crop, "◰", "Crop (C)");
                     tool_icon(ActiveTool::Text, "T", "Text (T)");
                     tool_icon(ActiveTool::Shape, "◇", "Shape (U)");
+                    tool_icon(ActiveTool::Pen, "✎", "Pen (P)");
                     tool_icon(ActiveTool::Brush, "🖌", "Brush (B)");
                     tool_icon(ActiveTool::Eraser, "⌫", "Eraser (E)");
                     tool_icon(ActiveTool::Eyedropper, "◩", "Eyedropper (I)");

@@ -31,3 +31,11 @@ The [Tide fixture](../crates/oxylayer-io/tests/fixtures/Tide.eps) is an original
 The [W3C Compositing and Blending Level 1 specification](https://www.w3.org/TR/compositing-1/) describes source-over, source-atop and blending with a partially transparent backdrop. Original tests exercise fractional alpha, overlap, group isolation and clipping. The compositing screenshot uses the Tide fixture with the wave paths grouped, resized, pixelated and clipped to the sun in OxyLayer.
 
 The recovery and export screenshots use the original mountain illustration and editable typography described above. No third-party EPS artwork is distributed.
+
+## Vector tools and SVG
+
+The [SVG 2 specification](https://www.w3.org/TR/SVG2/) describes path commands, coordinate systems, painting, gradients and group opacity. [usvg 0.45.1](https://docs.rs/usvg/0.45.1/) normalizes supported SVG shapes and transforms. Its text and system font features are disabled. Both image resolvers are disabled. The writer emits paths, transforms, paint and opacity directly from OxyLayer drawings.
+
+[Kurbo 0.13](https://docs.rs/kurbo/0.13.1/) represents curves and writes SVG path data. [linesweeper 0.5](https://docs.rs/linesweeper/0.5.0/) computes intersections and contours with each input's fill rule. The Pen tool and segment splitting use cubic Bézier control points and de Casteljau subdivision. These libraries are available under MIT or Apache-2.0.
+
+[Orchard.svg](../crates/oxylayer-io/tests/fixtures/Orchard.svg) is an original illustration made for OxyLayer. The screenshot shows a second leaf drawn in the editor. Tests cover the SVG and project round trip, group opacity, compound contours, selection export and unsupported input.

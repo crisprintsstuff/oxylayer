@@ -1,6 +1,6 @@
 //! Edit imported contours in local coordinates, including rotated/flipped layers.
 use super::*;
-use oxylayer_vector::Command;
+use oxylayer_vector::{Command, NodeEdit};
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -25,6 +25,76 @@ fn set_point(command: &mut Command, point: usize, value: Vec2) {
 }
 
 impl OxyLayerApp {
+    pub(super) fn node_controls(&mut self, ui: &mut egui::Ui) {
+        let Some(layer) = self
+            .document
+            .selected_layer()
+            .filter(|l| self.document.unlocked(l.id))
+        else {
+            return;
+        };
+        let LayerKind::Shape(s) = &layer.kind else {
+            return;
+        };
+        if !matches!(s.shape, VectorShape::Path(_)) {
+            if ui.button("Convert to path").clicked() {
+                self.convert_path();
+            }
+            return;
+        }
+        let selected = self.design.anchor.filter(|(id, _)| *id == layer.id);
+        if selected.is_none() {
+            ui.weak("Select an anchor to edit the next segment.");
+        }
+        ui.add_enabled_ui(selected.is_some(), |ui| {
+            ui.horizontal(|ui| {
+                for (label, edit) in [
+                    ("Split", NodeEdit::Split),
+                    ("Line / Curve", NodeEdit::ToggleCurve),
+                    ("Delete node", NodeEdit::Delete),
+                ] {
+                    if ui.button(label).clicked() {
+                        self.edit_anchor(edit);
+                    }
+                }
+            });
+        });
+    }
+
+    pub(crate) fn edit_anchor(&mut self, edit: NodeEdit) -> bool {
+        let Some((id, index)) = self
+            .design
+            .anchor
+            .filter(|(id, _)| Some(*id) == self.document.selected_layer_id)
+        else {
+            return false;
+        };
+        if !self.document.unlocked(id) {
+            return true;
+        }
+        let before = self.snapshot();
+        let layer = self.document.selected_layer_mut().unwrap();
+        let size = layer.size().unwrap();
+        let LayerKind::Shape(ShapeData {
+            shape: VectorShape::Path(data),
+            ..
+        }) = &mut layer.kind
+        else {
+            return false;
+        };
+        if let Some(i) = data.edit_node(index, edit) {
+            layer.transform.translation += (size - layer.size().unwrap()) * 0.5;
+            self.design.anchor = Some((id, i));
+            self.history.push_named(&before, "Edit path");
+            self.thumbnails.remove(&id);
+            self.document_changed();
+        } else {
+            self.status_message =
+                "Choose another anchor or keep enough points for this contour".into();
+        }
+        true
+    }
+
     pub(super) fn path_handles(
         &mut self,
         response: &egui::Response,
@@ -93,7 +163,11 @@ impl OxyLayerApp {
                     painter.rect(
                         Rect::from_center_size(pos, egui::Vec2::splat(7.)),
                         1.,
-                        Color32::WHITE,
+                        if self.design.anchor == Some((layer.id, command)) {
+                            blue
+                        } else {
+                            Color32::WHITE
+                        },
                         edge,
                         egui::StrokeKind::Middle,
                     );
@@ -116,8 +190,12 @@ impl OxyLayerApp {
                 Command::Cubic(a, b, p) => {
                     painter.line_segment([screen(previous), screen(a)], edge);
                     painter.line_segment([screen(p), screen(b)], edge);
-                    handle(1, a);
-                    handle(2, b);
+                    if a != previous {
+                        handle(1, a);
+                    }
+                    if b != p {
+                        handle(2, b);
+                    }
                     p
                 }
                 Command::Close => {
@@ -125,8 +203,20 @@ impl OxyLayerApp {
                     continue;
                 }
             };
-            handle(0, end);
+            if matches!(cmd, Command::Move(_))
+                || end != first
+                || !matches!(data.commands.get(command + 1), Some(Command::Close))
+            {
+                handle(0, end);
+            }
             previous = end;
+        }
+        if response.clicked_by(egui::PointerButton::Primary)
+            || response.drag_started_by(egui::PointerButton::Primary)
+        {
+            self.design.anchor = nearest
+                .filter(|d| d.point == 0)
+                .map(|d| (d.layer, d.command));
         }
         if nearest.is_some() && response.hovered() {
             response.ctx.set_cursor_icon(egui::CursorIcon::Grab);
@@ -161,10 +251,46 @@ impl OxyLayerApp {
                 else {
                     return false;
                 };
-                let Some(command) = Arc::make_mut(&mut data.commands).get_mut(drag.command) else {
+                let mut commands = data.commands.clone();
+                let cmds = Arc::make_mut(&mut commands);
+                let Some(command) = cmds.get_mut(drag.command) else {
                     return false;
                 };
+                let delta = target - command.end().unwrap();
                 set_point(command, drag.point, target);
+                if drag.point == 0 {
+                    if let Command::Cubic(_, incoming, _) = command {
+                        *incoming += delta;
+                    }
+                    if matches!(command, Command::Move(_)) {
+                        // A curved closing segment repeats the start anchor.
+                        let end = drag.command
+                            + 1
+                            + cmds[drag.command + 1..]
+                                .iter()
+                                .take_while(|c| !matches!(c, Command::Move(_) | Command::Close))
+                                .count();
+                        if matches!(cmds.get(end), Some(Command::Close))
+                            && data.commands[end - 1].end() == data.commands[drag.command].end()
+                        {
+                            if let Command::Cubic(_, incoming, _) = &mut cmds[end - 1] {
+                                *incoming += delta;
+                            }
+                            set_point(&mut cmds[end - 1], 0, target);
+                        }
+                    }
+                    if let Some(Command::Cubic(outgoing, _, _)) = cmds.get_mut(drag.command + 1) {
+                        *outgoing += delta;
+                    }
+                }
+                let revised = oxylayer_vector::PathData {
+                    commands,
+                    ..data.clone()
+                };
+                if !revised.valid() {
+                    return true;
+                }
+                *data = revised;
                 // Drawing padding is symmetric. Compensate for any expansion.
                 layer.transform.translation += (size - layer.size().unwrap()) * 0.5;
                 self.thumbnails.remove(&drag.layer);
