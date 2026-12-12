@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Select rectangles, ellipses or freehand areas, feather and invert the selection, and constrain brush, eraser and clear operations to it.
+- Create editable raster layer masks from selections or paint on a white mask. Masks follow transformed layers and persist in OXY1 projects.
+- Preview and apply a crop with a thirds grid, corner handles, aspect ratios or selection bounds. Keep off-canvas pixels and undo canvas size changes.
+- Preserve redo when painting in a protected area and recognize keyboard modifiers even when keys are released before the next frame.
+
 - Add Arrange with on-canvas selection, proportional resize, rotation, snapping, nudging, numeric transforms, alignment and flips.
 - Place, drop or paste an image as a new layer, replace an existing image in place, or create a canvas with custom dimensions and background.
 - Add layer previews, inline rename, drag reordering, lock, duplicate, delete, blend modes and opacity.

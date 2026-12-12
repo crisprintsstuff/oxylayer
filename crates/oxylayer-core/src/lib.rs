@@ -4,6 +4,7 @@ pub mod color;
 pub mod document;
 pub mod history;
 pub mod layer;
+pub mod selection;
 pub mod transform;
 
 pub use blend::BlendMode;
@@ -12,6 +13,7 @@ pub use color::{Rgba32F, Rgba8};
 pub use document::Document;
 pub use history::HistoryManager;
 pub use layer::{Layer, LayerId, LayerKind, TextData};
+pub use selection::Selection;
 pub use transform::Transform2D;
 
 #[derive(thiserror::Error, Debug)]

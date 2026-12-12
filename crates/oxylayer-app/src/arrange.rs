@@ -30,7 +30,12 @@ fn hit(doc: &Document, point: Vec2) -> Option<LayerId> {
         let pixel = layer
             .as_raster()?
             .get_pixel(local.x as u32, local.y as u32)?;
-        (pixel.a > 0).then_some(layer.id)
+        (pixel.a > 0
+            && layer.mask.as_ref().is_none_or(|m| {
+                m.get_pixel(local.x as u32, local.y as u32)
+                    .is_some_and(|p| p.a > 0)
+            }))
+        .then_some(layer.id)
     })
 }
 

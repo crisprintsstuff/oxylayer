@@ -170,8 +170,12 @@ impl OxyLayerApp {
         self.checkpoint();
         if replace {
             let l = self.document.selected_layer_mut().unwrap();
+            if let Some(mask) = &mut l.mask {
+                *mask = mask.resize_bilinear(buffer.width(), buffer.height());
+            }
             l.kind = LayerKind::Raster(buffer);
             self.thumbnails.remove(&l.id);
+            self.mask_previews.remove(&l.id);
             l.name = name.into();
             l.transform = t;
         } else {
@@ -186,8 +190,7 @@ impl OxyLayerApp {
             self.document.selected_layer_id = Some(layer.id);
             self.document.layers.insert(index, layer);
         }
-        self.active_tool = ActiveTool::Arrange;
-        self.show_inspector = true;
+        self.choose_tool(ActiveTool::Arrange);
         self.document_changed();
         self.status_message = format!("Placed {name}");
     }
