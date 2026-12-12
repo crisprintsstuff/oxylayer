@@ -4,18 +4,19 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
   <name>OxyLayer</name>
-  <summary>Edit layered images and export PNGs</summary>
+  <summary>Edit photos and draw layered vector artwork</summary>
   <developer id="io.github.crisprintsstuff">
     <name>Oxytocin Labs</name>
   </developer>
   <description>
-    <p>Paint and erase on raster layers, adjust focus, vignette, and color, and save editable OxyLayer projects. Export the composited canvas as PNG.</p>
+    <p>Retouch photos, draw paths and set text on editable layers. Use masks and adjustment layers to refine colors while keeping the original image. Save a layered project or export PNG, JPEG, WebP or supported SVG artwork.</p>
   </description>
   <launchable type="desktop-id">io.github.crisprintsstuff.OxyLayer.desktop</launchable>
   <url type="homepage">https://github.com/crisprintsstuff/oxylayer</url>
   <url type="bugtracker">https://github.com/crisprintsstuff/oxylayer/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-12"/>
     <release version="0.1.1" date="2026-12-10"/>
   </releases>
 </component>
