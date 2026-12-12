@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opt into wgpu Arrange previews for simple image stacks from the View menu. Reuse uploaded textures while transforming layers and release them after the gesture.
+- Cache the unchanged backdrop during CPU previews. Keep clipping stacks and groups together, and render at full resolution for final display and export.
+
 - Add editable adjustment layers above artwork or inside a group. Apply color changes, Levels, Curves and filters, change their blend and opacity, or clip them to the stack below.
 - Turn a selection into an adjustment mask on creation. Paint and invert masks, compare changes, and save adjustments in OXY1 projects. Older builds cannot open projects containing the new layer type.
 - Start Brush and Eraser strokes at the initial press so fast drags cover the first segment on images and masks.
