@@ -33,10 +33,7 @@ impl OxyLayerApp {
         else {
             return;
         };
-        let LayerKind::Shape(s) = &layer.kind else {
-            return;
-        };
-        if !matches!(s.shape, VectorShape::Path(_)) {
+        if matches!(&layer.kind, LayerKind::Shape(s) if !matches!(s.shape, VectorShape::Path(_))) {
             if ui.button("Convert to path").clicked() {
                 self.convert_path();
             }
@@ -75,10 +72,14 @@ impl OxyLayerApp {
         let before = self.snapshot();
         let layer = self.document.selected_layer_mut().unwrap();
         let size = layer.size().unwrap();
-        let LayerKind::Shape(ShapeData {
+        let (LayerKind::Shape(ShapeData {
             shape: VectorShape::Path(data),
             ..
-        }) = &mut layer.kind
+        })
+        | LayerKind::Text(TextData {
+            baseline: Some(data),
+            ..
+        })) = &mut layer.kind
         else {
             return false;
         };
@@ -108,10 +109,14 @@ impl OxyLayerApp {
         }) else {
             return false;
         };
-        let LayerKind::Shape(ShapeData {
+        let (LayerKind::Shape(ShapeData {
             shape: VectorShape::Path(data),
             ..
-        }) = &layer.kind
+        })
+        | LayerKind::Text(TextData {
+            baseline: Some(data),
+            ..
+        })) = &layer.kind
         else {
             return false;
         };
@@ -244,10 +249,14 @@ impl OxyLayerApp {
             let delta = (pos - start) / self.zoom;
             let target = drag.start + inv.transform_vector2(Vec2::new(delta.x, delta.y));
             if target.is_finite() && target.abs().max_element() <= 16384. {
-                let LayerKind::Shape(ShapeData {
+                let (LayerKind::Shape(ShapeData {
                     shape: VectorShape::Path(data),
                     ..
-                }) = &mut layer.kind
+                })
+                | LayerKind::Text(TextData {
+                    baseline: Some(data),
+                    ..
+                })) = &mut layer.kind
                 else {
                     return false;
                 };

@@ -83,9 +83,20 @@ fn covers(layer: &oxylayer_core::Layer, point: Vec2, select_text: bool) -> bool 
     }
     // Text whitespace is selectable, but holes in a text clipping base
     // must not expose the overlay.
-    if layer.is_group() || (select_text && matches!(layer.kind, oxylayer_core::LayerKind::Text(_)))
-    {
+    if layer.is_group() {
         return true;
+    }
+    if let oxylayer_core::LayerKind::Text(text) = &layer.kind {
+        if select_text {
+            if text.baseline.is_none() {
+                return true;
+            }
+            // A curved title should not block picking through the middle of its guide.
+            let layout = text.layout();
+            let p = local - layout.drawing.offset;
+            let nearest = layout.nearest(p);
+            return p.distance((nearest.top + nearest.bottom) * 0.5) <= text.font_size * 0.85;
+        }
     }
     layer.drawing().is_some_and(|drawing| {
         let preview = drawing.render((512. / size.max_element()).min(1.));

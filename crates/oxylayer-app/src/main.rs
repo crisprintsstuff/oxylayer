@@ -48,6 +48,7 @@ pub struct OxyLayerApp {
     select: select::SelectState,
     crop: crop::CropState,
     design: design::Design,
+    favorite_fonts: Vec<String>,
     history: HistoryManager<Project>,
     gesture: Option<arrange::Gesture>,
     editing_control: bool,
@@ -125,6 +126,9 @@ impl OxyLayerApp {
             select: Default::default(),
             crop: Default::default(),
             design: Default::default(),
+            favorite_fonts: storage
+                .and_then(|s| eframe::get_value(s, "favorite_fonts"))
+                .unwrap_or_default(),
             gesture: None,
             editing_control: false,
             snapping: true,
@@ -513,6 +517,7 @@ impl OxyLayerApp {
 
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "favorite_fonts", &self.favorite_fonts);
         eframe::set_value(storage, RECENT_PROJECTS_KEY, &self.recent_projects);
     }
 
@@ -659,9 +664,26 @@ impl eframe::App for OxyLayerApp {
                 self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
 
                 // Pan and zoom with scroll wheel, middle click, or space-drag.
-                let scroll_delta = ui.input(|i| i.smooth_scroll_delta.y);
+                // Use real wheel events. A scroll area's inertial tail can continue
+                // after the pointer leaves the font list or inspector.
+                let scroll_delta = ui.input(|i| {
+                    i.events
+                        .iter()
+                        .filter_map(|e| match e {
+                            egui::Event::MouseWheel {
+                                delta, modifiers, ..
+                            } if !modifiers.command => Some(delta.y),
+                            _ => None,
+                        })
+                        .sum::<f32>()
+                });
                 if scroll_delta != 0.0
-                    && viewport_rect.contains(response.hover_pos().unwrap_or_default())
+                    && response.hovered()
+                    && !egui::Popup::is_any_open(&ctx)
+                    && response.hover_pos().is_some_and(|p| {
+                        !self.show_inspector
+                            || !inspector::inspector_rect(viewport_rect).contains(p)
+                    })
                 {
                     self.canvas_zoom = CanvasZoom::Manual;
                     let zoom_factor = if scroll_delta > 0.0 { 1.08 } else { 0.92 };

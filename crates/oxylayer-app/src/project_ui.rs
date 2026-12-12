@@ -296,6 +296,12 @@ impl OxyLayerApp {
                 } else {
                     format!("Opened {}", path.display())
                 };
+                let missing = self.document.layers.iter().filter(|layer| {
+                    matches!(&layer.kind, oxylayer_core::LayerKind::Text(t) if t.missing_font())
+                }).count();
+                if missing > 0 {
+                    self.status_message = format!("Missing fonts · {missing} text layer(s) using bundled substitutes. Select Text to replace.");
+                }
             }
             Ok(_) => {
                 self.status_message =

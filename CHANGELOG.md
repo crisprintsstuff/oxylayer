@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Search installed fonts, preview text and save favorites. Preserve font requests in OXY1 projects and warn when a bundled substitute is needed.
+- Select and edit text on the canvas. Resize auto-height text boxes and adjust kerning, baseline shift and paragraph spacing. Scroll the font list and inspector without zooming the canvas.
+- Place live type on a copy of a shape’s first contour, adjust the baseline with the node tools and convert lettering to editable outlines.
+
 - Draw open strokes and closed Bézier shapes with Pen. Convert preset shapes to paths, split segments, switch between lines and curves and delete anchors.
 - Combine two selected shapes with Union, Subtract, Intersect or Exclude in Arrange. Keep an editable result and restore the inputs with Undo.
 - Open supported SVG artwork as editable paths and groups. Place SVG as an image layer. Export visible artwork or selected layers to SVG with text converted to outlines.
