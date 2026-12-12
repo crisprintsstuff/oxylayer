@@ -1,0 +1,10 @@
+[package]
+name = "oxylayer-pixels"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+rayon.workspace = true
+serde.workspace = true

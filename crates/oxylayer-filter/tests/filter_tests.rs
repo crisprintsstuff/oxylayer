@@ -1,4 +1,4 @@
-use oxylayer_core::{PixelBuffer, Rgba32F, Rgba8};
+use oxylayer_pixels::{PixelBuffer, Rgba32F, Rgba8};
 use oxylayer_filter::{gaussian_blur, pixelate, sharpen, ColorAdjustments};
 
 #[test]

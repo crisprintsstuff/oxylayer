@@ -2464,6 +2464,8 @@ version = "0.1.1"
 dependencies = [
  "bytemuck",
  "glam",
+ "oxylayer-filter",
+ "oxylayer-pixels",
  "rayon",
  "serde",
  "serde_json",
@@ -2476,7 +2478,7 @@ name = "oxylayer-filter"
 version = "0.1.1"
 dependencies = [
  "glam",
- "oxylayer-core",
+ "oxylayer-pixels",
  "rayon",
  "serde",
  "thiserror 1.0.69",
@@ -2494,6 +2496,14 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "zstd",
+]
+
+[[package]]
+name = "oxylayer-pixels"
+version = "0.1.1"
+dependencies = [
+ "rayon",
+ "serde",
 ]
 
 [[package]]

@@ -99,7 +99,7 @@ impl PixelBuffer {
         self.sample_masked(u, v, None)
     }
 
-    pub(crate) fn sample_masked(&self, u: f32, v: f32, mask: Option<&PixelBuffer>) -> Rgba32F {
+    pub fn sample_masked(&self, u: f32, v: f32, mask: Option<&PixelBuffer>) -> Rgba32F {
         if self.width == 0 || self.height == 0 {
             return Rgba32F::TRANSPARENT;
         }
