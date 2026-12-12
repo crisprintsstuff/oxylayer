@@ -63,3 +63,7 @@ The Rust selection code compares premultiplied color and alpha, uses an iterativ
 The screenshot shows a highlight added to the wing of the original [Toucan image](../crates/oxylayer-io/tests/fixtures/Toucan.png) with the Healing Brush on a separate layer. The brush tests generate colors, marks and edges in Rust.
 
 The Rust brush engine reads a fixed snapshot during a stroke. Healing estimates a per-channel median color shift from paired samples around the brush perimeter. Spot Repair compares nearby patches by squared color difference along that perimeter and penalizes missing samples. All processing stays local.
+
+## Adjustment layers
+
+Adjustment layers reuse the Rust color and filter stack. The compositor filters a copy of the underlying image and blends the adjusted color through the layer mask while preserving the original alpha. Tests use small synthetic buffers and generated selections.
