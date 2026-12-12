@@ -257,3 +257,25 @@ fn history_labels_follow_redo_eviction_and_branching() {
     assert!(!h.can_redo());
     assert_eq!(h.actions().collect::<Vec<_>>(), ["Second", "Other"]);
 }
+
+#[test]
+fn bounded_composite_matches_full_canvas_inverse_sampling() {
+    let mut doc = Document::empty("bounds", 81, 63);
+    let mut layer = Layer::new_raster("small", PixelBuffer::filled(7, 11, Rgba8::RED));
+    layer.transform.rotation = 0.85;
+    layer.transform.scale = glam::vec2(-2.25, 1.3);
+    layer.transform.pivot = glam::vec2(0.25, 0.8);
+    for at in [(-2., -3.), (30.7, 40.4), (77., 55.), (120., 100.)] {
+        layer.transform.translation = at.into();
+        let inverse = layer.transform.to_inverse_affine2(7., 11.).unwrap();
+        doc.layers = vec![layer.clone()];
+        let result = doc.composite();
+        for y in 0..doc.height {
+            for x in 0..doc.width {
+                let p = inverse.transform_point2(glam::vec2(x as f32 + 0.5, y as f32 + 0.5));
+                let inside = (0.0..7.).contains(&p.x) && (0.0..11.).contains(&p.y);
+                assert_eq!(result.get_pixel(x, y).unwrap().a > 0, inside);
+            }
+        }
+    }
+}

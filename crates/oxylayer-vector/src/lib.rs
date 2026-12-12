@@ -1,6 +1,8 @@
 use kurbo::{BezPath, Circle, Ellipse, Point, Rect, RoundedRect, Shape};
 use oxylayer_pixels::{PixelBuffer, Rgba8};
 mod design;
+mod path;
+pub use path::{Command, PathData};
 mod text;
 pub use design::{Drawing, Gradient, Outline, Shadow, ShapeData, Style};
 use serde::{Deserialize, Serialize};
@@ -8,6 +10,7 @@ pub use text::{Alignment, Font, TextData};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum VectorShape {
+    Path(PathData),
     Rectangle {
         width: f64,
         height: f64,
@@ -88,6 +91,7 @@ impl VectorElement {
     /// Converts to kurbo BezPath
     pub fn to_bez_path(&self) -> BezPath {
         match &self.shape {
+            VectorShape::Path(data) => data.bezier(self.pos_x, self.pos_y),
             VectorShape::Rectangle {
                 width,
                 height,

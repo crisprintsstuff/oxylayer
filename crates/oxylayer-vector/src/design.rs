@@ -72,6 +72,7 @@ impl ShapeData {
         let dimension = |x: f64| (1.0..=16384.).contains(&x);
         self.style.valid()
             && match self.shape {
+                VectorShape::Path(ref data) => data.valid(),
                 VectorShape::Rectangle {
                     width,
                     height,
@@ -97,6 +98,7 @@ impl ShapeData {
 
     pub fn drawing(&self) -> Drawing {
         let (width, height, center) = match self.shape {
+            VectorShape::Path(ref data) => (data.size.x as f64, data.size.y as f64, false),
             VectorShape::Rectangle { width, height, .. } => (width, height, false),
             VectorShape::Circle { radius }
             | VectorShape::Star {
@@ -113,13 +115,15 @@ impl ShapeData {
             pos_x: if center { width / 2. } else { 0. },
             pos_y: if center { height / 2. } else { 0. },
         };
-        Drawing::new(
+        let mut drawing = Drawing::new(
             path(&element),
             width as f32,
             height as f32,
             self.color,
             self.style,
-        )
+        );
+        drawing.rule = fill_rule(&self.shape);
+        drawing
     }
 }
 
@@ -127,7 +131,22 @@ fn color(c: Rgba8) -> Color {
     Color::from_rgba8(c.r, c.g, c.b, c.a)
 }
 
-fn draw(map: &mut Pixmap, path: &Path, fill: Option<Rgba8>, style: Style, transform: Transform) {
+fn fill_rule(shape: &VectorShape) -> FillRule {
+    if matches!(shape, VectorShape::Path(p) if p.even_odd) {
+        FillRule::EvenOdd
+    } else {
+        FillRule::Winding
+    }
+}
+
+fn draw(
+    map: &mut Pixmap,
+    path: &Path,
+    fill: Option<Rgba8>,
+    style: Style,
+    transform: Transform,
+    rule: FillRule,
+) {
     let mut paint = Paint::default();
     if let Some(fill) = fill {
         paint.set_color(color(fill));
@@ -151,7 +170,7 @@ fn draw(map: &mut Pixmap, path: &Path, fill: Option<Rgba8>, style: Style, transf
                 paint.shader = shader;
             }
         }
-        map.fill_path(path, &paint, FillRule::Winding, transform, None);
+        map.fill_path(path, &paint, rule, transform, None);
     }
     if let Some(line) = style.stroke.filter(|s| s.width > 0.) {
         paint.set_color(color(line.color));
@@ -195,6 +214,7 @@ pub(crate) fn paint_element(element: &VectorElement, target: &mut PixelBuffer) {
             ..Default::default()
         },
         Transform::identity(),
+        fill_rule(&element.shape),
     );
     for (dst, src) in target
         .as_raw_mut()
@@ -226,7 +246,8 @@ pub(crate) fn paint_element(element: &VectorElement, target: &mut PixelBuffer) {
 pub struct Drawing {
     pub size: Vec2,
     path: Option<Path>,
-    offset: Vec2,
+    pub offset: Vec2,
+    rule: FillRule,
     color: Rgba8,
     style: Style,
 }
@@ -255,6 +276,7 @@ impl Drawing {
             size: dimensions.ceil() + offset * 2.,
             path,
             offset,
+            rule: FillRule::Winding,
             color,
             style,
         }
@@ -276,7 +298,14 @@ impl Drawing {
         let ratio = size / self.size;
         let transform =
             Transform::from_scale(ratio.x, ratio.y).pre_translate(self.offset.x, self.offset.y);
-        draw(&mut map, path, Some(self.color), self.style, transform);
+        draw(
+            &mut map,
+            path,
+            Some(self.color),
+            self.style,
+            transform,
+            self.rule,
+        );
         if let Some(shadow) = self.style.shadow {
             // Blur the silhouette only. The shadow includes both fill and stroke.
             let offset = (shadow.offset * ratio).round().as_ivec2();

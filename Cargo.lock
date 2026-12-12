@@ -2490,9 +2490,11 @@ dependencies = [
 name = "oxylayer-io"
 version = "0.1.1"
 dependencies = [
+ "glam",
  "image",
  "oxylayer-core",
  "oxylayer-filter",
+ "oxylayer-vector",
  "serde",
  "serde_json",
  "tempfile",

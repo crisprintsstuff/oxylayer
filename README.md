@@ -46,14 +46,22 @@ A dot marks unsaved changes. Every 30 seconds, OxyLayer checks open tabs and wri
 
 Use **Export…** to choose PNG, JPEG or lossless WebP and preview the output dimensions. Scale resamples the rendered canvas from 1% to 400%, up to 100 megapixels and 32,768 pixels per side. PNG and WebP can keep transparency or use a solid background. JPEG always uses a background and offers a quality slider.
 
-## Import EPS
+## Import and edit EPS artwork
 
-Use **Open**, **Place Image…**, **Replace…** or drag an `.eps` or `.epsi` file into the editor. The status bar identifies the source. OxyLayer imports one raster layer. Text, paths and Illustrator layers in the EPS are flattened.
+Choose **File → Open** for an `.eps` or `.epsi` file. The status bar reports how many layers OxyLayer recovered or which raster preview it used. **Place Image…**, **Replace…** and dropping an EPS into an existing canvas create one raster layer.
 
-- An embedded TIFF or grayscale EPSI preview supplies the pixels at its own resolution. A low-resolution or dithered preview will look the same in OxyLayer.
-- Without a preview, OxyLayer can rasterize simple drawings with a numeric bounding box, straight lines, cubic curves, arcs, rectangles, RGB or grayscale fills, strokes and basic transforms. It uses one pixel per PostScript point.
-- The reader never runs PostScript programs. Complex drawings with procedures, fonts or embedded images need a supported preview. For higher fidelity, export a full-resolution PNG from the source application.
-- EPS input is limited to 128 MiB, with a 2 MiB limit for the simple drawing reader. Raster dimensions are limited to 16,384 pixels per side and 33,554,432 pixels total. The display may impose a smaller texture limit.
+![Editing a wave with Bézier handles in the Shape tool](docs/images/paths.png)
+
+Try the [Tide EPS example](crates/oxylayer-io/tests/fixtures/Tide.eps). Double-click a wave with **Arrange**, or select a path in Layers and choose **Edit…**. Drag a square anchor to move it or a round handle to change the curve. Use **Even-odd fill** to control holes in compound paths. Change the fill, gradient, stroke or shadow in the inspector. Press **V** to move, rotate or scale the whole path.
+
+**Save As** keeps editable paths and embedded images in the `.oxy` project. You can reopen it without the source EPS. Older builds cannot open projects containing the new path shape. Export produces a flattened image.
+
+### EPS compatibility
+
+- Simple numeric EPS drawings can contain lines, curves, arcs, rectangles, RGB or grayscale fills, strokes and basic transforms. One PostScript point maps to one canvas pixel. Strokes become filled outlines.
+- Some Illustrator EPS files contain a readable RGB print page. OxyLayer can recover separate filled paths, axial gradients and clipped RGB images from a subset of those pages. Paint order determines layer order. Outlined letters remain shapes. Original text, groups and layer names are unavailable. Gradients use two stops across the path bounds, so their appearance can change. Image clipping becomes transparency.
+- The Rust reader never executes PostScript or loads external resources. When it cannot recover a complete drawing it tries an embedded TIFF or grayscale EPSI preview, or a supported raster rendering. A preview retains its original resolution and dithering. Unsupported files without a usable fallback report an error.
+- EPS input is limited to 128 MiB. The simple path and Illustrator print readers accept PostScript sections up to 2 MiB and 32 MiB respectively. Layered import allows up to 4,096 objects with additional limits on path complexity and total pixels. The canvas must fit within 16,384 pixels per side, 33,554,432 pixels total and the display texture limit.
 
 ## Select, mask and crop
 

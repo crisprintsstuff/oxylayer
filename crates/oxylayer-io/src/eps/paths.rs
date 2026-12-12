@@ -64,7 +64,7 @@ fn arc(
     Ok(())
 }
 
-fn bounds(s: &str) -> Option<[f32; 4]> {
+pub(super) fn bounds(s: &str) -> Option<[f32; 4]> {
     for tag in ["%%HiResBoundingBox:", "%%BoundingBox:"] {
         for line in s.split(['\r', '\n']) {
             if let Some(value) = line.strip_prefix(tag) {
@@ -86,6 +86,63 @@ fn bounds(s: &str) -> Option<[f32; 4]> {
 }
 
 pub(super) fn render(data: &[u8]) -> Result<PixelBuffer, IoError> {
+    let mut map = None;
+    parse(data, |w, h, path, state, op| {
+        let map = map.get_or_insert_with(|| Pixmap::new(w, h).unwrap());
+        let mut paint = Paint::default();
+        paint.set_color(state.color);
+        if op.ends_with("stroke") {
+            map.stroke_path(&path, &paint, &state.stroke, state.transform, None);
+        } else {
+            let rule = if op == "eofill" {
+                FillRule::EvenOdd
+            } else {
+                FillRule::Winding
+            };
+            map.fill_path(&path, &paint, rule, state.transform, None);
+        }
+        Ok(())
+    })?;
+    let map = map.ok_or(INVALID)?;
+    let (w, h) = (map.width(), map.height());
+    let mut bytes = Vec::with_capacity((w * h * 4) as usize);
+    for pixel in map.pixels() {
+        let c = pixel.demultiply();
+        bytes.extend([c.red(), c.green(), c.blue(), c.alpha()]);
+    }
+    PixelBuffer::from_raw(w, h, bytes).ok_or(INVALID)
+}
+
+pub(super) fn layers(data: &[u8]) -> Option<super::artwork::Artwork> {
+    let mut art = None;
+    parse(data, |w, h, path, state, op| {
+        let art = art.get_or_insert_with(|| super::artwork::Artwork::new(w, h));
+        let path = if op.ends_with("stroke") {
+            if state.stroke.width == 0. {
+                return Err(INVALID);
+            }
+            path.stroke(&state.stroke, 1.).ok_or(INVALID)?
+        } else {
+            path
+        };
+        let color = state.color.to_color_u8();
+        let fill = oxylayer_core::Rgba8::new(color.red(), color.green(), color.blue(), 255);
+        art.add_path(
+            path.transform(state.transform).ok_or(INVALID)?,
+            fill,
+            None,
+            op == "eofill",
+        )
+        .ok_or(COMPLEX)
+    })
+    .ok()?;
+    art
+}
+
+fn parse(
+    data: &[u8],
+    mut paint: impl FnMut(u32, u32, tiny_skia::Path, &State, &str) -> Result<(), IoError>,
+) -> Result<(), IoError> {
     if data.len() > 2 * 1024 * 1024 {
         return Err(MISSING);
     }
@@ -93,7 +150,7 @@ pub(super) fn render(data: &[u8]) -> Result<PixelBuffer, IoError> {
     let [left, bottom, right, top] = bounds(text).ok_or(MISSING)?;
     let (w, h) = ((right - left).ceil() as u32, (top - bottom).ceil() as u32);
     dimensions(w, h)?;
-    let mut map = Pixmap::new(w, h).ok_or(INVALID)?;
+
     let mut state = State {
         path: PathBuilder::new(),
         transform: Transform::from_row(1., 0., 0., -1., -left, top),
@@ -216,18 +273,7 @@ pub(super) fn render(data: &[u8]) -> Result<PixelBuffer, IoError> {
                     {
                         return Err(COMPLEX);
                     }
-                    let mut paint = Paint::default();
-                    paint.set_color(state.color);
-                    if op.ends_with("stroke") {
-                        map.stroke_path(&path, &paint, &state.stroke, state.transform, None);
-                    } else {
-                        let rule = if op == "eofill" {
-                            FillRule::EvenOdd
-                        } else {
-                            FillRule::Winding
-                        };
-                        map.fill_path(&path, &paint, rule, state.transform, None);
-                    }
+                    paint(w, h, path, &state, op)?;
                 }
                 "showpage" => {}
                 _ => return Err(MISSING),
@@ -237,12 +283,7 @@ pub(super) fn render(data: &[u8]) -> Result<PixelBuffer, IoError> {
     if !stack.is_empty() || !saved.is_empty() || paints == 0 {
         return Err(INVALID);
     }
-    let mut bytes = Vec::with_capacity((w * h * 4) as usize);
-    for pixel in map.pixels() {
-        let c = pixel.demultiply();
-        bytes.extend([c.red(), c.green(), c.blue(), c.alpha()]);
-    }
-    PixelBuffer::from_raw(w, h, bytes).ok_or(INVALID)
+    Ok(())
 }
 
 #[cfg(test)]

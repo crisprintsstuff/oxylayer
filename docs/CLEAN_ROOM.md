@@ -20,6 +20,10 @@ The typefaces come from [epaint_default_fonts 0.37.0](https://docs.rs/epaint_def
 
 - Adobe Systems, *Encapsulated PostScript File Format Specification*, version 3.0, Technical Note 5002. The reader uses the DOS binary header and TIFF section offsets, EPSI hexadecimal preview rows and the bounding box comments.
 - Adobe Systems, *TIFF Revision 6.0*, sections 5 and 8. Indexed TIFF previews use the palette and strip tags. Original two-pixel test data exercises palette lookup and an interleaved alpha sample.
-- Adobe Systems, *PostScript Language Reference*, third edition, chapters 4 and 8. The fallback maps a limited set of literal numeric path and graphics operations to tiny-skia. Original fixtures check the origin and Y direction, saved paths, arcs and rejection of unsupported operators.
+- Adobe Systems, *PostScript Language Reference*, third edition, chapters 3, 4 and 8. The reader maps a limited set of literal numeric path and graphics operations to tiny-skia. Original fixtures check the origin and Y direction, saved paths, arcs and rejection of unsupported operators.
+
+- The same reference describes ASCII85 and run-length filters, planar image samples, clipping and axial shading. The print-page reader recognizes a narrow sequence of literal drawing data observed in an authorized EPS sample. It does not execute the prolog or read the private editing stream. Synthetic tests exercise planar RGB, clipped alpha, gradient reuse, incomplete data and fallback.
+
+The [Tide fixture](../crates/oxylayer-io/tests/fixtures/Tide.eps) is an original illustration made from numeric drawing commands for these tests. The path screenshot shows its foreground wave after a control handle edit in OxyLayer.
 
 The recovery and export screenshots use the original mountain illustration and editable typography described above. No third-party EPS artwork is distributed.

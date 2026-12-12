@@ -1,3 +1,4 @@
+mod nodes;
 use crate::{arrange, ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use glam::Vec2;
@@ -56,6 +57,7 @@ impl Primitive {
 #[derive(Default)]
 pub(super) struct Design {
     primitive: Primitive,
+    node: Option<nodes::Drag>,
     start: Option<Pos2>,
     focus: Option<LayerId>,
     typing: Option<LayerId>,
@@ -64,6 +66,7 @@ pub(super) struct Design {
 impl Design {
     pub(super) fn cancel(&mut self) {
         self.start = None;
+        self.node = None;
         self.focus = None;
         self.typing = None;
     }
@@ -92,7 +95,7 @@ impl OxyLayerApp {
                 self.design.primitive = match s.shape {
                     VectorShape::Star { .. } => Primitive::Star,
                     VectorShape::Ellipse { .. } | VectorShape::Circle { .. } => Primitive::Ellipse,
-                    VectorShape::Rectangle { .. } => Primitive::Rectangle,
+                    VectorShape::Rectangle { .. } | VectorShape::Path(_) => Primitive::Rectangle,
                 };
             }
         }
@@ -159,6 +162,10 @@ impl OxyLayerApp {
         });
         if pan || escape {
             self.design.start = None;
+            self.design.node = None;
+            return;
+        }
+        if self.active_tool == ActiveTool::Shape && self.path_handles(response, painter, canvas) {
             return;
         }
         let zoom = self.zoom;
@@ -374,6 +381,11 @@ fn geometry(ui: &mut egui::Ui, s: &mut VectorShape) {
         ui.add(egui::DragValue::new(v).range(1.0..=16384.).suffix(" px"));
     };
     match s {
+        VectorShape::Path(data) => {
+            ui.strong(format!("Bézier path · {} commands", data.commands.len()));
+            ui.weak("Drag squares to move anchors and circles to bend curves.");
+            ui.checkbox(&mut data.even_odd, "Even-odd fill");
+        }
         VectorShape::Rectangle {
             width,
             height,

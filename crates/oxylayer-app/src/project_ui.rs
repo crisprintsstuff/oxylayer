@@ -278,13 +278,9 @@ impl OxyLayerApp {
         let project = if is_project {
             ProjectFile::load_project(path)
         } else {
-            ImageCodec::import_image(path).map(|(buffer, kind)| {
+            ImageCodec::open_image(path).map(|(project, kind)| {
                 source = kind;
-                let title = path
-                    .file_stem()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("Untitled");
-                Project::from_image(title, buffer)
+                project
             })
         };
         match project {
@@ -293,7 +289,12 @@ impl OxyLayerApp {
                 if is_project {
                     self.remember_project(path);
                 }
-                self.status_message = if let Some(kind) = source {
+                self.status_message = if source == Some("EPS artwork") {
+                    format!(
+                        "Imported EPS artwork · {} layers",
+                        self.document.layer_count()
+                    )
+                } else if let Some(kind) = source {
                     format!("Imported {kind} as a raster layer")
                 } else {
                     format!("Opened {}", path.display())
