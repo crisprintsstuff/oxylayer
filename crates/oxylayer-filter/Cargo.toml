@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
-oxylayer-core = { path = "../oxylayer-core" }
+oxylayer-pixels = { path = "../oxylayer-pixels" }
 rayon.workspace = true
 serde.workspace = true
 glam.workspace = true

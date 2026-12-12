@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/oxylayer-pixels",
     "crates/oxylayer-core",
     "crates/oxylayer-filter",
     "crates/oxylayer-brush",

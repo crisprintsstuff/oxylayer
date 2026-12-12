@@ -6,6 +6,8 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+oxylayer-filter = { path = "../oxylayer-filter" }
+oxylayer-pixels = { path = "../oxylayer-pixels" }
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true

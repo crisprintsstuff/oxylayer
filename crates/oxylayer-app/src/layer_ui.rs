@@ -13,6 +13,7 @@ pub(super) struct RenameLayer {
 #[derive(Clone, Copy)]
 pub(super) enum Action {
     Select,
+    EditMask,
     Visibility,
     Lock,
     Rename,
@@ -22,11 +23,23 @@ pub(super) enum Action {
     Reorder(LayerId),
 }
 
-fn thumbnail(ctx: &egui::Context, buffer: &PixelBuffer) -> egui::TextureHandle {
+fn thumbnail(
+    ctx: &egui::Context,
+    buffer: &PixelBuffer,
+    layer: Option<&Layer>,
+) -> egui::TextureHandle {
     let scale = 64. / buffer.width().max(buffer.height()) as f32;
     let w = (buffer.width() as f32 * scale).round().max(1.) as u32;
     let h = (buffer.height() as f32 * scale).round().max(1.) as u32;
-    let small = buffer.resize_bilinear(w, h);
+    let mut small = buffer.resize_bilinear(w, h);
+    if let Some(layer) = layer {
+        layer.apply_effects(&mut small, scale.min(1.));
+    } else {
+        for px in small.as_raw_mut().as_chunks_mut::<4>().0 {
+            let a = px[3];
+            *px = [a, a, a, 255];
+        }
+    }
     ctx.load_texture(
         "layer preview",
         egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], small.as_raw()),
@@ -50,7 +63,15 @@ impl OxyLayerApp {
         };
         let locked = layer.locked;
         match action {
-            Action::Select => self.document.selected_layer_id = Some(id),
+            Action::Select => {
+                self.document.selected_layer_id = Some(id);
+                self.select.editing = None;
+            }
+            Action::EditMask => {
+                self.document.selected_layer_id = Some(id);
+                self.select.editing = Some(id);
+                self.choose_tool(crate::ActiveTool::Brush);
+            }
             Action::Visibility => self.toggle_layer_visibility(id),
             Action::Rename => {
                 self.show_layers_panel = true;
@@ -79,6 +100,7 @@ impl OxyLayerApp {
                 self.document.remove_layer(id);
                 self.layer_rename = None;
                 self.thumbnails.remove(&id);
+                self.mask_previews.remove(&id);
                 self.document_changed();
             }
             Action::Reorder(target) if !locked && target != id => {
@@ -196,13 +218,39 @@ impl OxyLayerApp {
                                         let tex = self
                                             .thumbnails
                                             .entry(id)
-                                            .or_insert_with(|| thumbnail(ui.ctx(), b));
+                                            .or_insert_with(|| thumbnail(ui.ctx(), b, Some(layer)));
                                         let preview = egui::Image::new((tex.id(), tex.size_vec2()))
                                             .fit_to_exact_size(Vec2::splat(32.))
                                             .maintain_aspect_ratio(true)
                                             .sense(egui::Sense::click());
                                         if ui.add(preview).clicked() {
                                             action = Some((id, Action::Select));
+                                        }
+                                    }
+                                    if let Some(mask) = layer.mask.as_ref() {
+                                        let tex = self
+                                            .mask_previews
+                                            .entry(id)
+                                            .or_insert_with(|| thumbnail(ui.ctx(), mask, None));
+                                        let active = self.select.editing == Some(id);
+                                        let row = ui
+                                            .add(
+                                                egui::Image::new((tex.id(), tex.size_vec2()))
+                                                    .fit_to_exact_size(Vec2::splat(30.))
+                                                    .maintain_aspect_ratio(true)
+                                                    .sense(egui::Sense::click()),
+                                            )
+                                            .on_hover_text("Edit layer mask");
+                                        if active {
+                                            ui.painter().rect_stroke(
+                                                row.rect,
+                                                2.,
+                                                Stroke::new(2., Color32::WHITE),
+                                                egui::StrokeKind::Outside,
+                                            );
+                                        }
+                                        if row.clicked() {
+                                            action = Some((id, Action::EditMask));
                                         }
                                     }
                                     let width = (ui.available_width() - 34.).max(60.);
@@ -229,10 +277,17 @@ impl OxyLayerApp {
                                         }
                                     } else {
                                         let selected = self.document.selected_layer_id == Some(id);
+                                        let name = if !layer.effects.is_empty()
+                                            || !layer.adjustments.is_identity()
+                                        {
+                                            format!("fx  ·  {}", layer.name)
+                                        } else {
+                                            layer.name.clone()
+                                        };
                                         let row = ui
                                             .add_sized(
                                                 [width, 32.],
-                                                egui::Button::selectable(selected, &layer.name)
+                                                egui::Button::selectable(selected, name)
                                                     .truncate()
                                                     .sense(egui::Sense::click_and_drag()),
                                             )

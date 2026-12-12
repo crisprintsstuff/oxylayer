@@ -305,7 +305,11 @@ impl OxyLayerApp {
         self.project_path = path;
         self.document_dirty = false;
         self.history.clear();
+        self.select = Default::default();
+        self.enhance = Default::default();
+        self.crop = Default::default();
         self.thumbnails.clear();
+        self.mask_previews.clear();
         self.gesture = None;
         self.editing_control = false;
         self.active_tool = crate::ActiveTool::Arrange;

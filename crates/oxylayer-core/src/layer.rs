@@ -2,6 +2,7 @@ use crate::blend::BlendMode;
 use crate::buffer::PixelBuffer;
 use crate::color::Rgba8;
 use crate::transform::Transform2D;
+use oxylayer_filter::{apply_stack, ColorAdjustments, Effect};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -58,7 +59,12 @@ pub struct Layer {
     pub blend_mode: BlendMode,
     pub transform: Transform2D,
     pub is_clipping_mask: bool,
+    /// Layer-local coverage in the alpha channel. RGB is ignored.
     pub mask: Option<PixelBuffer>,
+    #[serde(default, skip_serializing_if = "ColorAdjustments::is_identity")]
+    pub adjustments: ColorAdjustments,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
     pub kind: LayerKind,
 }
 
@@ -74,6 +80,8 @@ impl Layer {
             transform: Transform2D::default(),
             is_clipping_mask: false,
             mask: None,
+            adjustments: Default::default(),
+            effects: Vec::new(),
             kind: LayerKind::Raster(buffer),
         }
     }
@@ -89,6 +97,8 @@ impl Layer {
             transform: Transform2D::default(),
             is_clipping_mask: false,
             mask: None,
+            adjustments: Default::default(),
+            effects: Vec::new(),
             kind: LayerKind::Text(TextData {
                 text: text.into(),
                 font_size,
@@ -108,8 +118,20 @@ impl Layer {
             transform: Transform2D::default(),
             is_clipping_mask: false,
             mask: None,
+            adjustments: Default::default(),
+            effects: Vec::new(),
             kind: LayerKind::Group(Vec::new()),
         }
+    }
+
+    /// Process a copy-on-write raster before the layer mask and transform.
+    pub fn apply_effects(&self, buffer: &mut PixelBuffer, scale: f32) {
+        self.adjustments.apply_to_buffer(buffer);
+        apply_stack(buffer, &self.effects, scale);
+    }
+
+    pub fn has_active_effects(&self) -> bool {
+        !self.adjustments.is_identity() || self.effects.iter().any(Effect::is_active)
     }
 
     pub fn as_raster(&self) -> Option<&PixelBuffer> {

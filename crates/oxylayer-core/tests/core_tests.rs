@@ -142,3 +142,100 @@ fn flipped_layer_keeps_edge_pixels_and_transparent_colors_do_not_bleed() {
     assert_eq!(result.get_pixel(0, 0), Some(Rgba8::TRANSPARENT));
     assert_eq!(result.get_pixel(1, 0), Some(Rgba8::RED));
 }
+
+#[test]
+fn selection_even_odd_fill_feather_and_inverse() {
+    use glam::vec2;
+    use oxylayer_core::Selection;
+    let polygon = [
+        vec2(1., 1.),
+        vec2(7., 1.),
+        vec2(7., 4.),
+        vec2(4., 4.),
+        vec2(4., 7.),
+        vec2(1., 7.),
+    ];
+    let mut sel = Selection::from_outline(8, 8, &polygon).unwrap();
+    assert_eq!(sel.alpha().iter().filter(|&&a| a == 255).count(), 27);
+    assert_eq!(sel.sample(vec2(-0.1, 3.)), 0);
+    assert_eq!(sel.sample(vec2(5., 5.)), 0);
+    sel.feather(1);
+    assert_eq!(sel.sample(vec2(2., 2.)), 255);
+    assert_eq!(sel.sample(vec2(4., 0.)), 85);
+    assert_eq!(sel.sample(vec2(4., 1.)), 170);
+    sel.invert();
+    assert_eq!(sel.sample(vec2(4., 1.)), 85);
+    assert_eq!(sel.sample(vec2(2., 2.)), 0);
+    assert!(Selection::from_outline(8, 8, &polygon[..2]).is_none());
+}
+
+#[test]
+fn masked_composite_interpolates_coverage_before_color() {
+    let mut doc = Document::new("Mask", 2, 1);
+    doc.background_color = None;
+    let layer = &mut doc.layers[0];
+    let buf = layer.as_raster_mut().unwrap();
+    buf.set_pixel(0, 0, Rgba8::BLUE);
+    buf.set_pixel(1, 0, Rgba8::RED);
+    let mut mask = PixelBuffer::new(2, 1);
+    mask.set_pixel(0, 0, Rgba8::WHITE);
+    layer.mask = Some(mask);
+    let rendered = doc.composite();
+    assert_eq!(rendered.get_pixel(0, 0), Some(Rgba8::BLUE));
+    assert_eq!(rendered.get_pixel(1, 0), Some(Rgba8::TRANSPARENT));
+    doc.layers[0].transform.translation.x = 0.5;
+    assert_eq!(
+        doc.composite().get_pixel(1, 0),
+        Some(Rgba8::new(0, 0, 255, 128))
+    );
+}
+
+#[test]
+fn crop_preserves_hidden_and_locked_layer_pixels() {
+    let mut doc = Document::new("Crop", 8, 6);
+    doc.layers[0].locked = true;
+    doc.layers[0].visible = false;
+    let mut mark = Layer::new_raster("Mark", PixelBuffer::filled(2, 1, Rgba8::RED));
+    mark.transform.translation = glam::vec2(3., 2.);
+    mark.mask = Some(PixelBuffer::filled(2, 1, Rgba8::WHITE));
+    doc.add_layer(mark);
+    let before = doc.clone();
+    assert!(!doc.crop(0, 0, 0, 4));
+    assert!(!doc.crop(u32::MAX, 0, 1, 1));
+    assert!(!doc.crop(0, 0, 8, 6));
+    assert_eq!(doc, before);
+    assert!(doc.crop(2, 1, 4, 4));
+    assert_eq!(doc.layers[0].transform.translation, glam::vec2(-2., -1.));
+    for (old, new) in before.layers.iter().zip(&doc.layers) {
+        assert_eq!(old.kind, new.kind);
+        assert_eq!(old.mask, new.mask);
+    }
+    assert_eq!(doc.composite().get_pixel(1, 1), Some(Rgba8::RED));
+}
+
+#[test]
+fn layer_adjustments_precede_local_effects_mask_and_transform() {
+    use oxylayer_filter::{Effect, Filter, Levels};
+    let mut doc = Document::new("Layers", 4, 1);
+    doc.layers = vec![Layer::new_raster(
+        "Base",
+        PixelBuffer::filled(4, 1, Rgba8::BLUE),
+    )];
+    let source = PixelBuffer::filled(2, 1, Rgba8::RED);
+    let mut photo = Layer::new_raster("Photo", source.clone());
+    photo.transform.translation.x = 1.;
+    let mut mask = PixelBuffer::new(2, 1);
+    mask.set_pixel(0, 0, Rgba8::WHITE);
+    photo.mask = Some(mask);
+    photo.adjustments.invert = true;
+    photo.effects.push(Effect::new(Filter::Levels(Levels {
+        output_white: 200,
+        ..Default::default()
+    })));
+    doc.add_layer(photo);
+    let rendered = doc.composite();
+    assert_eq!(rendered.get_pixel(0, 0), Some(Rgba8::BLUE));
+    assert_eq!(rendered.get_pixel(1, 0), Some(Rgba8::new(0, 200, 200, 255)));
+    assert_eq!(rendered.get_pixel(2, 0), Some(Rgba8::BLUE));
+    assert_eq!(doc.layers[1].as_raster(), Some(&source));
+}

@@ -117,6 +117,27 @@ impl Document {
         false
     }
 
+    /// Change the canvas window without discarding off-canvas pixels or masks.
+    pub fn crop(&mut self, x: u32, y: u32, width: u32, height: u32) -> bool {
+        if width == 0
+            || height == 0
+            || x > self.width
+            || y > self.height
+            || width > self.width - x
+            || height > self.height - y
+            || (width == self.width && height == self.height)
+        {
+            return false;
+        }
+        let origin = glam::Vec2::new(x as f32, y as f32);
+        for layer in &mut self.layers {
+            layer.transform.translation -= origin;
+        }
+        self.width = width;
+        self.height = height;
+        true
+    }
+
     /// Parallel non-destructive document compositor
     pub fn composite(&self) -> PixelBuffer {
         let w = self.width;
@@ -134,7 +155,13 @@ impl Document {
 
             match &layer.kind {
                 LayerKind::Raster(buf) => {
-                    self.composite_raster_layer(&mut output, layer, buf);
+                    if layer.has_active_effects() {
+                        let mut rendered = buf.clone();
+                        layer.apply_effects(&mut rendered, 1.);
+                        self.composite_raster_layer(&mut output, layer, &rendered);
+                    } else {
+                        self.composite_raster_layer(&mut output, layer, buf);
+                    }
                 }
                 LayerKind::Text(_) => {
                     // In raster composite, text rendered via vector/font rasterizer if present
@@ -173,7 +200,8 @@ impl Document {
             out_data
                 .par_chunks_exact_mut(4)
                 .zip(src_data.par_chunks_exact(4))
-                .for_each(|(dst_chunk, src_chunk)| {
+                .enumerate()
+                .for_each(|(index, (dst_chunk, src_chunk))| {
                     let dst_px = Rgba8 {
                         r: dst_chunk[0],
                         g: dst_chunk[1],
@@ -187,7 +215,10 @@ impl Document {
                         a: src_chunk[3],
                     };
 
-                    let res = blend_mode.blend_u8(dst_px, src_px, opacity);
+                    let alpha = layer.mask.as_ref().map_or(1., |m| {
+                        m.as_raw().get(index * 4 + 3).copied().unwrap_or(0) as f32 / 255.
+                    });
+                    let res = blend_mode.blend_u8(dst_px, src_px, opacity * alpha);
                     dst_chunk[0] = res.r;
                     dst_chunk[1] = res.g;
                     dst_chunk[2] = res.b;
@@ -218,7 +249,7 @@ impl Document {
                         {
                             let u = (src_pt.x - 0.5).max(0.0) / (buf_w - 1).max(1) as f32;
                             let v = (src_pt.y - 0.5).max(0.0) / (buf_h - 1).max(1) as f32;
-                            let sampled = buf.sample_bilinear(u, v);
+                            let sampled = buf.sample_masked(u, v, layer.mask.as_ref());
 
                             let dst_offset = (x_idx * 4) as usize;
                             let dst_px = Rgba8 {

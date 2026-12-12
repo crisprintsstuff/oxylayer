@@ -1,4 +1,4 @@
-use oxylayer_core::{PixelBuffer, Rgba32F, Rgba8};
+use oxylayer_pixels::{PixelBuffer, Rgba32F, Rgba8};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -38,17 +38,7 @@ impl Default for ColorAdjustments {
 
 impl ColorAdjustments {
     pub fn is_identity(&self) -> bool {
-        self.exposure.abs() < 1e-4
-            && self.brightness.abs() < 1e-4
-            && self.contrast.abs() < 1e-4
-            && self.saturation.abs() < 1e-4
-            && self.vibrance.abs() < 1e-4
-            && self.temperature.abs() < 1e-4
-            && self.tint.abs() < 1e-4
-            && self.highlights.abs() < 1e-4
-            && self.shadows.abs() < 1e-4
-            && !self.black_and_white
-            && !self.invert
+        *self == Self::default()
     }
 
     /// Evaluates adjustment on a single 32-bit linear/sRGB color
@@ -124,7 +114,8 @@ impl ColorAdjustments {
 
                 if self.vibrance.abs() > 1e-4 {
                     // Vibrance selectively boosts less-saturated colors more
-                    let vib_factor = (1.0 - s) * self.vibrance;
+                    // Neutrals have no defined hue, so leave them neutral.
+                    let vib_factor = (1.0 - s) * s * self.vibrance;
                     s = (s + vib_factor).clamp(0.0, 1.0);
                 }
 

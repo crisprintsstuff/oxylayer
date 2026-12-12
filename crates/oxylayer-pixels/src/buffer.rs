@@ -96,6 +96,10 @@ impl PixelBuffer {
 
     /// Bilinear sampled pixel interpolation with normalized coordinates [0.0, 1.0]
     pub fn sample_bilinear(&self, u: f32, v: f32) -> Rgba32F {
+        self.sample_masked(u, v, None)
+    }
+
+    pub fn sample_masked(&self, u: f32, v: f32, mask: Option<&PixelBuffer>) -> Rgba32F {
         if self.width == 0 || self.height == 0 {
             return Rgba32F::TRANSPARENT;
         }
@@ -111,10 +115,19 @@ impl PixelBuffer {
         let fx = x - x0 as f32;
         let fy = y - y0 as f32;
 
-        let p00 = self.get_pixel(x0, y0).unwrap().to_f32();
-        let p10 = self.get_pixel(x1, y0).unwrap().to_f32();
-        let p01 = self.get_pixel(x0, y1).unwrap().to_f32();
-        let p11 = self.get_pixel(x1, y1).unwrap().to_f32();
+        // Apply mask coverage before interpolation so hidden colors cannot
+        // bleed into the visible image on a transformed edge.
+        let sample = |x, y| {
+            let mut p = self.get_pixel(x, y).unwrap().to_f32();
+            if let Some(mask) = mask {
+                p.a *= mask.get_pixel(x, y).map_or(0., |m| m.a as f32 / 255.);
+            }
+            p
+        };
+        let p00 = sample(x0, y0);
+        let p10 = sample(x1, y0);
+        let p01 = sample(x0, y1);
+        let p11 = sample(x1, y1);
 
         // Interpolate premultiplied color so transparent neighbors never
         // introduce dark or colored fringes when scaling a cutout.

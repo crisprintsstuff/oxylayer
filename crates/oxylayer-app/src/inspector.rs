@@ -38,6 +38,8 @@ impl OxyLayerApp {
                     ui.horizontal(|ui| {
                         let title = match self.active_tool {
                             ActiveTool::Arrange => "Arrange",
+                            ActiveTool::Select => "Select & Refine",
+                            ActiveTool::Crop => "Crop",
                             ActiveTool::Brush => "Brush",
                             ActiveTool::Eraser => "Eraser",
                             ActiveTool::Eyedropper => "Eyedropper",
@@ -74,6 +76,8 @@ impl OxyLayerApp {
 
                         match self.active_tool {
                             ActiveTool::Arrange => self.arrange_controls(ui),
+                            ActiveTool::Select => self.selection_controls(ui),
+                            ActiveTool::Crop => self.crop_controls(ui),
                             ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Eyedropper => {
                                 self.paint_controls(ui)
                             }
@@ -86,6 +90,13 @@ impl OxyLayerApp {
         }
     }
     pub(super) fn choose_tool(&mut self, tool: ActiveTool) {
+        if tool != ActiveTool::Crop {
+            self.crop = Default::default();
+        }
+        if !matches!(tool, ActiveTool::Brush | ActiveTool::Eraser) {
+            self.select.editing = None;
+        }
+        self.select.cancel_drag();
         self.active_tool = tool;
         self.show_inspector = true;
         self.brush_settings.is_eraser = tool == ActiveTool::Eraser;
@@ -98,60 +109,106 @@ impl OxyLayerApp {
         {
             return;
         }
-        let pressed = |k| ctx.input(|i| i.key_pressed(k));
-        let mods = ctx.input(|i| i.modifiers);
+        // A long render may batch key-down and modifier release into the
+        // same frame. Read the modifiers carried by each key event.
+        let keys = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::Key {
+                        pressed: true,
+                        key,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        for (key, mods) in keys {
+            self.editor_key(key, mods);
+        }
+    }
+
+    fn editor_key(&mut self, key: Key, mods: egui::Modifiers) {
+        use crate::layer_ui::Action;
+        let selected = self.document.selected_layer_id;
         if mods.command {
-            if pressed(Key::Z) {
-                self.travel_history(mods.shift);
-            }
-            if pressed(Key::Y) {
-                self.travel_history(true);
-            }
-            if pressed(Key::J) {
-                if let Some(id) = self.document.selected_layer_id {
-                    self.layer_action(id, crate::layer_ui::Action::Duplicate);
+            match key {
+                Key::D => self.select.deselect(),
+                Key::A => {
+                    self.choose_tool(ActiveTool::Select);
+                    self.select_all();
                 }
+                Key::I if mods.shift => self.select.invert(),
+                Key::Z => self.travel_history(mods.shift),
+                Key::Y => self.travel_history(true),
+                Key::J => {
+                    if let Some(id) = selected {
+                        self.layer_action(id, Action::Duplicate);
+                    }
+                }
+                _ => {}
             }
             return;
         }
         if mods.alt || mods.ctrl {
             return;
         }
-        for (key, tool) in [
-            (Key::V, ActiveTool::Arrange),
-            (Key::B, ActiveTool::Brush),
-            (Key::E, ActiveTool::Eraser),
-            (Key::I, ActiveTool::Eyedropper),
-        ] {
-            if pressed(key) {
-                self.choose_tool(tool);
+        match key {
+            Key::Escape if self.active_tool == ActiveTool::Crop => {
+                self.choose_tool(ActiveTool::Arrange)
             }
-        }
-        if let Some(id) = self.document.selected_layer_id {
-            if pressed(Key::Delete) || pressed(Key::Backspace) {
-                self.layer_action(id, crate::layer_ui::Action::Delete);
-            } else if pressed(Key::F2) {
-                self.layer_action(id, crate::layer_ui::Action::Rename);
-            }
-        }
-        if self.active_tool == ActiveTool::Arrange {
-            let step = if mods.shift { 10. } else { 1. };
-            for (key, axis) in [
-                (Key::ArrowLeft, -glam::Vec2::X),
-                (Key::ArrowRight, glam::Vec2::X),
-                (Key::ArrowDown, glam::Vec2::Y),
-                (Key::ArrowUp, -glam::Vec2::Y),
-            ] {
-                if pressed(key) {
-                    self.nudge(axis * step);
+            Key::Escape => {
+                if !self.select.cancel_drag() {
+                    self.select.deselect();
                 }
             }
-        }
-        if pressed(Key::OpenBracket) {
-            self.brush_settings.size = (self.brush_settings.size - 2.).max(1.);
-        }
-        if pressed(Key::CloseBracket) {
-            self.brush_settings.size = (self.brush_settings.size + 2.).min(512.);
+            Key::Enter if self.active_tool == ActiveTool::Crop => self.apply_crop(),
+            Key::L | Key::M => {
+                self.select.shape = if key == Key::L {
+                    crate::select::Shape::Lasso
+                } else {
+                    crate::select::Shape::Rectangle
+                };
+                self.choose_tool(ActiveTool::Select);
+            }
+            Key::C => self.choose_tool(ActiveTool::Crop),
+            Key::V => self.choose_tool(ActiveTool::Arrange),
+            Key::B => self.choose_tool(ActiveTool::Brush),
+            Key::E => self.choose_tool(ActiveTool::Eraser),
+            Key::I => self.choose_tool(ActiveTool::Eyedropper),
+            Key::Delete | Key::Backspace => {
+                if self.active_tool == ActiveTool::Crop {
+                    self.crop = Default::default();
+                } else if self.select.pixels.is_some() {
+                    self.clear_selection_pixels();
+                } else if self.active_tool != ActiveTool::Select && self.select.editing.is_none() {
+                    if let Some(id) = selected {
+                        self.layer_action(id, Action::Delete);
+                    }
+                }
+            }
+            Key::F2 => {
+                if let Some(id) = selected {
+                    self.layer_action(id, Action::Rename);
+                }
+            }
+            Key::OpenBracket => self.brush_settings.size = (self.brush_settings.size - 2.).max(1.),
+            Key::CloseBracket => {
+                self.brush_settings.size = (self.brush_settings.size + 2.).min(512.)
+            }
+            _ if self.active_tool == ActiveTool::Arrange => {
+                let direction = match key {
+                    Key::ArrowLeft => -glam::Vec2::X,
+                    Key::ArrowRight => glam::Vec2::X,
+                    Key::ArrowDown => glam::Vec2::Y,
+                    Key::ArrowUp => -glam::Vec2::Y,
+                    _ => return,
+                };
+                self.nudge(direction * if mods.shift { 10. } else { 1. });
+            }
+            _ => {}
         }
     }
 
@@ -266,6 +323,7 @@ impl OxyLayerApp {
                 }
             });
         }
+        self.mask_controls(ui);
         if changed {
             t.translation += center - t.to_affine2(size.x, size.y).transform_point2(size * 0.5);
             self.record_control(&self.snapshot(), ui.ctx());
@@ -275,8 +333,27 @@ impl OxyLayerApp {
     }
 
     fn paint_controls(&mut self, ui: &mut egui::Ui) {
+        if self
+            .document
+            .selected_layer()
+            .is_some_and(|l| l.mask.is_some())
+            && self.active_tool != ActiveTool::Eyedropper
+        {
+            ui.horizontal(|ui| {
+                ui.label("Paint on");
+                ui.selectable_value(&mut self.select.editing, None, "Image");
+                ui.selectable_value(
+                    &mut self.select.editing,
+                    self.document.selected_layer_id,
+                    "Mask",
+                );
+            });
+            if self.select.editing.is_some() {
+                ui.weak("Brush reveals pixels. Eraser hides them.");
+            }
+        }
         let b = &mut self.brush_settings;
-        if self.active_tool != ActiveTool::Eraser {
+        if self.active_tool != ActiveTool::Eraser && self.select.editing.is_none() {
             ui.horizontal(|ui| {
                 let mut rgb = [b.color.r, b.color.g, b.color.b];
                 if ui.color_edit_button_srgb(&mut rgb).changed() {
@@ -346,45 +423,27 @@ impl OxyLayerApp {
             response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
     }
+}
 
-    fn effects_controls(&mut self, ui: &mut egui::Ui) {
-        let before = self.snapshot();
-        let e = &mut self.effects;
-        ui.weak("Applies to the whole canvas");
-        if self.active_tool == ActiveTool::Effects {
-            ui.checkbox(&mut e.vignette_enabled, "Vignette");
-            if e.vignette_enabled {
-                ui.add(egui::Slider::new(&mut e.vignette_radius, 0.0..=1.).text("Radius"));
-                ui.add(egui::Slider::new(&mut e.vignette_intensity, 0.0..=1.).text("Intensity"));
-                ui.add(egui::Slider::new(&mut e.vignette_falloff, 0.0..=1.).text("Falloff"));
-            }
-            ui.separator();
-            ui.checkbox(&mut e.focus_enabled, "Focus");
-            if e.focus_enabled {
-                ui.add(
-                    egui::Slider::new(&mut e.focus_blur, 0.0..=20.)
-                        .text("Blur")
-                        .suffix(" px"),
-                );
-                ui.add(egui::Slider::new(&mut e.focus_transition, 0.0..=1.).text("Transition"));
-            }
-        } else {
-            let c = &mut e.color_adjustments;
-            ui.add(
-                egui::Slider::new(&mut c.exposure, -3.0..=3.)
-                    .text("Exposure")
-                    .suffix(" EV"),
-            );
-            ui.add(egui::Slider::new(&mut c.brightness, -0.8..=0.8).text("Brightness"));
-            ui.add(egui::Slider::new(&mut c.contrast, -0.8..=0.8).text("Contrast"));
-            ui.add(egui::Slider::new(&mut c.saturation, -1.0..=1.).text("Saturation"));
-            ui.add(egui::Slider::new(&mut c.temperature, -1.0..=1.).text("Temperature"));
-            if ui.button("Reset adjustments").clicked() {
-                *c = Default::default();
-            }
-        }
-        if self.effects != before.effects {
-            self.record_control(&before, ui.ctx());
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn undo_uses_key_event_modifiers_even_after_release() {
+        let mut app = OxyLayerApp::new(None);
+        app.add_layer();
+        let ctx = egui::Context::default();
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        });
+        ctx.run_ui(input, |ui| app.editor_shortcuts(ui.ctx()))
+            .textures_delta
+            .clear();
+        assert!(!app.has_unsaved_changes());
     }
 }
