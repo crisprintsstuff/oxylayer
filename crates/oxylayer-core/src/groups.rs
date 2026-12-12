@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 pub struct LayerInfo {
     pub first: usize,
     pub parent: Option<usize>,
+    /// Closest unclipped sibling below, even when this layer is not clipped.
+    pub clip_base: Option<usize>,
     pub depth: usize,
     pub visible: bool,
     pub locked: bool,
@@ -22,7 +24,7 @@ impl Layer {
 }
 
 impl Document {
-    /// Resolve inheritance in two linear passes, rejecting missing, repeated,
+    /// Resolve inheritance and clipping in linear time, rejecting missing, repeated,
     /// cyclic or out-of-order references before any edits or rendering.
     pub fn layer_tree(&self) -> Option<Vec<LayerInfo>> {
         let mut ids = HashSet::new();
@@ -47,6 +49,7 @@ impl Document {
             info.push(LayerInfo {
                 first,
                 parent: None,
+                clip_base: None,
                 depth: 0,
                 visible: l.visible,
                 locked: l.locked,
@@ -65,6 +68,20 @@ impl Document {
                 if item.depth > 32 {
                     return None;
                 }
+            }
+        }
+        for i in 0..info.len() {
+            // The preceding sibling ends immediately before this subtree.
+            if let Some(j) = info[i]
+                .first
+                .checked_sub(1)
+                .filter(|&j| info[j].parent == info[i].parent)
+            {
+                info[i].clip_base = if self.layers[j].is_clipping_mask {
+                    info[j].clip_base
+                } else {
+                    Some(j)
+                };
             }
         }
         Some(info)

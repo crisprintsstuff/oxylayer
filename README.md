@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import and layer groups are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import, layer groups and clipping masks are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -75,8 +75,20 @@ Open [Tide.eps](crates/oxylayer-io/tests/fixtures/Tide.eps), select **Path 6** i
 - **Search** by name or type, including `group`, `image`, `text`, `shape` and `path`. Matches include members of collapsed groups. **Select results** is available when all matches share a parent. Search and disclosure settings stay with the tab.
 - **Group** collects selected siblings at the position of the topmost selection, preserving their relative order. Grouping nonadjacent layers can change which artwork overlaps. **Ungroup** keeps the current placement. Groups can nest up to 32 levels.
 - **Reorganize** by dragging a name within its level. Drop in the center of a group name to move inside. Right-click a member for **Move out of group**. Duplicating a group creates independent copies of its members. Deleting a group removes its contents in one undo step.
-- **Transform** the selection with the square handles, round rotation handle, arrow keys or Arrange inspector. Shared transforms include hidden members. A locked member blocks the transform. Hiding or locking a group preserves individual visibility and lock settings. Blend modes, opacity and effects belong to individual layers.
+- **Transform** the selection with the square handles, round rotation handle, arrow keys or Arrange inspector. Shared transforms include hidden members. A locked member blocks the transform. Hiding or locking a group preserves individual visibility and lock settings.
 - **Save** as `.oxy` to retain groups and editable artwork. Use a build with group support to reopen them. Older builds can ignore group visibility and locks, and editing the layer order there can break group membership.
+
+## Blend, mask and clip groups
+
+To put waves inside a sun, group the waves and place that group immediately above the sun in Layers. Select the waves and check **Clip to layer below**. Move or resize the waves with **Arrange**. The sun stays in place and defines the visible outline.
+
+![Ocean clipped to Sun in Tide, with Pixelate applied to the six waves together](docs/images/compositing.png)
+
+- **Clipping masks** work with images, shapes, text and groups. An arrow marks each clipped row. Consecutive clipped rows share the nearest unclipped layer below at the same level. Its mask, opacity and blend mode apply to the combined result. Hiding the base hides the stack. Reordering can change the base. If no base remains, move the clipped row above one or uncheck clipping to reveal it.
+- **Group opacity and blend mode** apply once to the combined artwork. At 100% Normal, an unstyled group lets its members blend directly with lower layers. Adding a mask, active adjustments or effects, changing opacity or blend mode, or using the group in a clipping stack combines its members first.
+- **Group masks** start at canvas size. Use **Mask from selection** or **Add white mask**, then click the mask thumbnail to paint. Transforming the group moves the mask with its members. Moving a single member leaves the mask in place.
+- **Group effects** run on the combined artwork within the canvas, before the group mask. Choose **Group** in Color Adjustments or Effects. Individual members remain editable.
+- **Save** an `.oxy` project to keep these settings. Older builds may ignore them. **Ungroup** removes the group's own mask, clipping setting, adjustments, effects and blending. Undo restores the group.
 
 ## Select, mask and crop
 
@@ -92,7 +104,7 @@ Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. The 
 
 ## Adjust & Enhance
 
-Select an unlocked image layer and open **Color Adjustments**. Start with exposure, highlights and shadows. Choose **Layer** to edit just that image or **Canvas** to finish the whole composition. Press and hold **Hold to compare** to see the result without the current target’s edits.
+Select an unlocked layer or group and open **Color Adjustments**. Start with exposure, highlights and shadows. Choose **Layer** or **Group** to edit the selection, or **Canvas** to finish the whole composition. Press and hold **Hold to compare** to see the result without the current target’s edits.
 
 ![Curves and a vignette applied to a mountain illustration in the Effects inspector](docs/images/curves.png)
 
@@ -112,7 +124,7 @@ Choose **Text** (T), click where the title should go and type in the inspector. 
 
 - Choose **Shape** (U), pick Rectangle, Ellipse or Star and drag on the canvas. Hold Shift for a square or circle. Drag in either direction and press Escape to cancel. Adjust corner radius, dimensions or star points in the inspector.
 - Set **Fill** on text or shapes. Enable **Gradient** for a second color and angle, **Stroke** for a colored outline or **Shadow** for offset and blur. Open a color swatch to adjust transparency.
-- Choose **Arrange** (V) to move, resize, rotate or flip a layer. Double-click the artwork to edit its contents again, or select the layer and click **Edit…** in Layers. Color adjustments and effects work on text and shapes. Painting and masks require a raster layer.
+- Choose **Arrange** (V) to move, resize, rotate or flip a layer. Double-click the artwork to edit its contents again, or select the layer and click **Edit…** in Layers. Color adjustments and effects work on text and shapes. To paint a mask over text or shapes, put them in a group and add a group mask.
 
 Save as **.oxy** to keep live text, shape geometry and styling. Open these projects with a build that supports Design & Typography. Older builds cannot read shape layers and may lose text styling. Export a PNG to share a flattened copy.
 
@@ -142,6 +154,7 @@ Save as **.oxy** to keep live text, shape geometry and styling. Open these proje
 | Search layers | Ctrl+F | Command+F |
 | Toggle layer / select range in Layers | Ctrl+click / Shift+click | Command+click / Shift+click |
 | Group / ungroup | Ctrl+G / Ctrl+Shift+G | Command+G / Command+Shift+G |
+| Toggle clipping mask | Ctrl+Alt+G | Command+Option+G |
 | Duplicate selection | Ctrl+J | Command+J |
 | Rename / delete layer | F2 / Delete | F2 / Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Command+Z / Command+Shift+Z |

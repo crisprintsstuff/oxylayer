@@ -80,9 +80,13 @@ impl Selection {
 
     /// Map coverage into the original layer, including rotated or mirrored images.
     pub fn layer_mask(&self, layer: &Layer) -> Option<PixelBuffer> {
-        let source = layer.as_raster()?;
-        let (w, h) = (source.width(), source.height());
-        let matrix = layer.transform.to_affine2(w as f32, h as f32);
+        let (w, h, matrix) = if layer.is_group() {
+            (self.width as u32, self.height as u32, Affine2::IDENTITY)
+        } else {
+            let source = layer.as_raster()?;
+            let (w, h) = (source.width(), source.height());
+            (w, h, layer.transform.to_affine2(w as f32, h as f32))
+        };
         let mut mask = PixelBuffer::new(w, h);
         self.visit(&mut mask, matrix, |px, a| {
             px.copy_from_slice(&[255, 255, 255, a])

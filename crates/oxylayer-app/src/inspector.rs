@@ -144,6 +144,13 @@ impl OxyLayerApp {
         if mods.command {
             match key {
                 Key::D => self.select.deselect(),
+                Key::G if mods.alt => {
+                    if let Some(id) =
+                        selected.filter(|_| self.document.additional_layers.is_empty())
+                    {
+                        self.layer_action(id, Action::Clip);
+                    }
+                }
                 Key::G => {
                     if let Some(id) = selected {
                         self.stack_edit(
@@ -273,6 +280,9 @@ impl OxyLayerApp {
         ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
         let Some((mut t, size)) = crate::arrange::frame(&self.document) else {
             ui.weak("Show the selection and unlock its members to arrange it.");
+            if self.document.additional_layers.is_empty() {
+                self.mask_controls(ui);
+            }
             return;
         };
         let initial = (t, size);
@@ -375,7 +385,8 @@ impl OxyLayerApp {
             {
                 self.edit_design(id);
             }
-        } else {
+        }
+        if self.document.additional_layers.is_empty() {
             self.mask_controls(ui);
         }
         if changed {
@@ -396,7 +407,11 @@ impl OxyLayerApp {
         {
             ui.horizontal(|ui| {
                 ui.label("Paint on");
-                ui.selectable_value(&mut self.select.editing, None, "Image");
+                if self.document.selected_layer().is_some_and(|l| l.is_group()) {
+                    self.select.editing = self.document.selected_layer_id;
+                } else {
+                    ui.selectable_value(&mut self.select.editing, None, "Image");
+                }
                 ui.selectable_value(
                     &mut self.select.editing,
                     self.document.selected_layer_id,

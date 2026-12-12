@@ -24,6 +24,12 @@ pub(super) struct SelectState {
     overlay: Option<egui::TextureHandle>,
 }
 
+impl SelectState {
+    pub(super) fn can_paint(&self, layer: &Layer) -> bool {
+        layer.as_raster().is_some() || (self.editing == Some(layer.id) && layer.mask.is_some())
+    }
+}
+
 pub(super) fn paint_target(
     layer: &mut Layer,
     editing: Option<LayerId>,
@@ -206,14 +212,14 @@ impl OxyLayerApp {
             self.document
                 .state(l.id)
                 .is_some_and(|s| s.visible && !s.locked)
-                && l.as_raster().is_some()
+                && self.select.can_paint(l)
         }) else {
             return;
         };
         let Some(sel) = self.select.pixels.as_ref() else {
             return;
         };
-        let size = layer.size().unwrap();
+        let size = layer.transform_size().unwrap();
         let matrix = layer.transform.to_affine2(size.x, size.y);
         let before = self.snapshot();
         let layer = self.document.selected_layer_mut().unwrap();
@@ -230,7 +236,7 @@ impl OxyLayerApp {
         let Some(layer) = self
             .document
             .selected_layer()
-            .filter(|l| self.document.unlocked(l.id) && l.as_raster().is_some())
+            .filter(|l| self.document.unlocked(l.id) && (l.as_raster().is_some() || l.is_group()))
         else {
             return;
         };
@@ -240,8 +246,12 @@ impl OxyLayerApp {
                 if let Some(sel) = &self.select.pixels {
                     sel.layer_mask(layer)
                 } else if layer.mask.is_none() {
-                    let b = layer.as_raster().unwrap();
-                    Some(PixelBuffer::filled(b.width(), b.height(), Rgba8::WHITE))
+                    let (w, h) = layer
+                        .as_raster()
+                        .map_or((self.document.width, self.document.height), |b| {
+                            (b.width(), b.height())
+                        });
+                    Some(PixelBuffer::filled(w, h, Rgba8::WHITE))
                 } else {
                     return;
                 }
@@ -259,7 +269,11 @@ impl OxyLayerApp {
         };
         self.history.push_named(&before, "Layer mask");
         self.mask_previews.remove(&layer.id);
-        self.document.selected_layer_mut().unwrap().mask = new_mask;
+        let layer = self.document.selected_layer_mut().unwrap();
+        if layer.is_group() && matches!(action, MaskAction::Create | MaskAction::Remove) {
+            layer.transform = Default::default();
+        }
+        layer.mask = new_mask;
         self.select.editing = None;
         if matches!(action, MaskAction::Create) {
             self.select.deselect();
@@ -271,7 +285,7 @@ impl OxyLayerApp {
         let Some(layer) = self
             .document
             .selected_layer()
-            .filter(|l| l.as_raster().is_some())
+            .filter(|l| l.as_raster().is_some() || l.is_group())
         else {
             return;
         };
@@ -281,7 +295,11 @@ impl OxyLayerApp {
             layer.id,
         );
         ui.separator();
-        ui.strong("Layer mask");
+        ui.strong(if layer.is_group() {
+            "Group mask"
+        } else {
+            "Layer mask"
+        });
         ui.add_enabled_ui(!locked, |ui| {
             let selected = self.select.pixels.is_some();
             let label = match (selected, has_mask) {
@@ -354,9 +372,11 @@ impl OxyLayerApp {
                 if ui
                     .add_enabled(
                         self.document.selected_layer().is_some_and(|l| {
-                            self.document
-                                .state(l.id)
-                                .is_some_and(|s| s.visible && !s.locked)
+                            self.select.can_paint(l)
+                                && self
+                                    .document
+                                    .state(l.id)
+                                    .is_some_and(|s| s.visible && !s.locked)
                         }),
                         egui::Button::new("Clear pixels"),
                     )
@@ -471,5 +491,37 @@ mod tests {
         app.select_all();
         app.replace_project(before, None);
         assert!(app.select.pixels.is_none());
+    }
+
+    #[test]
+    fn paint_and_move_a_group_mask_without_editing_children() {
+        let mut app = editor();
+        let a = app.document.layers[0].id;
+        let b = app.document.add_layer(Layer::new_raster(
+            "blue",
+            PixelBuffer::filled(16, 16, Rgba8::BLUE),
+        ));
+        app.document
+            .edit_layers(&[a, b], oxylayer_core::StackEdit::Group)
+            .unwrap();
+        app.change_mask(MaskAction::Create);
+        app.nudge(vec2(2., 0.));
+        let pixel = |app: &OxyLayerApp, x| app.document.composite().get_pixel(x, 6).unwrap();
+        assert_eq!(pixel(&app, 5), Rgba8::TRANSPARENT);
+        assert_eq!(pixel(&app, 6), Rgba8::BLUE);
+        let children = app.document.layers[..2].to_vec();
+        app.select.editing = app.document.selected_layer_id;
+        app.choose_tool(ActiveTool::Eraser);
+        app.brush_settings.size = 2.;
+        app.paint_at(vec2(6.5, 6.5));
+        assert_eq!(pixel(&app, 6), Rgba8::TRANSPARENT);
+        assert_eq!(app.document.layers[..2], children);
+        app.travel_history(false);
+        assert_eq!(pixel(&app, 6), Rgba8::BLUE);
+        app.change_mask(MaskAction::Invert);
+        assert_eq!(pixel(&app, 5), Rgba8::BLUE);
+        app.change_mask(MaskAction::Remove);
+        assert_eq!(pixel(&app, 6), Rgba8::BLUE);
+        assert_eq!(app.document.layers[..2], children);
     }
 }

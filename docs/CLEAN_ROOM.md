@@ -26,4 +26,8 @@ The typefaces come from [epaint_default_fonts 0.37.0](https://docs.rs/epaint_def
 
 The [Tide fixture](../crates/oxylayer-io/tests/fixtures/Tide.eps) is an original illustration made from numeric drawing commands for these tests. The path screenshot shows its foreground wave after a control handle edit in OxyLayer. The grouping and layer search screenshots use the same fixture with three groups created in the editor.
 
+## Compositing
+
+The [W3C Compositing and Blending Level 1 specification](https://www.w3.org/TR/compositing-1/) describes source-over, source-atop and blending with a partially transparent backdrop. Original tests exercise fractional alpha, overlap, group isolation and clipping. The compositing screenshot uses the Tide fixture with the wave paths grouped, resized, pixelated and clipped to the sun in OxyLayer.
+
 The recovery and export screenshots use the original mountain illustration and editable typography described above. No third-party EPS artwork is distributed.

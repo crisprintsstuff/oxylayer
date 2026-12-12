@@ -19,7 +19,12 @@ impl OxyLayerApp {
     pub(super) fn effects_controls(&mut self, ui: &mut egui::Ui) {
         let state = &mut self.enhance;
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut state.canvas, false, "Layer");
+            let target = if self.document.selected_layer().is_some_and(|l| l.is_group()) {
+                "Group"
+            } else {
+                "Layer"
+            };
+            ui.selectable_value(&mut state.canvas, false, target);
             ui.selectable_value(&mut state.canvas, true, "Canvas");
             let compare = ui
                 .button("Hold to compare")
@@ -42,11 +47,7 @@ impl OxyLayerApp {
             state.dragging = None;
         }
         if !state.canvas {
-            let Some(l) = self
-                .document
-                .selected_layer()
-                .filter(|l| l.size().is_some())
-            else {
+            let Some(l) = self.document.selected_layer() else {
                 ui.weak("Select a layer or choose Canvas.");
                 return;
             };

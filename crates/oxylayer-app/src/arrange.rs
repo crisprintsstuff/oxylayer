@@ -9,42 +9,91 @@ fn canvas_size(doc: &Document) -> Vec2 {
 }
 
 pub(super) fn hit(doc: &Document, point: Vec2) -> Option<LayerId> {
-    doc.layers
-        .iter()
-        .zip(doc.layer_tree()?)
-        .rev()
-        .find_map(|(layer, state)| {
-            if !state.visible || state.locked || layer.opacity <= 0.0 {
+    let tree = doc.layer_tree()?;
+    let mut bases = std::collections::HashMap::new();
+    (0..tree.len()).rev().find_map(|i| {
+        let layer = &doc.layers[i];
+        if tree[i].locked
+            || !tree[i].visible
+            || layer.is_group()
+            || layer.opacity <= 0.
+            || !covers(layer, point, true)
+        {
+            return None;
+        }
+        let mut current = Some(i);
+        while let Some(j) = current {
+            let ancestor = &doc.layers[j];
+            if ancestor.opacity <= 0. || (ancestor.is_group() && !covers(ancestor, point, false)) {
                 return None;
             }
-            let size = layer.size()?;
-            let local = layer
-                .transform
-                .to_inverse_affine2(size.x, size.y)?
-                .transform_point2(point);
-            if local.min_element() < 0.0 {
-                return None;
+            if ancestor.is_clipping_mask {
+                let base = tree[j].clip_base?;
+                if !*bases
+                    .entry(base)
+                    .or_insert_with(|| base_covers(doc, &tree, base, point))
+                {
+                    return None;
+                }
             }
-            if local.x >= size.x || local.y >= size.y {
-                return None;
-            }
-            let visible = if let Some(buffer) = layer.as_raster() {
-                buffer.get_pixel(local.x as u32, local.y as u32)?.a > 0
-            } else if matches!(layer.kind, oxylayer_core::LayerKind::Text(_)) {
-                // Make whitespace between letters selectable too.
-                true
-            } else {
-                let preview = layer.drawing()?.render((512. / size.max_element()).min(1.));
-                let p = local / size * Vec2::new(preview.width() as f32, preview.height() as f32);
-                preview.get_pixel(p.x as u32, p.y as u32)?.a > 0
-            };
-            (visible
-                && layer.mask.as_ref().is_none_or(|m| {
-                    m.get_pixel(local.x as u32, local.y as u32)
-                        .is_some_and(|p| p.a > 0)
-                }))
-            .then_some(layer.id)
+            current = tree[j].parent;
+        }
+        Some(layer.id)
+    })
+}
+
+// Clipped siblings never add coverage to their base. A locked base still
+// supplies coverage even though it cannot be selected directly.
+fn base_covers(doc: &Document, tree: &[oxylayer_core::LayerInfo], i: usize, point: Vec2) -> bool {
+    let layer = &doc.layers[i];
+    if !tree[i].visible || layer.opacity <= 0. || !covers(layer, point, false) {
+        return false;
+    }
+    !layer.is_group()
+        || (tree[i].first..i).any(|j| {
+            tree[j].parent == Some(i)
+                && !doc.layers[j].is_clipping_mask
+                && base_covers(doc, tree, j, point)
         })
+}
+
+fn covers(layer: &oxylayer_core::Layer, point: Vec2, select_text: bool) -> bool {
+    if layer.is_group() && layer.mask.is_none() {
+        return true;
+    }
+    let Some(size) = layer.transform_size() else {
+        return false;
+    };
+    let Some(inverse) = layer.transform.to_inverse_affine2(size.x, size.y) else {
+        return false;
+    };
+    let local = inverse.transform_point2(point);
+    if local.min_element() < 0. || local.cmpge(size).any() {
+        return false;
+    }
+    let opaque = |b: &oxylayer_core::PixelBuffer| {
+        b.get_pixel(local.x as u32, local.y as u32)
+            .is_some_and(|p| p.a > 0)
+    };
+    if !layer.mask.as_ref().is_none_or(opaque) {
+        return false;
+    }
+    if let Some(buffer) = layer.as_raster() {
+        return opaque(buffer);
+    }
+    // Text whitespace is selectable, but holes in a text clipping base
+    // must not expose the overlay.
+    if layer.is_group() || (select_text && matches!(layer.kind, oxylayer_core::LayerKind::Text(_)))
+    {
+        return true;
+    }
+    layer.drawing().is_some_and(|drawing| {
+        let preview = drawing.render((512. / size.max_element()).min(1.));
+        let p = local / size * Vec2::new(preview.width() as f32, preview.height() as f32);
+        preview
+            .get_pixel(p.x as u32, p.y as u32)
+            .is_some_and(|p| p.a > 0)
+    })
 }
 
 // Corners alternate with edge midpoints. The opposite handle stays fixed.
@@ -151,13 +200,13 @@ pub(super) fn apply_frame(
             continue;
         }
         if target.scale == Vec2::ONE && target.rotation == 0. {
-            if !old.is_group() {
+            if !old.is_group() || old.mask.is_some() {
                 layer.transform.translation =
                     old.transform.translation + (target.translation - initial.translation);
             }
             continue;
         }
-        let Some(dims) = old.size() else {
+        let Some(dims) = old.transform_size() else {
             continue;
         };
         let pivot = old.transform.pivot * dims;

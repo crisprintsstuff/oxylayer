@@ -114,9 +114,8 @@ impl BlendMode {
             };
         }
 
-        // Standard compositing equation:
-        // out_a = src_a + dst_a * (1 - src_a)
-        // out_rgb = (blend_rgb * src_a + dst_rgb * dst_a * (1 - src_a)) / out_a
+        // Only the overlapping portion of the source interacts with
+        // the backdrop. This matters at partially transparent group edges.
         let out_a = eff_src_a + dst.a * (1.0 - eff_src_a);
         if out_a <= 1e-6 {
             return Rgba32F::TRANSPARENT;
@@ -124,9 +123,13 @@ impl BlendMode {
 
         let blended_rgb = self.blend_channels(dst, src);
 
-        let r = (blended_rgb.0 * eff_src_a + dst.r * dst.a * (1.0 - eff_src_a)) / out_a;
-        let g = (blended_rgb.1 * eff_src_a + dst.g * dst.a * (1.0 - eff_src_a)) / out_a;
-        let b = (blended_rgb.2 * eff_src_a + dst.b * dst.a * (1.0 - eff_src_a)) / out_a;
+        let channel = |d: f32, s: f32, blended: f32| {
+            let color = blended + (s - blended) * (1. - dst.a);
+            (color * eff_src_a + d * dst.a * (1. - eff_src_a)) / out_a
+        };
+        let r = channel(dst.r, src.r, blended_rgb.0);
+        let g = channel(dst.g, src.g, blended_rgb.1);
+        let b = channel(dst.b, src.b, blended_rgb.2);
 
         Rgba32F {
             r: r.clamp(0.0, 1.0),

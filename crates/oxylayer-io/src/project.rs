@@ -83,7 +83,7 @@ impl Effects {
         preview.width = ((document.width as f32 * scale).round() as u32).max(1);
         preview.height = ((document.height as f32 * scale).round() as u32).max(1);
         for layer in &mut preview.layers {
-            let Some(size) = layer.size() else {
+            let Some(size) = layer.transform_size() else {
                 continue;
             };
             let (w, h) = (size.x, size.y);
@@ -118,7 +118,7 @@ impl Effects {
     }
 
     fn render_scaled(&self, document: &Document, scale: f32) -> PixelBuffer {
-        let mut composite = document.composite();
+        let mut composite = document.composite_scaled(scale);
         if self.vignette_enabled {
             let vignette = Effect {
                 enabled: true,

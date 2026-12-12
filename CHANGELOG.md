@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Apply opacity, blend modes, color adjustments and ordered effects to nested groups. Create group masks from selections or paint them, then transform them with their members.
+- Clip images, text, shapes or groups to the layer below. Keep the base silhouette across multiple clipped layers, including soft mask edges. Save these settings in editable OXY1 projects and render them in exports.
+- Correct blending over partially transparent pixels. Non-Normal modes in existing projects may look different along translucent edges.
+
 - Select multiple layers, search by name or type, and organize layers in nested groups. Move members between groups and duplicate, reorder or delete a selection in one undo step.
 - Arrange groups and selections with a shared frame for movement, proportional scaling, rotation, flips and alignment. Keep individual layer contents editable.
 - Save groups in OXY1 projects. Group visibility applies to the canvas and exports, and group locks protect their members. Older builds can ignore those group settings.
