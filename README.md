@@ -110,7 +110,25 @@ To put waves inside a sun, group the waves and place that group immediately abov
 
 ## Select, mask and crop
 
-Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. The dark overlay marks protected pixels. Adjust **Feather** to soften the boundary. The selection stays in canvas coordinates while you paint, erase or clear pixels on the current layer. Deselect to work on the whole layer again. Selections are temporary and never appear in exports.
+Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. Press **W** for the **Wand**, then click a color on the visible canvas. **Contiguous pixels only** follows connected neighbors. Turn it off to find matching colors anywhere. Adjust **Tolerance** to retune the latest wand pick.
+
+- Use **Replace**, **Add**, **Subtract** or **Intersect** to combine picks and outlines. Hold Shift to add, Alt (Option on Mac) to subtract, or both to intersect.
+- **Expand** moves the edge outward. Enter a negative value to contract it. **Feather** softens the result. **Reset edges** removes both refinements. The dark or red overlay marks protected pixels.
+- The selection stays in canvas coordinates while you paint, erase or clear pixels on the current layer. Deselect to work on the whole layer again. Selections are temporary and never appear in exports.
+
+### Remove a background
+
+Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press **W**. Set tolerance to 7%, check **Include enclosed background**, and click **Select subject**. Try **Expand** at −1 px and **Feather** at 1 px. The gaps between the feet and perch should be shaded.
+
+| Preview with the red overlay | Background hidden by a layer mask |
+| --- | --- |
+| ![Toucan selection with protected areas shown in red](docs/images/smart-selection.png) | ![Toucan on transparency with an editable mask](docs/images/background-removal.png) |
+
+- **Select subject** samples the original image layer and projects the result onto the canvas. Click again after adjusting tolerance or enclosed areas. For manual corrections, combine the selection with wand picks or a lasso, then use **Mask from selection**. Replacing an existing mask is a separate, labeled action.
+- **Remove background** runs automatic detection on the entire unlocked image at its original resolution, including off-canvas pixels. It uses the current tolerance and edge settings independently of your selection. It hides the background with an editable mask and preserves any areas already hidden by that mask. Undo restores the previous mask. Save as **.oxy** to retain the original pixels, or export PNG with transparency.
+- Automatic detection looks for a dominant color around the image border and follows it inward. It works best on even backdrops. Enclosed areas are protected by default so matching details inside the subject survive. Detailed scenery, hair or subjects with colors close to the background can require manual masking. All processing stays local.
+
+### Masks and cropping
 
 | Select and feather | Apply a layer mask |
 | --- | --- |
@@ -183,7 +201,7 @@ Save as **.oxy** to keep the styles editable. Older versions can discard these s
 | Arrange / Brush / Eraser / Eyedropper | V / B / E / I | V / B / E / I |
 | Text / Shape / Pen | T / U / P | T / U / P |
 | Finish open path / undo last point / cancel | Enter / Backspace / Esc | Return / Delete / Esc |
-| Rectangle / Lasso / Crop | M / L / C | M / L / C |
+| Rectangle / Lasso / Wand / Crop | M / L / W / C | M / L / W / C |
 | Select all / Deselect | Ctrl+A / Ctrl+D | Command+A / Command+D |
 | Invert selection | Ctrl+Shift+I | Command+Shift+I |
 | Clear selected pixels | Delete | Delete |

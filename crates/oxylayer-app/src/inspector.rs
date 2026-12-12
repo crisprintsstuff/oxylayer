@@ -210,6 +210,10 @@ impl OxyLayerApp {
                 }
             }
             Key::Enter if self.active_tool == ActiveTool::Crop => self.apply_crop(),
+            Key::W => {
+                self.select.shape = crate::select::Shape::Wand;
+                self.choose_tool(ActiveTool::Select);
+            }
             Key::L | Key::M => {
                 self.select.shape = if key == Key::L {
                     crate::select::Shape::Lasso

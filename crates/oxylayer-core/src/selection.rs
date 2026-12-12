@@ -1,14 +1,17 @@
 //! Temporary canvas-space pixel coverage. Layer masks instead live in raster
 //! coordinates, so that they travel with a layer and survive project saves.
+mod smart;
 use crate::{Layer, PixelBuffer};
 use glam::{Affine2, Vec2};
 use rayon::prelude::*;
+pub use smart::Combine;
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct Selection {
     width: usize,
     height: usize,
-    coverage: Vec<u8>,
+    coverage: Arc<Vec<u8>>,
 }
 
 impl Selection {
@@ -42,7 +45,7 @@ impl Selection {
         coverage.contains(&255).then_some(Self {
             width: w,
             height: h,
-            coverage,
+            coverage: Arc::new(coverage),
         })
     }
 
@@ -51,7 +54,9 @@ impl Selection {
     }
 
     pub fn invert(&mut self) {
-        self.coverage.iter_mut().for_each(|a| *a = 255 - *a);
+        Arc::make_mut(&mut self.coverage)
+            .iter_mut()
+            .for_each(|a| *a = 255 - *a);
     }
 
     /// Separable sliding box filters. Work per pixel is independent of the
@@ -62,12 +67,13 @@ impl Selection {
         }
         let mut scratch = vec![0; self.coverage.len()];
         let r = radius.min(1024) as usize;
+        let coverage = Arc::make_mut(&mut self.coverage);
         for half in [r.div_ceil(2), r / 2] {
             if half == 0 {
                 continue;
             }
-            blur_transpose(&self.coverage, &mut scratch, self.width, self.height, half);
-            blur_transpose(&scratch, &mut self.coverage, self.height, self.width, half);
+            blur_transpose(coverage, &mut scratch, self.width, self.height, half);
+            blur_transpose(&scratch, coverage, self.height, self.width, half);
         }
     }
 

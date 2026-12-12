@@ -51,3 +51,9 @@ The curved title screenshot uses the original Orchard illustration with a copy o
 The [SVG 2 paint servers specification](https://www.w3.org/TR/SVG2/pservers.html) defines gradient units, transforms, stop offsets and spread methods. The SVG reader uses the resolved gradient geometry from usvg. The editor expresses the handles relative to the local outline and uses the same geometry for tiny-skia rendering and SVG export.
 
 The [Solstice illustration](../crates/oxylayer-io/tests/fixtures/Solstice.svg) is original SVG artwork for this project. It exercises multicolor linear and radial gradients, partially transparent stops, silhouettes and group placement. The screenshot shows a radial gradient added to the sun with the editor's canvas handles. Pattern tiles, angular paint, lighting and the four palette presets are generated locally in Rust.
+
+## Smart selections
+
+The [Toucan image](../crates/oxylayer-io/tests/fixtures/Toucan.png) is original vector artwork drawn for this project and rasterized with OxyLayer. The two screenshots show that image in the desktop editor before and after automatic masking. The test reads the same PNG and verifies source pixels, mask coverage, project persistence and transparent PNG export.
+
+The Rust selection code compares premultiplied color and alpha, uses an iterative four-neighbor flood for connected regions, samples the image perimeter for automatic background detection and applies sliding minimum or maximum filters to move selection edges. It uses no external service, model weights or third-party image assets.
