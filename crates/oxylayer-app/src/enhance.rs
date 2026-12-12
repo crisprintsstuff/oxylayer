@@ -45,9 +45,9 @@ impl OxyLayerApp {
             let Some(l) = self
                 .document
                 .selected_layer()
-                .filter(|l| l.as_raster().is_some())
+                .filter(|l| l.size().is_some())
             else {
-                ui.weak("Select a raster layer or choose Canvas.");
+                ui.weak("Select a layer or choose Canvas.");
                 return;
             };
             ui.add(egui::Label::new(egui::RichText::new(&l.name).strong()).truncate());

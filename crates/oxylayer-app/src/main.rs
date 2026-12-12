@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 mod arrange;
 mod crop;
+mod design;
 mod enhance;
 mod inspector;
 mod layer_ui;
@@ -26,6 +27,8 @@ pub enum ActiveTool {
     Arrange,
     Select,
     Crop,
+    Text,
+    Shape,
     Eyedropper,
     Brush,
     Eraser,
@@ -37,6 +40,7 @@ pub struct OxyLayerApp {
     document: Document,
     select: select::SelectState,
     crop: crop::CropState,
+    design: design::Design,
     history: HistoryManager<Project>,
     gesture: Option<arrange::Gesture>,
     editing_control: bool,
@@ -109,6 +113,7 @@ impl OxyLayerApp {
             active_tool: ActiveTool::Arrange,
             select: Default::default(),
             crop: Default::default(),
+            design: Default::default(),
             gesture: None,
             editing_control: false,
             snapping: true,
@@ -200,6 +205,7 @@ impl OxyLayerApp {
     }
 
     fn travel_history(&mut self, redo: bool) {
+        self.design.cancel();
         let mut current = self.snapshot();
         let changed = if redo {
             self.history.redo(&mut current)
@@ -242,7 +248,7 @@ impl OxyLayerApp {
             return;
         }
         let layer = self.document.selected_layer().unwrap();
-        let size = arrange::raster_size(layer).unwrap();
+        let size = layer.size().unwrap();
         let forward = layer.transform.to_affine2(size.x, size.y);
         let id = layer.id;
         let painting_mask = self.select.editing == Some(id);
@@ -753,6 +759,7 @@ impl eframe::App for OxyLayerApp {
                 if self.active_tool == ActiveTool::Crop {
                     self.crop_canvas(&response, &painter, canvas_rect);
                 }
+                self.design_canvas(&response, &painter, canvas_rect);
                 self.arrange_canvas(&response, &painter, canvas_rect);
                 let paint_tool = matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser);
                 let dragging = response.dragged_by(egui::PointerButton::Primary);
@@ -786,7 +793,7 @@ impl eframe::App for OxyLayerApp {
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 312.0),
+            Vec2::new(TOOL_STRIP_WIDTH, 386.0),
         );
 
         let mut tool_ui = ui.new_child(egui::UiBuilder::new().max_rect(tool_strip_rect));
@@ -830,6 +837,8 @@ impl eframe::App for OxyLayerApp {
                     tool_icon(ActiveTool::Arrange, "✥", "Arrange (V)");
                     tool_icon(ActiveTool::Select, "⬚", "Select (M) · Lasso (L)");
                     tool_icon(ActiveTool::Crop, "◰", "Crop (C)");
+                    tool_icon(ActiveTool::Text, "T", "Text (T)");
+                    tool_icon(ActiveTool::Shape, "◇", "Shape (U)");
                     tool_icon(ActiveTool::Brush, "🖌", "Brush (B)");
                     tool_icon(ActiveTool::Eraser, "⌫", "Eraser (E)");
                     tool_icon(ActiveTool::Eyedropper, "◩", "Eyedropper (I)");

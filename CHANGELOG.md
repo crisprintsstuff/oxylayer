@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add multiline text layers with Ubuntu Light and Hack Regular, alignment, tracking, line height and size controls. Group typing into a single document undo step.
+- Draw rectangles, rounded rectangles, ellipses and stars. Edit fills, two-color linear gradients, strokes and drop shadows on text and shapes.
+- Arrange, duplicate, apply effects and save editable design layers. Rebuild outlines at the placed scale for previews and flattened PNG export.
+
 - Adjust exposure, tone and color on one image layer or the whole canvas. Compare edits against the original and preview changes in layer thumbnails.
 - Edit Levels and RGB or individual channel Curves over a histogram. Stack, reorder, mix and bypass these controls alongside Gaussian blur, Sharpen, Pixelate and Vignette.
 - Save layer and canvas effects in editable OXY1 projects. Preserve existing canvas vignette rendering and allow continuous intensity changes. Keep transparent edges free of hidden colors when blurring and pixelating.

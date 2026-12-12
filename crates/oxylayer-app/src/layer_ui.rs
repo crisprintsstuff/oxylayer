@@ -14,6 +14,7 @@ pub(super) struct RenameLayer {
 pub(super) enum Action {
     Select,
     EditMask,
+    EditDesign,
     Visibility,
     Lock,
     Rename,
@@ -67,6 +68,7 @@ impl OxyLayerApp {
                 self.document.selected_layer_id = Some(id);
                 self.select.editing = None;
             }
+            Action::EditDesign => self.edit_design(id),
             Action::EditMask => {
                 self.document.selected_layer_id = Some(id);
                 self.select.editing = Some(id);
@@ -214,16 +216,37 @@ impl OxyLayerApp {
                                     {
                                         action = Some((id, Action::Visibility));
                                     }
-                                    if let Some(b) = layer.as_raster() {
-                                        let tex = self
-                                            .thumbnails
-                                            .entry(id)
-                                            .or_insert_with(|| thumbnail(ui.ctx(), b, Some(layer)));
+                                    if layer.as_raster().is_some()
+                                        || crate::design::editor(layer).is_some()
+                                    {
+                                        let tex = self.thumbnails.entry(id).or_insert_with(|| {
+                                            if let Some(b) = layer.as_raster() {
+                                                thumbnail(ui.ctx(), b, Some(layer))
+                                            } else {
+                                                let d = layer.drawing().unwrap();
+                                                let scale = 64. / d.size.max_element();
+                                                let mut b = d.render(scale);
+                                                layer.apply_effects(&mut b, scale);
+                                                ui.ctx().load_texture(
+                                                    "design preview",
+                                                    egui::ColorImage::from_rgba_unmultiplied(
+                                                        [b.width() as usize, b.height() as usize],
+                                                        b.as_raw(),
+                                                    ),
+                                                    egui::TextureOptions::LINEAR,
+                                                )
+                                            }
+                                        });
                                         let preview = egui::Image::new((tex.id(), tex.size_vec2()))
                                             .fit_to_exact_size(Vec2::splat(32.))
                                             .maintain_aspect_ratio(true)
                                             .sense(egui::Sense::click());
-                                        if ui.add(preview).clicked() {
+                                        let response = ui.add(preview);
+                                        if response.double_clicked()
+                                            && crate::design::editor(layer).is_some()
+                                        {
+                                            action = Some((id, Action::EditDesign));
+                                        } else if response.clicked() {
                                             action = Some((id, Action::Select));
                                         }
                                     }
@@ -316,7 +339,11 @@ impl OxyLayerApp {
                                             for (name, cmd) in [
                                                 ("Rename", Action::Rename),
                                                 ("Duplicate", Action::Duplicate),
-                                                ("Replace Image…", Action::Replace),
+                                                if crate::design::editor(layer).is_some() {
+                                                    ("Edit contents", Action::EditDesign)
+                                                } else {
+                                                    ("Replace Image…", Action::Replace)
+                                                },
                                                 ("Delete", Action::Delete),
                                             ] {
                                                 if ui
@@ -352,7 +379,11 @@ impl OxyLayerApp {
                     if let Some(l) = self.document.selected_layer() {
                         for (name, cmd) in [
                             ("Duplicate", Action::Duplicate),
-                            ("Replace…", Action::Replace),
+                            if crate::design::editor(l).is_some() {
+                                ("Edit…", Action::EditDesign)
+                            } else {
+                                ("Replace…", Action::Replace)
+                            },
                             ("Delete", Action::Delete),
                         ] {
                             if ui

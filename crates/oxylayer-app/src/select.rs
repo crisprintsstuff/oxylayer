@@ -212,7 +212,7 @@ impl OxyLayerApp {
         let Some(sel) = self.select.pixels.as_ref() else {
             return;
         };
-        let size = crate::arrange::raster_size(layer).unwrap();
+        let size = layer.size().unwrap();
         let matrix = layer.transform.to_affine2(size.x, size.y);
         let before = self.snapshot();
         let layer = self.document.selected_layer_mut().unwrap();

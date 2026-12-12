@@ -1,4 +1,4 @@
-use crate::{arrange::raster_size, ActiveTool, OxyLayerApp};
+use crate::{ActiveTool, OxyLayerApp};
 use eframe::egui;
 use glam::Vec2;
 use oxylayer_core::{Layer, LayerKind, PixelBuffer, Rgba8, Transform2D};
@@ -156,7 +156,7 @@ impl OxyLayerApp {
                 self.status_message = "Select an unlocked raster layer to replace".into();
                 return;
             };
-            let old = raster_size(l).unwrap();
+            let old = l.size().unwrap();
             center = l
                 .transform
                 .to_affine2(old.x, old.y)
