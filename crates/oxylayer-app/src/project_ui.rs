@@ -149,7 +149,10 @@ impl OxyLayerApp {
                     .file_dialog()
                     .add_filter(
                         "OxyLayer projects and images",
-                        &["oxy", "png", "jpg", "jpeg", "webp", "tiff", "tif", "bmp"],
+                        &[
+                            "oxy", "png", "jpg", "jpeg", "webp", "tiff", "tif", "bmp", "eps",
+                            "epsi",
+                        ],
                     )
                     .pick_file()
                 {
@@ -286,7 +289,11 @@ impl OxyLayerApp {
                 if is_project {
                     self.remember_project(path);
                 }
-                self.status_message = format!("Opened {}", path.display());
+                self.status_message = if ImageCodec::is_eps(path) {
+                    "Imported EPS preview as a raster layer".into()
+                } else {
+                    format!("Opened {}", path.display())
+                };
             }
             Ok(_) => {
                 self.status_message =

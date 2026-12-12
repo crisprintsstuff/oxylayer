@@ -87,7 +87,9 @@ impl OxyLayerApp {
             .file_dialog()
             .add_filter(
                 "Images",
-                &["png", "jpg", "jpeg", "tiff", "tif", "bmp", "webp"],
+                &[
+                    "png", "jpg", "jpeg", "tiff", "tif", "bmp", "eps", "epsi", "webp",
+                ],
             )
             .pick_file()
         {
@@ -97,11 +99,16 @@ impl OxyLayerApp {
 
     fn place_path(&mut self, path: &Path, replace: bool) {
         match ImageCodec::load_image(path) {
-            Ok(buffer) => self.place_image(
-                path.file_stem().and_then(|s| s.to_str()).unwrap_or("Image"),
-                buffer,
-                replace,
-            ),
+            Ok(buffer) => {
+                self.place_image(
+                    path.file_stem().and_then(|s| s.to_str()).unwrap_or("Image"),
+                    buffer,
+                    replace,
+                );
+                if ImageCodec::is_eps(path) && self.status_message.starts_with("Placed ") {
+                    self.status_message = "Placed EPS preview as a raster layer".into();
+                }
+            }
             Err(err) => self.status_message = format!("Could not place {}. {err}", path.display()),
         }
     }

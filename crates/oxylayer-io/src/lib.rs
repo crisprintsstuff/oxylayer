@@ -1,3 +1,4 @@
+mod eps;
 mod project;
 pub use project::{Effects, Project};
 
@@ -10,6 +11,10 @@ use std::path::Path;
 
 #[derive(thiserror::Error, Debug)]
 pub enum IoError {
+    #[error("EPS import failed. {0}")]
+    Eps(&'static str),
+    #[error("EPS TIFF preview error. {0}")]
+    Preview(#[from] tiff::TiffError),
     #[error("File system error: {0}")]
     Io(#[from] std::io::Error),
     #[error("Image codec error: {0}")]
@@ -23,8 +28,16 @@ pub enum IoError {
 pub struct ImageCodec;
 
 impl ImageCodec {
+    pub fn is_eps(path: &Path) -> bool {
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("eps") || ext.eq_ignore_ascii_case("epsi"))
+    }
+
     /// Loads an image file into a PixelBuffer
     pub fn load_image<P: AsRef<Path>>(path: P) -> Result<PixelBuffer, IoError> {
+        if Self::is_eps(path.as_ref()) {
+            return eps::load(path.as_ref());
+        }
         let img = image::open(path)?.to_rgba8();
         let (width, height) = img.dimensions();
         let raw = img.into_raw();
