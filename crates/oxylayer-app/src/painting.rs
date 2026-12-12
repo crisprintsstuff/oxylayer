@@ -2,7 +2,7 @@
 use crate::{select, ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Event, PointerButton, Pos2, Rect, TouchPhase};
 use glam::Vec2;
-use oxylayer_brush::{BrushEngine, BrushSettings, BrushStroke};
+use oxylayer_brush::{BrushSettings, BrushStroke, StrokeInk};
 use oxylayer_core::{LayerId, Rgba8};
 
 // Wait briefly for a third point before treating a two-point span as a line.
@@ -16,6 +16,7 @@ pub(super) struct Gesture {
     mask: bool,
     before: Option<oxylayer_io::Project>,
     stroke: Option<BrushStroke>,
+    ink: StrokeInk,
     tick: Option<f64>,
 }
 
@@ -37,10 +38,20 @@ impl OxyLayerApp {
             self.status_message = "Select a visible, unlocked image or mask to paint".into();
             return;
         };
+        let mask = self.select.editing == Some(layer.id) && layer.mask.is_some();
+        let target = if mask {
+            layer.mask.as_ref()
+        } else {
+            layer.as_raster()
+        };
+        let Some(target) = target else {
+            return;
+        };
         self.painting = Some(Gesture {
             contact,
             layer: layer.id,
-            mask: self.select.editing == Some(layer.id) && layer.mask.is_some(),
+            mask,
+            ink: StrokeInk::new(target, self.stroke_options.tip),
             before: Some(self.snapshot()),
             stroke: None,
             tick: None,
@@ -88,7 +99,7 @@ impl OxyLayerApp {
         };
         let mut changed = false;
         let mut stamp = |pos, settings: &BrushSettings| {
-            changed |= BrushEngine::stamp_with_coverage(buffer, pos, settings, |local| {
+            changed |= gesture.ink.stamp(buffer, pos, settings, |local| {
                 selection.map_or(1., |s| {
                     s.sample(forward.transform_point2(local)) as f32 / 255.
                 })
@@ -454,5 +465,42 @@ mod tests {
         assert_eq!(mask.get_pixel(35, 35).unwrap().a, 255);
         app.travel_history(false);
         assert_eq!(app.snapshot(), before);
+    }
+
+    #[test]
+    fn opacity_is_per_gesture_across_pauses_reentry_and_undo() {
+        let (ctx, mut app) = editor();
+        app.brush_settings.opacity = 0.4;
+        let p = pos2(15.5, 15.5);
+        frame(
+            &ctx,
+            &mut app,
+            vec![Event::PointerMoved(p), button(p, true)],
+        );
+        frame(
+            &ctx,
+            &mut app,
+            vec![
+                Event::PointerMoved(pos2(45., 15.5)),
+                Event::PointerMoved(pos2(-5., 15.5)),
+                Event::PointerMoved(p),
+            ],
+        );
+        frame(&ctx, &mut app, vec![button(p, false)]);
+        let alpha = |app: &OxyLayerApp| {
+            app.document.layers[0]
+                .as_raster()
+                .unwrap()
+                .get_pixel(15, 15)
+                .unwrap()
+                .a
+        };
+        assert_eq!(alpha(&app), 102);
+        frame(&ctx, &mut app, vec![button(p, true), button(p, false)]);
+        assert_eq!(alpha(&app), 163);
+        app.travel_history(false);
+        assert_eq!(alpha(&app), 102);
+        app.travel_history(false);
+        assert_eq!(alpha(&app), 0);
     }
 }

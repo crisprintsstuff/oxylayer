@@ -75,3 +75,7 @@ The tool strip uses original icons drawn in Rust with egui lines, curves and sim
 ## Freehand brush strokes
 
 The public behavior reports in [PhotoCraft issue 2138](https://github.com/storytold/photocraft/issues/2138) and [PR 23767](https://github.com/storytold/photocraft/pull/23767) motivated separate controls for curve interpolation, stabilization and catch-up. OxyLayer uses original Rust code with cubic Hermite interpolation, unit tangent bisectors and its own stabilization response. The implementation uses no external brush code, calibration tables, artwork or input recordings. Tests generate circles, waves, spirals, zigzags and simulated pressure locally.
+
+## Brush tips and presets
+
+The included brushes are original parameter combinations. Previews run a generated sine wave with simulated pressure through the same Rust path and coverage code used for painting. The cursor and stamp share the ellipse axes. A per-gesture coverage map stores strength only in touched tiles, with blending against the original layer or mask.

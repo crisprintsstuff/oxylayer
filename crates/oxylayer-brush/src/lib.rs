@@ -1,10 +1,12 @@
+mod ink;
+pub use ink::{BrushTip, StrokeInk};
 mod stroke;
 pub use stroke::{BrushStroke, StrokeOptions};
 mod retouch;
 pub use retouch::{RetouchMode, RetouchStroke};
 
 use glam::Vec2;
-use oxylayer_core::{BlendMode, PixelBuffer, Rgba32F, Rgba8};
+use oxylayer_core::{PixelBuffer, Rgba8};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13,7 +15,7 @@ pub struct BrushSettings {
     pub hardness: f32, // 0.0 (fuzzy airbrush) to 1.0 (crisp edge)
     pub opacity: f32,  // 0.0 to 1.0
     pub flow: f32,     // 0.0 to 1.0
-    pub spacing: f32,  // Fraction of brush radius (default ~0.15)
+    pub spacing: f32,  // Fraction of brush diameter (default ~0.15)
     pub color: Rgba8,
     pub is_eraser: bool,
 }
@@ -46,57 +48,13 @@ impl BrushEngine {
         settings: &BrushSettings,
         coverage: impl Fn(Vec2) -> f32,
     ) -> bool {
-        let mut changed = false;
-        let radius = settings.size * 0.5;
-        if radius <= 0.0 {
-            return false;
-        }
-
-        let min_x = (center.x - radius).floor().max(0.0) as u32;
-        let max_x = (center.x + radius).ceil().min(target.width() as f32 - 1.0) as u32;
-        let min_y = (center.y - radius).floor().max(0.0) as u32;
-        let max_y = (center.y + radius).ceil().min(target.height() as f32 - 1.0) as u32;
-
-        let falloff = radial_falloff(radius, settings.hardness);
-        let brush_rgb = settings.color.to_f32();
-        let dab_alpha = settings.opacity * settings.flow;
-
-        for y in min_y..=max_y {
-            let dy = y as f32 + 0.5 - center.y;
-            for x in min_x..=max_x {
-                let dx = x as f32 + 0.5 - center.x;
-                let dist = (dx * dx + dy * dy).sqrt();
-
-                if dist <= radius {
-                    let effective_alpha = dab_alpha
-                        * falloff(dist)
-                        * coverage(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
-                    if effective_alpha > 0.0 {
-                        let existing = target.get_pixel(x, y).unwrap();
-
-                        let next = if settings.is_eraser {
-                            Rgba8 {
-                                a: (existing.a as f32 * (1. - effective_alpha)).round() as u8,
-                                ..existing
-                            }
-                        } else {
-                            BlendMode::Normal
-                                .blend(
-                                    existing.to_f32(),
-                                    Rgba32F::new(brush_rgb.r, brush_rgb.g, brush_rgb.b, 1.),
-                                    effective_alpha,
-                                )
-                                .to_rgba8()
-                        };
-                        if next != existing {
-                            target.set_pixel(x, y, next);
-                            changed = true;
-                        }
-                    }
-                }
-            }
-        }
-        changed
+        BrushTip::default().apply(target, center, settings, |x, y, weight, pixel| {
+            let pos = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+            (
+                pixel,
+                weight * settings.opacity * settings.flow * coverage(pos),
+            )
+        })
     }
 
     /// Interpolates continuous stamps along a line segment from `start` to `end`
