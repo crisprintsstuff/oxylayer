@@ -24,6 +24,6 @@ The typefaces come from [epaint_default_fonts 0.37.0](https://docs.rs/epaint_def
 
 - The same reference describes ASCII85 and run-length filters, planar image samples, clipping and axial shading. The print-page reader recognizes a narrow sequence of literal drawing data observed in an authorized EPS sample. It does not execute the prolog or read the private editing stream. Synthetic tests exercise planar RGB, clipped alpha, gradient reuse, incomplete data and fallback.
 
-The [Tide fixture](../crates/oxylayer-io/tests/fixtures/Tide.eps) is an original illustration made from numeric drawing commands for these tests. The path screenshot shows its foreground wave after a control handle edit in OxyLayer.
+The [Tide fixture](../crates/oxylayer-io/tests/fixtures/Tide.eps) is an original illustration made from numeric drawing commands for these tests. The path screenshot shows its foreground wave after a control handle edit in OxyLayer. The grouping and layer search screenshots use the same fixture with three groups created in the editor.
 
 The recovery and export screenshots use the original mountain illustration and editable typography described above. No third-party EPS artwork is distributed.

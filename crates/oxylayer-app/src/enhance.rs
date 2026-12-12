@@ -51,7 +51,7 @@ impl OxyLayerApp {
                 return;
             };
             ui.add(egui::Label::new(egui::RichText::new(&l.name).strong()).truncate());
-            if l.locked {
+            if !self.document.unlocked(l.id) {
                 ui.weak("Unlock this layer to edit its effects.");
                 return;
             }

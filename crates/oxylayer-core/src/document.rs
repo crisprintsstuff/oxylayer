@@ -15,6 +15,8 @@ pub struct Document {
     pub background_color: Option<Rgba8>,
     pub layers: Vec<Layer>,
     pub selected_layer_id: Option<LayerId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_layers: Vec<LayerId>,
 }
 
 impl Document {
@@ -29,6 +31,7 @@ impl Document {
             background_color: None,
             layers: Vec::new(),
             selected_layer_id: None,
+            additional_layers: Vec::new(),
         }
     }
 
@@ -54,7 +57,7 @@ impl Document {
     pub fn add_layer(&mut self, layer: Layer) -> LayerId {
         let id = layer.id;
         self.layers.push(layer);
-        self.selected_layer_id = Some(id);
+        self.select_only(Some(id));
         id
     }
 
@@ -77,49 +80,41 @@ impl Document {
     }
 
     pub fn remove_layer(&mut self, id: LayerId) -> Option<Layer> {
-        if let Some(pos) = self.layers.iter().position(|l| l.id == id) {
-            let removed = self.layers.remove(pos);
-            if self.selected_layer_id == Some(id) {
-                self.selected_layer_id = self.layers.last().map(|l| l.id);
-            }
-            Some(removed)
-        } else {
-            None
-        }
+        let layer = self.find_layer(id)?.clone();
+        self.edit_layers(&[id], crate::StackEdit::Delete).ok()?;
+        Some(layer)
     }
 
     pub fn duplicate_layer(&mut self, id: LayerId) -> Option<LayerId> {
-        if let Some(pos) = self.layers.iter().position(|l| l.id == id) {
-            let mut clone = self.layers[pos].clone();
-            clone.id = LayerId::new();
-            clone.name = format!("{} copy", clone.name);
-            let new_id = clone.id;
-            self.layers.insert(pos + 1, clone);
-            self.selected_layer_id = Some(new_id);
-            Some(new_id)
+        self.edit_layers(&[id], crate::StackEdit::Duplicate).ok()?;
+        self.selected_layer_id
+    }
+
+    fn move_sibling(&mut self, id: LayerId, up: bool) -> bool {
+        let Some(tree) = self.layer_tree() else {
+            return false;
+        };
+        let Some(i) = self.layers.iter().position(|l| l.id == id) else {
+            return false;
+        };
+        let same = |&j: &usize| tree[j].parent == tree[i].parent;
+        let next = if up {
+            (i + 1..tree.len()).find(same)
         } else {
-            None
-        }
+            (0..i).rev().find(same)
+        };
+        next.is_some_and(|j| {
+            self.edit_layers(&[id], crate::StackEdit::Reorder(self.layers[j].id))
+                .is_ok()
+        })
     }
 
     pub fn move_layer_up(&mut self, id: LayerId) -> bool {
-        if let Some(pos) = self.layers.iter().position(|l| l.id == id) {
-            if pos + 1 < self.layers.len() {
-                self.layers.swap(pos, pos + 1);
-                return true;
-            }
-        }
-        false
+        self.move_sibling(id, true)
     }
 
     pub fn move_layer_down(&mut self, id: LayerId) -> bool {
-        if let Some(pos) = self.layers.iter().position(|l| l.id == id) {
-            if pos > 0 {
-                self.layers.swap(pos, pos - 1);
-                return true;
-            }
-        }
-        false
+        self.move_sibling(id, false)
     }
 
     /// Change the canvas window without discarding off-canvas pixels or masks.
@@ -153,8 +148,11 @@ impl Document {
             None => PixelBuffer::new(w, h),
         };
 
-        for layer in &self.layers {
-            if !layer.visible || layer.opacity <= 0.0 {
+        let Some(tree) = self.layer_tree() else {
+            return output;
+        };
+        for (layer, state) in self.layers.iter().zip(tree) {
+            if !state.visible || layer.opacity <= 0.0 {
                 continue;
             }
 

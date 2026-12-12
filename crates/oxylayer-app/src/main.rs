@@ -15,6 +15,7 @@ mod inspector;
 mod layer_ui;
 #[cfg(target_os = "macos")]
 mod native_menu;
+mod organization;
 mod placement;
 mod project_ui;
 mod recovery;
@@ -64,6 +65,7 @@ pub struct OxyLayerApp {
     mask_previews: std::collections::HashMap<oxylayer_core::LayerId, egui::TextureHandle>,
     thumbnails: std::collections::HashMap<oxylayer_core::LayerId, egui::TextureHandle>,
     layer_rename: Option<layer_ui::RenameLayer>,
+    browser: organization::Browser,
     close_confirmed: bool,
     #[cfg(target_os = "macos")]
     native_menu: Option<native_menu::NativeMenu>,
@@ -146,6 +148,7 @@ impl OxyLayerApp {
             thumbnails: Default::default(),
             mask_previews: Default::default(),
             layer_rename: None,
+            browser: Default::default(),
             close_confirmed: false,
             #[cfg(target_os = "macos")]
             native_menu: None,
@@ -265,10 +268,12 @@ impl OxyLayerApp {
     }
 
     fn paint_at(&mut self, position: glam::Vec2) {
-        let can_paint = self
-            .document
-            .selected_layer()
-            .is_some_and(|layer| layer.visible && !layer.locked && layer.as_raster().is_some());
+        let can_paint = self.document.selected_layer().is_some_and(|layer| {
+            self.document
+                .state(layer.id)
+                .is_some_and(|s| s.visible && !s.locked)
+                && layer.as_raster().is_some()
+        });
         if !can_paint {
             self.status_message = "Select a visible, unlocked raster layer to paint".into();
             return;

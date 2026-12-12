@@ -145,7 +145,8 @@ impl ProjectFile {
         let doc = &project.document;
         let valid_buffer =
             |buf: &PixelBuffer| pixel_bytes(buf.width(), buf.height()) == Some(buf.as_raw().len());
-        if pixel_bytes(doc.width, doc.height).is_none()
+        if doc.layer_tree().is_none()
+            || pixel_bytes(doc.width, doc.height).is_none()
             || project.effects.stack.iter().any(|e| !e.valid())
             || project
                 .effects

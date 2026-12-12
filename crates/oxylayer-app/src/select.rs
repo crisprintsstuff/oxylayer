@@ -202,11 +202,12 @@ impl OxyLayerApp {
     }
 
     pub(super) fn clear_selection_pixels(&mut self) {
-        let Some(layer) = self
-            .document
-            .selected_layer()
-            .filter(|l| !l.locked && l.visible && l.as_raster().is_some())
-        else {
+        let Some(layer) = self.document.selected_layer().filter(|l| {
+            self.document
+                .state(l.id)
+                .is_some_and(|s| s.visible && !s.locked)
+                && l.as_raster().is_some()
+        }) else {
             return;
         };
         let Some(sel) = self.select.pixels.as_ref() else {
@@ -229,7 +230,7 @@ impl OxyLayerApp {
         let Some(layer) = self
             .document
             .selected_layer()
-            .filter(|l| !l.locked && l.as_raster().is_some())
+            .filter(|l| self.document.unlocked(l.id) && l.as_raster().is_some())
         else {
             return;
         };
@@ -274,7 +275,11 @@ impl OxyLayerApp {
         else {
             return;
         };
-        let (locked, has_mask, id) = (layer.locked, layer.mask.is_some(), layer.id);
+        let (locked, has_mask, id) = (
+            !self.document.unlocked(layer.id),
+            layer.mask.is_some(),
+            layer.id,
+        );
         ui.separator();
         ui.strong("Layer mask");
         ui.add_enabled_ui(!locked, |ui| {
@@ -348,9 +353,11 @@ impl OxyLayerApp {
                 }
                 if ui
                     .add_enabled(
-                        self.document
-                            .selected_layer()
-                            .is_some_and(|l| l.visible && !l.locked),
+                        self.document.selected_layer().is_some_and(|l| {
+                            self.document
+                                .state(l.id)
+                                .is_some_and(|s| s.visible && !s.locked)
+                        }),
                         egui::Button::new("Clear pixels"),
                     )
                     .clicked()

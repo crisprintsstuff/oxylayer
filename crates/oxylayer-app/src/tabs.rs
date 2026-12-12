@@ -16,6 +16,7 @@ pub(super) struct Tab {
     changed: bool,
     history: HistoryManager<Project>,
     select: SelectState,
+    browser: crate::organization::Browser,
     crop: CropState,
     tool: ActiveTool,
     pan: egui::Vec2,
@@ -66,6 +67,7 @@ impl OxyLayerApp {
             changed: self.document_dirty,
             history: std::mem::replace(&mut self.history, HistoryManager::new(50)),
             select: std::mem::take(&mut self.select),
+            browser: std::mem::take(&mut self.browser),
             crop: std::mem::take(&mut self.crop),
             tool: self.active_tool,
             pan: self.pan,
@@ -83,6 +85,7 @@ impl OxyLayerApp {
         self.document_dirty = tab.changed;
         self.history = tab.history;
         self.select = tab.select;
+        self.browser = tab.browser;
         self.crop = tab.crop;
         self.active_tool = tab.tool;
         self.brush_settings.is_eraser = tab.tool == ActiveTool::Eraser;

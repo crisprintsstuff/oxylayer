@@ -4,7 +4,7 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery and EPS import are in the development build. The packaged 0.1.1 release predates these changes.
+Arrange, Select & Refine, Crop, Adjust & Enhance, Design & Typography, document tabs, recovery, EPS import and layer groups are in the development build. The packaged 0.1.1 release predates these changes.
 
 - [Release notes](docs/releases/v0.1.1.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
@@ -62,6 +62,21 @@ Try the [Tide EPS example](crates/oxylayer-io/tests/fixtures/Tide.eps). Double-c
 - Some Illustrator EPS files contain a readable RGB print page. OxyLayer can recover separate filled paths, axial gradients and clipped RGB images from a subset of those pages. Paint order determines layer order. Outlined letters remain shapes. Original text, groups and layer names are unavailable. Gradients use two stops across the path bounds, so their appearance can change. Image clipping becomes transparency.
 - The Rust reader never executes PostScript or loads external resources. When it cannot recover a complete drawing it tries an embedded TIFF or grayscale EPSI preview, or a supported raster rendering. A preview retains its original resolution and dithering. Unsupported files without a usable fallback report an error.
 - EPS input is limited to 128 MiB. The simple path and Illustrator print readers accept PostScript sections up to 2 MiB and 32 MiB respectively. Layered import allows up to 4,096 objects with additional limits on path complexity and total pixels. The canvas must fit within 16,384 pixels per side, 33,554,432 pixels total and the display texture limit.
+
+## Organize layers
+
+Open [Tide.eps](crates/oxylayer-io/tests/fixtures/Tide.eps), select **Path 6** in Layers and Shift-click **Path 5**. Choose **Group** and press F2 to name the two birds. Use **Arrange** to drag, resize or rotate them together. Expand the group to edit a bird separately.
+
+| Transform the Gulls group | Select groups by searching |
+| --- | --- |
+| ![Two birds sharing one transform frame with the Ocean group collapsed](docs/images/groups.png) | ![A search for group with all three results selected](docs/images/layer-search.png) |
+
+- **Select multiple layers** with Ctrl-click (Command-click on macOS). Shift-click a row for a range at the same level. In Arrange, Shift-click artwork to toggle the outermost group or an ungrouped layer. Double-click to reach the object inside. Drag a selected member to move the selection.
+- **Search** by name or type, including `group`, `image`, `text`, `shape` and `path`. Matches include members of collapsed groups. **Select results** is available when all matches share a parent. Search and disclosure settings stay with the tab.
+- **Group** collects selected siblings at the position of the topmost selection, preserving their relative order. Grouping nonadjacent layers can change which artwork overlaps. **Ungroup** keeps the current placement. Groups can nest up to 32 levels.
+- **Reorganize** by dragging a name within its level. Drop in the center of a group name to move inside. Right-click a member for **Move out of group**. Duplicating a group creates independent copies of its members. Deleting a group removes its contents in one undo step.
+- **Transform** the selection with the square handles, round rotation handle, arrow keys or Arrange inspector. Shared transforms include hidden members. A locked member blocks the transform. Hiding or locking a group preserves individual visibility and lock settings. Blend modes, opacity and effects belong to individual layers.
+- **Save** as `.oxy` to retain groups and editable artwork. Use a build with group support to reopen them. Older builds can ignore group visibility and locks, and editing the layer order there can break group membership.
 
 ## Select, mask and crop
 
@@ -124,7 +139,10 @@ Save as **.oxy** to keep live text, shape geometry and styling. Open these proje
 | Apply / cancel crop | Enter / Esc | Return / Esc |
 | Nudge 1 px / 10 px | Arrows / Shift+arrows | Arrows / Shift+arrows |
 | Brush size | [ and ] | [ and ] |
-| Duplicate layer | Ctrl+J | Command+J |
+| Search layers | Ctrl+F | Command+F |
+| Toggle layer / select range in Layers | Ctrl+click / Shift+click | Command+click / Shift+click |
+| Group / ungroup | Ctrl+G / Ctrl+Shift+G | Command+G / Command+Shift+G |
+| Duplicate selection | Ctrl+J | Command+J |
 | Rename / delete layer | F2 / Delete | F2 / Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Command+Z / Command+Shift+Z |
 | Save | Ctrl+S | Command+S |
