@@ -79,3 +79,7 @@ The public behavior reports in [PhotoCraft issue 2138](https://github.com/storyt
 ## Brush tips and presets
 
 The included brushes are original parameter combinations. Previews run a generated sine wave with simulated pressure through the same Rust path and coverage code used for painting. The cursor and stamp share the ellipse axes. A per-gesture coverage map stores strength only in touched tiles, with blending against the original layer or mask.
+
+## Textured brushes
+
+Charcoal and Spatter use generated grain and per-mark variation. Blossom uses a five-lobed polar curve with a cutout center, generated in Rust. Imported tips use alpha or inverse luminance with the existing Rust image decoder. Saved presets keep only a bounded grayscale mask and brush settings. Tests generate their own masks and raster fixtures.

@@ -51,7 +51,11 @@ impl OxyLayerApp {
             contact,
             layer: layer.id,
             mask,
-            ink: StrokeInk::new(target, self.stroke_options.tip),
+            ink: StrokeInk::with_seed(
+                target,
+                self.stroke_options.tip,
+                uuid::Uuid::new_v4().as_u128() as u32,
+            ),
             before: Some(self.snapshot()),
             stroke: None,
             tick: None,

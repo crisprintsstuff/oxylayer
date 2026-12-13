@@ -146,12 +146,22 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 
 ## Brush library (development build)
 
-Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke preview. Try **Round**, **Fine ink**, **Soft airbrush**, **Chisel**, **Highlighter** or **Dotted**. The preview shows a scaled stroke with simulated pen pressure. Picking a brush keeps your current color and tool.
+Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke preview. Try **Round**, **Fine ink**, **Soft airbrush**, **Chisel**, **Highlighter**, **Dotted**, **Charcoal**, **Spatter** or **Blossom**. The preview shows a scaled stroke with simulated pen pressure. Picking a brush keeps your current color and tool.
 
 - **Roundness** narrows the tip into an ellipse. **Angle** rotates it within the layer. **Spacing** sets the distance between marks as a percentage of brush diameter. Try 5% for a continuous chisel line or 160% for dots.
 - **Opacity** limits the strength of a single stroke. Drag Highlighter back over itself without releasing to keep an even tint. Lift and paint again to deepen it. Lower **Flow** to build toward that limit gradually as marks overlap.
 - **Save…** stores a named brush on this computer, including smoothing, pressure settings and tip controls. An asterisk marks changes. Use **••• → Reset to preset** to discard tweaks or **Update preset** to keep them in a custom brush. You can rename and delete custom brushes. Built-ins stay available.
 - Presets work on images and masks. The editor remembers the current settings locally. Preset changes leave document history and saved projects untouched.
+
+### Textures and image tips
+
+Try **Charcoal** for grain, **Spatter** for scattered dots or **Blossom** for rotating flower stamps. The preview uses a repeatable pattern. Each new stroke varies the marks independently, and undo and redo preserve the painted pixels.
+
+1. Under **Texture**, choose **Import…** for a PNG, JPEG, WebP, BMP or TIFF file up to 32 MiB. Or choose **From layer** to use the selected raster layer before its transforms, mask and effects. Both sources can be up to 4096 pixels per side.
+2. Use a shape on transparency or a dark mark on white. If any pixels are translucent, the tip uses alpha. Otherwise darker pixels deposit more paint. The tip keeps the source proportions and uses the current brush color. **Clear** removes the image tip.
+3. In **Tip**, try 110% spacing to see individual stamps. Set size, angle and roundness there. The image defines the edge, so Hardness is disabled.
+4. In **Texture**, adjust **Grain** and **Grain size** for a surface pattern fixed to the layer. **Scatter** sets the maximum offset from the path as a percentage of brush diameter. **Size jitter** randomly shrinks each mark and **Angle jitter** varies rotation in either direction.
+5. Choose **Save…** to keep the settings and a grayscale tip up to 256 pixels on its longest side. The preset works without the source file. A project stores the painted pixels.
 
 ### Stroke smoothing
 
@@ -159,7 +169,7 @@ Press **B** for Brush or **E** for Eraser. Try drawing a quick circle with **Smo
 
 - **Smoothing** starts on. It uses the next position to round curves and keeps sharp turns. A pause or release completes the last segment.
 - Increase **Stabilize** to damp hand movement. Higher values make the brush trail the pointer. **Catch up while paused** lets the brush follow a stationary pointer. **Finish at cursor on release** extends the stroke to the final position. Turn either off to keep the corresponding lag.
-- Under **Pen pressure**, enable **Size**, **Opacity** or **Flow** independently. Pressure requires the device and platform to provide force data. A mouse or device without force data uses the slider values.
+- In **Stroke → Pen pressure**, enable **Size**, **Opacity**, **Flow**, **Grain** or **Scatter** independently. **Min size** sets the percentage of the brush diameter to retain at light pressure. Grain and Scatter scale up to the values in Texture. Pressure requires the device and platform to provide force data. A mouse or device without force data uses the slider values.
 - The editor remembers these settings locally. They apply to Brush and Eraser on images and masks. Undo removes one gesture. Clone Stamp, Healing Brush and Spot Repair keep their direct input.
 
 ## Retouch

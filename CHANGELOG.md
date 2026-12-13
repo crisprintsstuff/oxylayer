@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Choose from six brush presets with stroke previews. Save, update, rename and delete custom brushes locally. Adjust tip roundness, angle and spacing for Brush and Eraser.
+- Add Charcoal, Spatter and Blossom brushes. Import image tips or make one from a raster layer, then save it in a local preset.
+- Adjust layer grain, scatter, size variation and rotation on Brush and Eraser. Use pen pressure for grain and scatter and set a minimum brush size.
+- Choose from nine brush presets with stroke previews. Save, update, rename and delete custom brushes locally. Adjust tip roundness, angle and spacing for Brush and Eraser.
 - Limit opacity per stroke on images and masks. Use Flow to control how quickly overlapping marks build toward the limit. Start a new stroke to build more color or erase further.
 
 - Capture movement and release positions between frames. Round fast Brush and Eraser curves by default, with an option to keep straight segments.
