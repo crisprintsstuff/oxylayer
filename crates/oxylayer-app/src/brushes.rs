@@ -4,7 +4,7 @@ use eframe::{
     egui::{self, Color32, Rect, TextureHandle, Ui},
     Storage,
 };
-use oxylayer_brush::{BrushSettings, BrushStroke, BrushTip, StrokeInk, StrokeOptions};
+use oxylayer_brush::{BrushSettings, BrushStroke, BrushTip, StrokeInk, StrokeOptions, TipMask};
 use oxylayer_core::{PixelBuffer, Rgba8};
 
 type Profile = (BrushSettings, StrokeOptions);
@@ -27,8 +27,10 @@ fn usable((b, o): &Profile) -> bool {
             .all(|v| (0. ..=1.).contains(&v))
         && (0.01..=2.).contains(&b.spacing)
         && (5..=100).contains(&o.tip.roundness)
-        && (-90..=90).contains(&o.tip.angle)
+        && (-180..=180).contains(&o.tip.angle)
         && o.stabilization <= 100
+        && o.min_size <= 100
+        && b.texture.valid()
 }
 
 struct Entry {
@@ -48,32 +50,64 @@ impl Entry {
 }
 
 fn builtins() -> Vec<Entry> {
-    let mut entries = Vec::new();
-    let mut add =
-        |name, size, hardness, opacity, flow, spacing, roundness, angle, pressure_size| {
-            let settings = BrushSettings {
-                size,
-                hardness,
-                opacity,
-                flow,
-                spacing,
-                color: Rgba8::WHITE,
-                is_eraser: false,
-            };
-            let options = StrokeOptions {
-                tip: BrushTip { roundness, angle },
-                pressure_size,
-                ..Default::default()
-            };
-            entries.push(Entry::new(name, (settings, options)));
+    let make = |name, size, hardness, opacity, flow, spacing, roundness, angle, pressure_size| {
+        let settings = BrushSettings {
+            texture: Default::default(),
+            size,
+            hardness,
+            opacity,
+            flow,
+            spacing,
+            color: Rgba8::WHITE,
+            is_eraser: false,
         };
-    add("Round", 28., 0.8, 1., 1., 0.15, 100, 0, false);
-    add("Fine ink", 5., 1., 1., 1., 0.1, 100, 0, true);
-    add("Soft airbrush", 96., 0., 0.8, 0.07, 0.08, 100, 0, false);
-    add("Chisel", 34., 1., 1., 1., 0.05, 18, -38, false);
-    add("Highlighter", 42., 1., 0.4, 1., 0.07, 35, 65, false);
-    add("Dotted", 14., 1., 1., 1., 1.6, 100, 0, false);
+        let options = StrokeOptions {
+            tip: BrushTip { roundness, angle },
+            pressure_size,
+            ..Default::default()
+        };
+        Entry::new(name, (settings, options))
+    };
+    let mut entries = vec![
+        make("Round", 28., 0.8, 1., 1., 0.15, 100, 0, false),
+        make("Fine ink", 5., 1., 1., 1., 0.1, 100, 0, true),
+        make("Soft airbrush", 96., 0., 0.8, 0.07, 0.08, 100, 0, false),
+        make("Chisel", 34., 1., 1., 1., 0.05, 18, -38, false),
+        make("Highlighter", 42., 1., 0.4, 1., 0.07, 35, 65, false),
+        make("Dotted", 14., 1., 1., 1., 1.6, 100, 0, false),
+    ];
+    let mut charcoal = make("Charcoal", 42., 0.4, 1., 0.68, 0.09, 78, -25, false);
+    let mut spatter = make("Spatter", 10., 1., 1., 1., 0.36, 100, 0, false);
+    let mut blossom = make("Blossom", 32., 1., 1., 1., 1.1, 100, 0, false);
+    charcoal.settings.0.texture.grain = 92;
+    charcoal.settings.0.texture.grain_size = 2;
+    charcoal.settings.0.texture.size_jitter = 20;
+    spatter.settings.0.texture.scatter = 230;
+    spatter.settings.0.texture.size_jitter = 80;
+    spatter.settings.1.pressure_scatter = true;
+    let petals = (0..96 * 96)
+        .map(|i| {
+            let p = glam::vec2((i % 96) as f32 - 47.5, (i / 96) as f32 - 47.5);
+            let edge = 34. + 12. * (5. * p.to_angle()).cos();
+            let r = p.length();
+            (255. * (edge - r + 0.5).min(r - 6.).clamp(0., 1.)) as u8
+        })
+        .collect();
+    let t = &mut blossom.settings.0.texture;
+    t.mask = TipMask::new(96, 96, petals);
+    t.angle_jitter = 65;
+    t.size_jitter = 30;
+    t.scatter = 20;
+    entries.extend([charcoal, spatter, blossom]);
     entries
+}
+
+#[derive(Default, PartialEq)]
+pub(super) enum Section {
+    #[default]
+    Tip,
+    Texture,
+    Stroke,
 }
 
 enum Edit {
@@ -83,6 +117,7 @@ enum Edit {
 }
 
 pub(super) struct Library {
+    pub(super) section: Section,
     entries: Vec<Entry>,
     factory_count: usize,
     selected: Option<usize>,
@@ -94,6 +129,7 @@ impl Library {
     pub(super) fn load(storage: Option<&dyn Storage>) -> (Self, BrushSettings, StrokeOptions) {
         let entries = builtins();
         let mut library = Self {
+            section: Section::default(),
             factory_count: entries.len(),
             entries,
             selected: None,
@@ -104,6 +140,16 @@ impl Library {
         if let Some(store) = storage {
             let custom: Vec<(String, Profile)> =
                 eframe::get_value(store, "brush_library").unwrap_or_default();
+            // A new factory name may already belong to a user's saved preset.
+            // Keep the saved name so the last active brush still resolves.
+            for entry in &mut library.entries {
+                while custom
+                    .iter()
+                    .any(|(n, _)| n.eq_ignore_ascii_case(&entry.name))
+                {
+                    entry.name.push_str(" •");
+                }
+            }
             for (name, settings) in custom {
                 if library.valid_name(&name, None) && usable(&settings) {
                     library.entries.push(Entry::new(&name, settings));
@@ -244,7 +290,9 @@ impl Library {
 // code as the canvas. Cache textures until their brush settings change.
 fn preview(ctx: &egui::Context, settings: &Profile) -> TextureHandle {
     let (mut brush, options) = settings.clone();
-    brush.size = (brush.size.sqrt() * 3.6).clamp(3., 34.);
+    let reach = 0.7 + brush.texture.scatter as f32 * 0.01;
+    brush.size = (brush.size.sqrt() * 3.6).clamp(3., 34.).min(23. / reach);
+    let amplitude = (30. - brush.size * reach).clamp(6., 13.);
     let mut image = PixelBuffer::new(256, 64);
     let mut ink = StrokeInk::new(&image, options.tip);
     let mut path = BrushStroke::new(brush, options);
@@ -254,8 +302,8 @@ fn preview(ctx: &egui::Context, settings: &Profile) -> TextureHandle {
     for i in 0..=60 {
         let t = i as f32 / 60.;
         let pos = glam::vec2(
-            20. + 216. * t,
-            32. - 13. * (t * std::f32::consts::TAU).sin(),
+            24. + 208. * t,
+            32. - amplitude * (t * std::f32::consts::TAU).sin(),
         );
         path.sample(
             pos,
@@ -501,5 +549,37 @@ mod tests {
         assert_eq!(o.stabilization, 56);
         assert!(!o.catch_up && o.pressure_size && o.pressure_flow);
         assert_eq!(o.tip, BrushTip::default());
+    }
+
+    #[test]
+    fn image_presets_keep_their_masks_and_new_factory_names_do_not_hide_saved_brushes() {
+        let mut store = Memory::default();
+        let (mut library, mut b, mut o) = Library::load(None);
+        let flower = library
+            .entries
+            .iter()
+            .position(|e| e.name == "Blossom")
+            .unwrap();
+        library.select(flower, &mut b, &mut o);
+        o.pressure_grain = true;
+        o.min_size = 17;
+        b.texture.grain = 85;
+        let active = profile(&b, o);
+        library.edit = Some(Edit::Save("Garden".into()));
+        library.commit(&active);
+        library.save(&mut store, &b, o);
+        let (loaded, brush, options) = Library::load(Some(&store));
+        assert_eq!(profile(&brush, options), active);
+        assert_eq!(
+            loaded.entries[loaded.custom_index().unwrap()].settings,
+            active
+        );
+        eframe::set_value(&mut store, "brush_library", &vec![("Spatter", &active)]);
+        eframe::set_value(&mut store, "brush_name", &"Spatter");
+        let (loaded, _, _) = Library::load(Some(&store));
+        assert_eq!(
+            loaded.entries[loaded.custom_index().unwrap()].settings,
+            active
+        );
     }
 }

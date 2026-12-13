@@ -1,3 +1,5 @@
+mod texture;
+pub use texture::{Texture, TipMask};
 mod ink;
 pub use ink::{BrushTip, StrokeInk};
 mod stroke;
@@ -11,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BrushSettings {
+    #[serde(default)]
+    pub texture: Texture,
     pub size: f32,     // Diameter in pixels
     pub hardness: f32, // 0.0 (fuzzy airbrush) to 1.0 (crisp edge)
     pub opacity: f32,  // 0.0 to 1.0
@@ -23,6 +27,7 @@ pub struct BrushSettings {
 impl Default for BrushSettings {
     fn default() -> Self {
         Self {
+            texture: Texture::default(),
             size: 30.0,
             hardness: 0.8,
             opacity: 1.0,

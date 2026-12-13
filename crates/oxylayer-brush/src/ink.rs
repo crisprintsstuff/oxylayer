@@ -28,7 +28,14 @@ impl BrushTip {
         let minor = (radius * self.roundness.clamp(5, 100) as f32 / 100.)
             .max(0.5)
             .min(radius);
-        let axis = Vec2::from_angle((self.angle as f32).to_radians());
+        // Exact quarter turns keep pixel centers aligned for image stamps.
+        let axis = match self.angle.rem_euclid(360) {
+            0 => Vec2::X,
+            90 => Vec2::Y,
+            180 => -Vec2::X,
+            270 => -Vec2::Y,
+            _ => Vec2::from_angle((self.angle as f32).to_radians()),
+        };
         (axis * radius, axis.perp() * minor)
     }
 
@@ -47,8 +54,15 @@ impl BrushTip {
         {
             return false;
         }
-        let (major, minor) = self.axes(b.size);
-        let bounds = vec2(major.x.hypot(minor.x), major.y.hypot(minor.y)) + 0.5;
+        if !b.texture.valid() {
+            return false;
+        }
+        let (major, minor) = b.texture.axes(self, b.size);
+        let bounds = if b.texture.mask.is_some() {
+            major.abs() + minor.abs()
+        } else {
+            vec2(major.x.hypot(minor.x), major.y.hypot(minor.y))
+        } + 0.5;
         let antialias = b.hardness >= 0.99 || minor.length_squared() <= 0.25;
         let lo = (center - bounds).floor().as_uvec2();
         let hi = (center + bounds).ceil().as_uvec2();
@@ -63,12 +77,15 @@ impl BrushTip {
                 let local = vec2(delta.dot(u), delta.dot(v));
                 let distance = local.length();
                 // Smooth hard edges across a pixel, including narrow chisel tips.
-                let weight = if antialias && distance > 0. {
+                let weight = if let Some(mask) = &b.texture.mask {
+                    mask.weight(local)
+                } else if antialias && distance > 0. {
                     let gradient = (u * local.x + v * local.y).length() / distance;
                     (0.5 + (1. - distance) / gradient).clamp(0., 1.)
                 } else {
                     falloff(distance)
                 };
+                let weight = weight * b.texture.paper(x, y);
                 if weight <= 0. {
                     continue;
                 }
@@ -108,6 +125,7 @@ type Tile = [u16; SIDE * SIDE];
 /// tiles allocate pixels. The source shares the pre-stroke undo snapshot.
 pub struct StrokeInk {
     original: PixelBuffer,
+    seed: u32,
     tip: BrushTip,
     columns: usize,
     tiles: Vec<Option<Box<Tile>>>,
@@ -115,10 +133,15 @@ pub struct StrokeInk {
 
 impl StrokeInk {
     pub fn new(target: &PixelBuffer, tip: BrushTip) -> Self {
+        Self::with_seed(target, tip, 42)
+    }
+
+    pub fn with_seed(target: &PixelBuffer, tip: BrushTip, seed: u32) -> Self {
         let columns = (target.width() as usize).div_ceil(SIDE);
         let rows = (target.height() as usize).div_ceil(SIDE);
         Self {
             original: target.clone(),
+            seed,
             tip,
             columns,
             tiles: vec![None; rows * columns],
@@ -135,7 +158,12 @@ impl StrokeInk {
         if target.width() != self.original.width() || target.height() != self.original.height() {
             return false;
         }
-        self.tip.apply(target, center, b, |x, y, weight, current| {
+        let mut tip = self.tip;
+        let mut center = center;
+        let mut dab = b.clone();
+        b.texture
+            .vary(&mut self.seed, &mut center, &mut dab.size, &mut tip);
+        tip.apply(target, center, &dab, |x, y, weight, current| {
             let mask = coverage(vec2(x as f32 + 0.5, y as f32 + 0.5));
             let limit = (mask * b.opacity * weight).clamp(0., 1.);
             if limit <= 0. {

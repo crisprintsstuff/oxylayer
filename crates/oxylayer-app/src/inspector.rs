@@ -496,6 +496,22 @@ impl OxyLayerApp {
         }
         ui.spacing_mut().item_spacing.y = 6.;
         self.brush_library(ui);
+        use crate::brushes::Section;
+        ui.horizontal(|ui| {
+            let section = &mut self.brushes.section;
+            ui.selectable_value(section, Section::Tip, "Tip");
+            ui.selectable_value(section, Section::Texture, "Texture");
+            ui.selectable_value(section, Section::Stroke, "Stroke");
+        });
+        ui.separator();
+        match self.brushes.section {
+            Section::Tip => self.brush_tip_controls(ui),
+            Section::Texture => self.brush_texture_controls(ui),
+            Section::Stroke => self.stroke_controls(ui),
+        }
+    }
+
+    fn brush_tip_controls(&mut self, ui: &mut egui::Ui) {
         self.brush_sliders(ui);
         ui.add(egui::Slider::new(&mut self.brush_settings.flow, 0.0..=1.).text("Flow"))
             .on_hover_text("How quickly overlapping marks build up to the stroke opacity");
@@ -517,13 +533,19 @@ impl OxyLayerApp {
                 .suffix("%")
                 .text("Roundness"),
         );
+        let image = self.brush_settings.texture.mask.is_some();
         ui.add_enabled(
-            tip.roundness < 100,
-            egui::Slider::new(&mut tip.angle, -90..=90)
+            tip.roundness < 100 || image,
+            egui::Slider::new(&mut tip.angle, -180..=180)
                 .suffix("°")
                 .text("Angle"),
         );
-        ui.separator();
+        if image {
+            ui.weak("The image defines the tip edge. Clear it in Texture for a round brush.");
+        }
+    }
+
+    fn stroke_controls(&mut self, ui: &mut egui::Ui) {
         let opts = &mut self.stroke_options;
         ui.checkbox(&mut opts.smoothing, "Smoothing")
             .on_hover_text("Round curves even at 0%. Turn off for straight segments.");
@@ -544,8 +566,16 @@ impl OxyLayerApp {
             ui.checkbox(&mut opts.pressure_size, "Size");
             ui.checkbox(&mut opts.pressure_opacity, "Opacity");
             ui.checkbox(&mut opts.pressure_flow, "Flow");
+            ui.checkbox(&mut opts.pressure_grain, "Grain");
+            ui.checkbox(&mut opts.pressure_scatter, "Scatter");
         });
-        ui.weak("Requires pressure data from your device.");
+        ui.add_enabled(
+            opts.pressure_size,
+            egui::Slider::new(&mut opts.min_size, 0..=100)
+                .suffix("%")
+                .text("Min size"),
+        );
+        ui.weak("Requires pressure data from your device. Set grain and scatter in Texture.");
     }
 
     pub(super) fn brush_sliders(&mut self, ui: &mut egui::Ui) {
@@ -555,7 +585,10 @@ impl OxyLayerApp {
                 .text("Size")
                 .suffix(" px"),
         );
-        ui.add(egui::Slider::new(&mut b.hardness, 0.0..=1.).text("Hardness"));
+        ui.add_enabled(
+            self.active_tool == ActiveTool::Retouch || b.texture.mask.is_none(),
+            egui::Slider::new(&mut b.hardness, 0.0..=1.).text("Hardness"),
+        );
         ui.add(egui::Slider::new(&mut b.opacity, 0.0..=1.).text("Opacity"));
     }
 
@@ -591,20 +624,38 @@ impl OxyLayerApp {
             let Some(l) = self.document.selected_layer() else {
                 return;
             };
-            let tip = if self.active_tool == ActiveTool::Retouch {
-                oxylayer_brush::BrushTip::default()
+            let diameter = self.brush_settings.size;
+            let texture = &self.brush_settings.texture;
+            let retouch = self.active_tool == ActiveTool::Retouch;
+            let (major, minor) = if retouch {
+                oxylayer_brush::BrushTip::default().axes(diameter)
             } else {
-                self.stroke_options.tip
+                texture.axes(self.stroke_options.tip, diameter)
             };
-            let (major, minor) = tip.axes(self.brush_settings.size);
-            let points = (0..=48)
-                .map(|i| {
-                    let (sin, cos) = (i as f32 * std::f32::consts::TAU / 48.).sin_cos();
-                    let v = (major * cos + minor * sin) * l.transform.scale * self.zoom;
-                    let d = glam::Vec2::from_angle(l.transform.rotation).rotate(v);
-                    pos + egui::vec2(d.x, d.y)
-                })
-                .collect::<Vec<_>>();
+            let project = |offset: glam::Vec2| {
+                let v = offset * l.transform.scale * self.zoom;
+                let d = glam::Vec2::from_angle(l.transform.rotation).rotate(v);
+                pos + egui::vec2(d.x, d.y)
+            };
+            let points = if !retouch && texture.mask.is_some() {
+                [
+                    major + minor,
+                    major - minor,
+                    -major - minor,
+                    -major + minor,
+                    major + minor,
+                ]
+                .into_iter()
+                .map(project)
+                .collect::<Vec<_>>()
+            } else {
+                (0..=48)
+                    .map(|i| {
+                        let (sin, cos) = (i as f32 * std::f32::consts::TAU / 48.).sin_cos();
+                        project(major * cos + minor * sin)
+                    })
+                    .collect::<Vec<_>>()
+            };
             painter.add(egui::Shape::line(
                 points.clone(),
                 Stroke::new(3., Color32::BLACK),

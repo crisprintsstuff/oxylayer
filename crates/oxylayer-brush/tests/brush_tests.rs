@@ -6,6 +6,7 @@ use oxylayer_core::{PixelBuffer, Rgba8};
 fn test_brush_stamp_and_stroke() {
     let mut buf = PixelBuffer::filled(50, 50, Rgba8::WHITE);
     let settings = BrushSettings {
+        texture: Default::default(),
         size: 10.0,
         hardness: 1.0,
         opacity: 1.0,
@@ -37,6 +38,7 @@ fn test_brush_stamp_and_stroke() {
 fn test_eraser() {
     let mut buf = PixelBuffer::filled(30, 30, Rgba8::RED);
     let settings = BrushSettings {
+        texture: Default::default(),
         size: 12.0,
         hardness: 1.0,
         opacity: 1.0,

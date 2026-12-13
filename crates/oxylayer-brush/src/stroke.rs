@@ -12,6 +12,9 @@ pub struct StrokeOptions {
     pub catch_up: bool,
     pub finish_at_cursor: bool,
     pub pressure_size: bool,
+    pub min_size: u8,
+    pub pressure_scatter: bool,
+    pub pressure_grain: bool,
     pub pressure_opacity: bool,
     pub pressure_flow: bool,
 }
@@ -25,6 +28,9 @@ impl Default for StrokeOptions {
             catch_up: true,
             finish_at_cursor: true,
             pressure_size: false,
+            min_size: 0,
+            pressure_scatter: false,
+            pressure_grain: false,
             pressure_opacity: false,
             pressure_flow: false,
         }
@@ -139,7 +145,14 @@ impl BrushStroke {
     fn dab(&mut self, sample: Sample, stamp: &mut Stamp<'_>) {
         let mut b = self.brush.clone();
         if self.options.pressure_size {
-            b.size = (b.size * sample.pressure).max(1.);
+            let floor = self.options.min_size.min(100) as f32 / 100.;
+            b.size = (b.size * (floor + (1. - floor) * sample.pressure)).max(1.);
+        }
+        if self.options.pressure_scatter {
+            b.texture.scatter = (b.texture.scatter as f32 * sample.pressure).round() as u16;
+        }
+        if self.options.pressure_grain {
+            b.texture.grain = (b.texture.grain as f32 * sample.pressure).round() as u8;
         }
         if self.options.pressure_opacity {
             b.opacity *= sample.pressure;

@@ -7,6 +7,7 @@ use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
 mod arrange;
+mod brush_texture;
 mod brushes;
 mod crop;
 mod design;
