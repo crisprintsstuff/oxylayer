@@ -1,4 +1,6 @@
 //! The local brush library is independent of documents, colors and undo history.
+mod browser;
+mod pack;
 use crate::OxyLayerApp;
 use eframe::{
     egui::{self, Color32, Rect, TextureHandle, Ui},
@@ -31,6 +33,7 @@ fn usable((b, o): &Profile) -> bool {
         && o.stabilization <= 100
         && o.min_size <= 100
         && b.texture.valid()
+        && b.texture.mask.as_ref().is_none_or(|m| m.has_coverage())
 }
 
 struct Entry {
@@ -119,6 +122,8 @@ enum Edit {
 pub(super) struct Library {
     pub(super) section: Section,
     entries: Vec<Entry>,
+    browser: browser::Browser,
+    groups: browser::Groups,
     factory_count: usize,
     selected: Option<usize>,
     edit: Option<Edit>,
@@ -131,6 +136,10 @@ impl Library {
         let mut library = Self {
             section: Section::default(),
             factory_count: entries.len(),
+            browser: Default::default(),
+            groups: storage
+                .and_then(|s| eframe::get_value(s, "brush_groups"))
+                .unwrap_or_default(),
             entries,
             selected: None,
             edit: None,
@@ -180,6 +189,7 @@ impl Library {
             .map(|e| (&e.name, &e.settings))
             .collect::<Vec<_>>();
         eframe::set_value(store, "brush_library", &custom);
+        eframe::set_value(store, "brush_groups", &self.groups);
         eframe::set_value(store, "brush_tip", &profile(b, options).0);
         eframe::set_value(store, "stroke_options", &options);
         eframe::set_value(
@@ -209,6 +219,11 @@ impl Library {
         self.edit = None;
     }
 
+    pub(super) fn open_browser(&mut self) {
+        self.edit = None;
+        self.browser.open = true;
+    }
+
     fn custom_index(&self) -> Option<usize> {
         self.selected.filter(|&i| i >= self.factory_count)
     }
@@ -221,11 +236,14 @@ impl Library {
             }
             Some(Edit::Rename(name)) if self.valid_name(&name, self.selected) => {
                 if let Some(i) = self.custom_index() {
+                    self.groups
+                        .replace(&self.entries[i].name, Some(name.trim()));
                     self.entries[i].name = name.trim().into();
                 }
             }
             Some(Edit::Delete) => {
                 if let Some(i) = self.custom_index() {
+                    self.groups.replace(&self.entries[i].name, None);
                     self.entries.remove(i);
                     self.selected = None;
                 }
@@ -476,7 +494,7 @@ mod tests {
     use super::*;
 
     #[derive(Default)]
-    struct Memory(std::collections::HashMap<String, String>);
+    pub(super) struct Memory(std::collections::HashMap<String, String>);
     impl Storage for Memory {
         fn get_string(&self, key: &str) -> Option<String> {
             self.0.get(key).cloned()

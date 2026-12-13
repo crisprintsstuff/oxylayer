@@ -153,6 +153,16 @@ Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke
 - **Save…** stores a named brush on this computer, including smoothing, pressure settings and tip controls. An asterisk marks changes. Use **••• → Reset to preset** to discard tweaks or **Update preset** to keep them in a custom brush. You can rename and delete custom brushes. Built-ins stay available.
 - Presets work on images and masks. The editor remembers the current settings locally. Preset changes leave document history and saved projects untouched.
 
+### Collections and brush packs
+
+Open **Library…** at the top of the Brush or Eraser inspector. Search within a list, click a star to toggle **Favorites**, or click a stroke preview to use that preset. The smaller preset menu stays available for quick changes.
+
+1. Choose **+ New collection**, name it and press Enter. Click strokes to include them and choose **Finish editing**. Use **Edit brushes** to change membership later. A brush can appear in several collections. Removing a collection keeps its brushes.
+2. To share presets, open a collection or filter the list. **Export pack** writes all matching presets to a local `.oxybrush` file, including embedded tips and pressure settings. Save or update any unsaved tweaks first. Favorites, source paths and your current paint color stay local.
+3. **Import pack…** creates a new collection. OxyLayer reuses a brush with the same name and settings, and numbers conflicting names to keep existing presets intact. The active brush stays unchanged until you choose a stroke.
+
+Packs support 1–64 brushes and files up to 18 MiB. For larger libraries, export several collections.
+
 ### Textures and image tips
 
 Try **Charcoal** for grain, **Spatter** for scattered dots or **Blossom** for rotating flower stamps. The preview uses a repeatable pattern. Each new stroke varies the marks independently, and undo and redo preserve the painted pixels.

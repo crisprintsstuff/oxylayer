@@ -20,7 +20,12 @@ impl TipMask {
             height,
             pixels,
         };
-        (mask.valid() && mask.pixels.iter().any(|v| *v != 0)).then(|| Arc::new(mask))
+        (mask.valid() && mask.has_coverage()).then(|| Arc::new(mask))
+    }
+
+    /// Check once on import, outside the per-dab rendering path.
+    pub fn has_coverage(&self) -> bool {
+        self.pixels.iter().any(|v| *v != 0)
     }
 
     fn valid(&self) -> bool {
