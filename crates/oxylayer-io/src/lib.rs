@@ -215,7 +215,8 @@ fn pixel_bytes(width: u32, height: u32) -> Option<usize> {
         .checked_mul(4)
 }
 
-fn write_atomic(
+/// Replace a local file only after its sibling temporary file is complete.
+pub fn write_atomic(
     path: &Path,
     write: impl FnOnce(&mut File) -> Result<(), IoError>,
 ) -> Result<(), IoError> {

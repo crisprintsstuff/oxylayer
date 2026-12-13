@@ -83,3 +83,7 @@ The included brushes are original parameter combinations. Previews run a generat
 ## Textured brushes
 
 Charcoal and Spatter use generated grain and per-mark variation. Blossom uses a five-lobed polar curve with a cutout center, generated in Rust. Imported tips use alpha or inverse luminance with the existing Rust image decoder. Saved presets keep only a bounded grayscale mask and brush settings. Tests generate their own masks and raster fixtures.
+
+## Brush collections and packs
+
+OxyLayer defines its own versioned JSON brush pack format (`.oxybrush`). Version 1 stores a collection name and named OxyLayer brush profiles, including grayscale tips and stroke options. Profiles use a neutral color and tool. The library generates previews locally and stores favorites and membership separately from artwork. Tests generate profiles and masks in Rust.

@@ -483,6 +483,7 @@ impl eframe::App for OxyLayerApp {
         let ctx = ui.ctx().clone();
         let in_window_menu = self.use_in_window_menu();
         if !self.show_shortcuts
+            && !self.brushes.browsing()
             && self.export.is_none()
             && self.new_canvas.is_none()
             && self.layer_rename.is_none()
@@ -791,6 +792,7 @@ impl eframe::App for OxyLayerApp {
         if !ctx.input(|i| i.pointer.primary_down()) {
             self.editing_control = false;
         }
+        self.brush_browser(&ctx);
         self.shortcuts_dialog(&ctx);
         self.canvas_dialog(&ctx);
         self.export_dialog(&ctx);

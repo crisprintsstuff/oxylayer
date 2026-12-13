@@ -2508,6 +2508,8 @@ dependencies = [
  "oxylayer-io",
  "oxylayer-vector",
  "rfd",
+ "serde",
+ "serde_json",
  "tempfile",
  "uuid",
 ]

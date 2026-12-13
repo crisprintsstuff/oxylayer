@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search brush previews, star favorites and organize presets into local collections. Share filtered sets as self-contained `.oxybrush` packs without replacing existing brushes.
+
 - Add Charcoal, Spatter and Blossom brushes. Import image tips or make one from a raster layer, then save it in a local preset.
 - Adjust layer grain, scatter, size variation and rotation on Brush and Eraser. Use pen pressure for grain and scatter and set a minimum brush size.
 - Choose from nine brush presets with stroke previews. Save, update, rename and delete custom brushes locally. Adjust tip roundness, angle and spacing for Brush and Eraser.

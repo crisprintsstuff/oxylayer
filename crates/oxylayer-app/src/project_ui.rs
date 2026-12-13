@@ -185,10 +185,22 @@ impl OxyLayerApp {
     }
 
     pub(super) fn choose_save_path(&mut self, label: &str, extension: &str) -> Option<PathBuf> {
+        self.choose_named_path(label, extension, None)
+    }
+
+    pub(super) fn choose_named_path(
+        &mut self,
+        label: &str,
+        extension: &str,
+        name: Option<&str>,
+    ) -> Option<PathBuf> {
         let path = self
             .file_dialog()
             .add_filter(label, &[extension])
-            .set_file_name(format!("{}.{}", self.project_name(), extension))
+            .set_file_name(format!(
+                "{}.{extension}",
+                name.unwrap_or_else(|| self.project_name())
+            ))
             .save_file()?;
 
         if path.extension().is_some() {

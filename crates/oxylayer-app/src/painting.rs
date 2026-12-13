@@ -188,6 +188,7 @@ impl OxyLayerApp {
             )
         });
         if pan
+            || self.brushes.browsing()
             || self.show_shortcuts
             || self.export.is_some()
             || self.new_canvas.is_some()
@@ -327,6 +328,17 @@ mod tests {
         frame(&ctx, &mut app, vec![]);
         (ctx, app)
     }
+    #[test]
+    fn clicks_in_the_library_do_not_paint_through_to_the_canvas() {
+        let (ctx, mut app) = editor();
+        app.brushes.open_browser();
+        let p = pos2(30., 30.);
+        let before = app.snapshot();
+        frame(&ctx, &mut app, vec![button(p, true), button(p, false)]);
+        assert_eq!(app.snapshot(), before);
+        assert!(!app.history.can_undo());
+    }
+
     #[test]
     fn fast_stroke_keeps_batched_turns_release_and_one_undo() {
         let (ctx, mut app) = editor();

@@ -66,6 +66,11 @@ impl OxyLayerApp {
                             {
                                 self.show_inspector = false;
                             }
+                            if matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser)
+                                && ui.button("Library…").clicked()
+                            {
+                                self.brushes.open_browser();
+                            }
                         });
                     });
 
