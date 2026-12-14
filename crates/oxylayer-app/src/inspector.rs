@@ -126,6 +126,7 @@ impl OxyLayerApp {
             self.crop = Default::default();
         }
         self.cancel_gradient();
+        self.cancel_move();
         if !matches!(
             tool,
             ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Fill | ActiveTool::Gradient
@@ -153,26 +154,34 @@ impl OxyLayerApp {
         }
         // A long render may batch key-down and modifier release into the
         // same frame. Read the modifiers carried by each key event.
-        let keys = ctx.input(|i| {
+        let events = ctx.input(|i| {
             i.events
                 .iter()
-                .filter_map(|event| match event {
-                    egui::Event::Key {
-                        pressed: true,
-                        key,
-                        modifiers,
-                        ..
-                    } => Some((*key, *modifiers)),
-                    _ => None,
+                .filter(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key { pressed: true, .. }
+                            | egui::Event::Copy
+                            | egui::Event::Cut
+                            | egui::Event::PasteImage(_)
+                    )
                 })
+                .cloned()
                 .collect::<Vec<_>>()
         });
-        for (key, mods) in keys {
-            self.editor_key(key, mods);
+        for event in events {
+            match event {
+                egui::Event::Cut => self.run_edit(crate::edit::Command::Cut),
+                egui::Event::Copy => self.run_edit(crate::edit::Command::Copy),
+                egui::Event::PasteImage(image) => self.paste_event(&image),
+                egui::Event::Key { key, modifiers, .. } => self.editor_key(key, modifiers),
+                _ => {}
+            }
         }
     }
 
     fn editor_key(&mut self, key: Key, mods: egui::Modifiers) {
+        use crate::edit::Command;
         use crate::layer_ui::Action;
         let selected = self.document.selected_layer_id;
         if self.active_tool == ActiveTool::Pen {
@@ -213,18 +222,22 @@ impl OxyLayerApp {
                     self.show_layers_panel = true;
                     self.browser.focus = true;
                 }
-                Key::A => {
-                    self.choose_tool(ActiveTool::Select);
-                    self.select_all();
-                }
+                Key::A => self.run_edit(Command::SelectAll),
                 Key::I if mods.shift => self.select.invert(),
                 Key::Z => self.travel_history(mods.shift),
                 Key::Y => self.travel_history(true),
-                Key::J => {
-                    if let Some(id) = selected {
-                        self.layer_action(id, Action::Duplicate);
-                    }
-                }
+                Key::C if !mods.alt => self.run_edit(if mods.shift {
+                    Command::Merged
+                } else {
+                    Command::Copy
+                }),
+                Key::X if mods.command_only() => self.run_edit(Command::Cut),
+                Key::V if !mods.alt => self.run_edit(if mods.shift {
+                    Command::InPlace
+                } else {
+                    Command::Paste
+                }),
+                Key::J => self.run_edit(Command::Duplicate),
                 _ => {}
             }
             return;
@@ -311,6 +324,15 @@ impl OxyLayerApp {
     }
 
     fn arrange_controls(&mut self, ui: &mut egui::Ui) {
+        if self.select.pixels.is_some() {
+            ui.label(
+                "Drag inside the selection to move pixels to a new layer. Esc cancels the drag.",
+            );
+            if ui.button("Deselect").clicked() {
+                self.select.deselect();
+            }
+            ui.separator();
+        }
         ui.horizontal(|ui| {
             if ui.button("Place Image…").clicked() {
                 self.choose_image(false);

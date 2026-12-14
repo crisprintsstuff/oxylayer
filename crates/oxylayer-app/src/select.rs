@@ -393,6 +393,14 @@ impl OxyLayerApp {
         });
         if self.select.pixels.is_some() {
             ui.horizontal(|ui| {
+                if ui.button("Layer via Copy").clicked() {
+                    self.run_edit(crate::edit::Command::Duplicate);
+                }
+                if ui.button("Move pixels").clicked() {
+                    self.choose_tool(ActiveTool::Arrange);
+                }
+            });
+            ui.horizontal(|ui| {
                 if ui.button("Crop to selection").clicked() {
                     self.crop_to_selection();
                 }

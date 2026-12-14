@@ -12,6 +12,7 @@ mod brushes;
 mod colors;
 mod crop;
 mod design;
+mod edit;
 mod enhance;
 mod export;
 mod fill;
@@ -72,6 +73,7 @@ pub struct OxyLayerApp {
     brushes: brushes::Library,
     colors: colors::Colors,
     fill: fill::Settings,
+    edit: edit::Editor,
     retouch: retouch::Retouch,
     effects: Effects,
     enhance: enhance::Enhance,
@@ -159,6 +161,7 @@ impl OxyLayerApp {
             brushes,
             colors,
             fill: Default::default(),
+            edit: Default::default(),
             effects,
             enhance: Default::default(),
             saved_project,
@@ -262,6 +265,7 @@ impl OxyLayerApp {
 
     fn travel_history(&mut self, redo: bool) {
         self.cancel_gradient();
+        self.cancel_move();
         self.painting = None;
         self.design.cancel();
         let mut current = self.snapshot();
@@ -434,7 +438,10 @@ impl OxyLayerApp {
                 layer.adjustments = Default::default();
             }
         }
-        let composite = if self.preview_gradient(&mut view.document) || preview {
+        let composite = if self.preview_move(&mut view.document)
+            || self.preview_gradient(&mut view.document)
+            || preview
+        {
             self.previews.cpu.render(&view, 640)
         } else {
             view.effects.render(&view.document)
@@ -480,6 +487,11 @@ impl eframe::App for OxyLayerApp {
                 match action {
                     native_menu::Action::File(command) => self.run_file_command(command, ctx),
                     native_menu::Action::Recent(path) => self.open_document(&path, ctx),
+                    native_menu::Action::Edit(command) => {
+                        if !ctx.egui_wants_keyboard_input() {
+                            self.run_edit(command);
+                        }
+                    }
                     native_menu::Action::View(command) => self.run_view_command(command),
                     native_menu::Action::Quit => {
                         self.quit_from_menu(ctx);
@@ -499,6 +511,7 @@ impl eframe::App for OxyLayerApp {
             && self.new_canvas.is_none()
             && self.layer_rename.is_none()
             && self.gesture.is_none()
+            && !self.moving_pixels()
         {
             if in_window_menu {
                 self.file_shortcuts(&ctx);
@@ -528,6 +541,7 @@ impl eframe::App for OxyLayerApp {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     if in_window_menu {
                         self.file_menu(ui);
+                        self.edit_menu(ui);
                         self.view_menu(ui);
                     }
 
@@ -666,6 +680,7 @@ impl eframe::App for OxyLayerApp {
 
                 self.paint_canvas(&response, canvas_rect);
                 self.fill_canvas(&response, canvas_rect);
+                let moving = self.move_pixels(&response, canvas_rect);
 
                 // Checkerboard pattern
                 let painter = ui.painter_at(viewport_rect);
@@ -753,12 +768,16 @@ impl eframe::App for OxyLayerApp {
                     StrokeKind::Inside,
                 );
 
-                self.selection_canvas(&response, &painter, canvas_rect);
+                if !self.moving_pixels() {
+                    self.selection_canvas(&response, &painter, canvas_rect);
+                }
                 if self.active_tool == ActiveTool::Crop {
                     self.crop_canvas(&response, &painter, canvas_rect);
                 }
                 self.design_canvas(&response, &painter, canvas_rect);
-                self.arrange_canvas(&response, &painter, canvas_rect);
+                if !moving {
+                    self.arrange_canvas(&response, &painter, canvas_rect);
+                }
                 if self.active_tool == ActiveTool::Retouch {
                     self.retouch_canvas(&response, &painter, canvas_rect);
                 }

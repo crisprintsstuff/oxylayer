@@ -106,3 +106,23 @@ fn inserting_and_deleting_children_updates_only_their_parent() {
     assert!(doc.edit_layers(&[c], Reorder(title)).is_err());
     assert!(doc.layer_tree().is_some());
 }
+
+#[test]
+fn pasting_above_a_clipped_sibling_preserves_the_whole_stack() {
+    let (mut doc, [base, a, b, _]) = layers();
+    doc.edit_layers(&[base, a, b], Group).unwrap();
+    doc.find_layer_mut(a).unwrap().is_clipping_mask = true;
+    doc.find_layer_mut(b).unwrap().is_clipping_mask = true;
+    doc.select_only(Some(a));
+    doc.insert_above_selection(Layer::new_raster("Clipboard", PixelBuffer::new(1, 1)));
+    let pasted = doc.selected_layer_id.unwrap();
+    let tree = doc.layer_tree().unwrap();
+    let parent = doc.state(base).unwrap().parent;
+    assert!(parent.is_some());
+    assert_eq!(doc.state(pasted).unwrap().parent, parent);
+    for sibling in [a, b] {
+        let i = doc.state(sibling).unwrap().clip_base.unwrap();
+        assert_eq!(doc.layers[i].id, base);
+    }
+    assert_eq!(tree.iter().filter(|s| s.selected).count(), 1);
+}

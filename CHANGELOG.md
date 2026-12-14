@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use the Edit menu to cut, copy, copy merged artwork and paste in place. Move selected pixels to a new layer by dragging with Arrange, or use Ctrl/Command+J to copy them at their original resolution.
+- Keep clipping masks attached to their base when inserting an unclipped layer into a clipping stack.
+
 - Fill connected regions, all matching pixels or an entire selection with **Fill (F)**. Adjust tolerance and opacity on images and masks.
 - Drag out linear, radial or angular gradients with **Gradient (G)**. Preview the result, reverse the colors, fade to transparency or blend a layer mask. Hold Shift to snap and press Escape to cancel.
 

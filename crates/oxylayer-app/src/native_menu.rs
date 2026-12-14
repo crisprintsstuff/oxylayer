@@ -1,5 +1,6 @@
 //! macOS system menus. Run editor commands after AppKit finishes menu tracking.
 
+use crate::edit::{Command as EditCommand, COMMANDS as EDIT_COMMANDS};
 use crate::project_ui::{recent_project_label, Command, COMMANDS};
 use crate::view_ui::{ViewCommand, VIEW_COMMANDS};
 use eframe::egui::{self, Key};
@@ -14,6 +15,7 @@ const RECENT_PREFIX: &str = "oxylayer.recent.";
 
 pub(super) enum Action {
     File(Command),
+    Edit(EditCommand),
     Recent(PathBuf),
     View(ViewCommand),
     Quit,
@@ -75,6 +77,20 @@ impl NativeMenu {
             }
         }
 
+        let edit = Submenu::new("Edit", true);
+        // Keep key equivalents in egui so text fields retain native editing.
+        for command in EDIT_COMMANDS {
+            if command.starts_group() {
+                edit.append(&PredefinedMenuItem::separator())?;
+            }
+            edit.append(&MenuItem::with_id(
+                command.label(),
+                command.label(),
+                true,
+                None,
+            ))?;
+        }
+
         let view = Submenu::new("View", true);
         let layers = CheckMenuItem::with_id("Layers", "Layers", true, true, None);
         let inspector = CheckMenuItem::with_id("Inspector", "Inspector", true, true, None);
@@ -103,7 +119,7 @@ impl NativeMenu {
             &PredefinedMenuItem::separator(),
             &PredefinedMenuItem::bring_all_to_front(None),
         ])?;
-        menu.append_items(&[&app, &file, &view, &window])?;
+        menu.append_items(&[&app, &file, &edit, &view, &window])?;
 
         let (sender, events) = mpsc::channel();
         let ctx = ctx.clone();
@@ -112,6 +128,10 @@ impl NativeMenu {
                 Some(Action::Quit)
             } else if let Some(path) = event.id.0.strip_prefix(RECENT_PREFIX) {
                 Some(Action::Recent(PathBuf::from(path)))
+            } else if let Some(command) =
+                EDIT_COMMANDS.into_iter().find(|c| c.label() == event.id.0)
+            {
+                Some(Action::Edit(command))
             } else if let Some(command) = VIEW_COMMANDS
                 .into_iter()
                 .find(|command| command.label() == event.id.0)

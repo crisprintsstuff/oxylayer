@@ -154,26 +154,6 @@ impl OxyLayerApp {
                 self.place_path(&path, false);
             }
         }
-        if ctx.egui_wants_keyboard_input() {
-            return;
-        }
-        if let Some(image) = ctx.input(|i| {
-            i.events.iter().find_map(|event| match event {
-                egui::Event::PasteImage(image) => Some(image.clone()),
-                _ => None,
-            })
-        }) {
-            let bytes = image
-                .pixels
-                .iter()
-                .flat_map(|p| p.to_srgba_unmultiplied())
-                .collect();
-            if let Some(buf) =
-                PixelBuffer::from_raw(image.width() as u32, image.height() as u32, bytes)
-            {
-                self.place_image("Clipboard", buf, false);
-            }
-        }
     }
 
     pub(super) fn place_image(&mut self, name: &str, buffer: PixelBuffer, replace: bool) {
