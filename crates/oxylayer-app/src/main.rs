@@ -14,6 +14,7 @@ mod crop;
 mod design;
 mod enhance;
 mod export;
+mod fill;
 mod inspector;
 mod layer_ui;
 #[cfg(target_os = "macos")]
@@ -44,6 +45,8 @@ pub enum ActiveTool {
     Eyedropper,
     Brush,
     Eraser,
+    Fill,
+    Gradient,
     Retouch,
     Effects,
     ColorGrading,
@@ -68,6 +71,7 @@ pub struct OxyLayerApp {
     brush_settings: BrushSettings,
     brushes: brushes::Library,
     colors: colors::Colors,
+    fill: fill::Settings,
     retouch: retouch::Retouch,
     effects: Effects,
     enhance: enhance::Enhance,
@@ -154,6 +158,7 @@ impl OxyLayerApp {
             brush_settings,
             brushes,
             colors,
+            fill: Default::default(),
             effects,
             enhance: Default::default(),
             saved_project,
@@ -256,6 +261,7 @@ impl OxyLayerApp {
     }
 
     fn travel_history(&mut self, redo: bool) {
+        self.cancel_gradient();
         self.painting = None;
         self.design.cancel();
         let mut current = self.snapshot();
@@ -428,7 +434,7 @@ impl OxyLayerApp {
                 layer.adjustments = Default::default();
             }
         }
-        let composite = if preview {
+        let composite = if self.preview_gradient(&mut view.document) || preview {
             self.previews.cpu.render(&view, 640)
         } else {
             view.effects.render(&view.document)
@@ -659,6 +665,7 @@ impl eframe::App for OxyLayerApp {
                     Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
 
                 self.paint_canvas(&response, canvas_rect);
+                self.fill_canvas(&response, canvas_rect);
 
                 // Checkerboard pattern
                 let painter = ui.painter_at(viewport_rect);
@@ -756,6 +763,7 @@ impl eframe::App for OxyLayerApp {
                     self.retouch_canvas(&response, &painter, canvas_rect);
                 }
                 self.paint_cursor(&response, &painter, canvas_rect);
+                self.gradient_guide(&painter, canvas_rect);
                 viewport_rect
             });
 
@@ -766,7 +774,7 @@ impl eframe::App for OxyLayerApp {
                 total_rect.max.x - TOOL_STRIP_WIDTH - TOOL_STRIP_MARGIN,
                 total_rect.min.y + 16.0,
             ),
-            Vec2::new(TOOL_STRIP_WIDTH, 482.0),
+            Vec2::new(TOOL_STRIP_WIDTH, (total_rect.height() - 32.).min(554.)),
         );
 
         self.paint_exclusions = [Rect::NOTHING, Rect::NOTHING, tool_strip_rect];

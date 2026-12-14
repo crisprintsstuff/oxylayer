@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fill connected regions, all matching pixels or an entire selection with **Fill (F)**. Adjust tolerance and opacity on images and masks.
+- Drag out linear, radial or angular gradients with **Gradient (G)**. Preview the result, reverse the colors, fade to transparency or blend a layer mask. Hold Shift to snap and press Escape to cancel.
+
 - Save named color palettes, reuse recent colors, edit hex values and swap foreground and background with X. Apply swatches to Brush, Pen, text, shapes and gradient stops.
 - Magnify and sample the canvas or a transformed raster layer. Average up to 11×11 pixels, Shift-click for the background color or Alt/Option-click while brushing.
 

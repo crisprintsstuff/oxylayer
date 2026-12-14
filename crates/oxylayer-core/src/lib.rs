@@ -1,5 +1,6 @@
 pub mod blend;
 pub mod document;
+pub mod fill;
 mod groups;
 pub use groups::{LayerInfo, StackEdit};
 pub mod history;
