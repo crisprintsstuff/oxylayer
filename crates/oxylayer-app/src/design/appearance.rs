@@ -278,6 +278,7 @@ impl Editor {
         id: LayerId,
         fill: &mut Rgba8,
         s: &mut Style,
+        colors: &mut crate::colors::Colors,
     ) {
         ui.separator();
         ui.scope(|ui| {
@@ -321,6 +322,14 @@ impl Editor {
             if let Some(g) = &mut s.gradient {
                 self.gradient(ui, id, fill, g);
             }
+            ui.collapsing("Swatches", |ui| {
+                let target = match &mut s.gradient {
+                    Some(g) if self.selected > g.stops.len() => &mut g.end,
+                    Some(g) if self.selected > 0 => &mut g.stops[self.selected - 1].color,
+                    _ => &mut *fill,
+                };
+                colors.palette_ui(ui, target);
+            });
             if let Some(pattern) = &mut s.pattern {
                 ui.horizontal(|ui| {
                     swatch(ui, &mut pattern.alternate);

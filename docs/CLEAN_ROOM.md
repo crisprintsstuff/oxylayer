@@ -87,3 +87,7 @@ Charcoal and Spatter use generated grain and per-mark variation. Blossom uses a 
 ## Brush collections and packs
 
 OxyLayer defines its own versioned JSON brush pack format (`.oxybrush`). Version 1 stores a collection name and named OxyLayer brush profiles, including grayscale tips and stroke options. Profiles use a neutral color and tool. The library generates previews locally and stores favorites and membership separately from artwork. Tests generate profiles and masks in Rust.
+
+## Palettes and sampling
+
+Studio is a set of original sRGB swatches. The magnifier reads OxyLayer's rendered canvas or the selected raster through its inverse layer transform. Neighborhood samples weight each sRGB channel by pixel alpha. Tests generate their own pixels, transforms and input events.

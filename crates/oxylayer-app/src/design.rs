@@ -331,15 +331,23 @@ impl OxyLayerApp {
                 if edited.name == title(&old) {
                     edited.name = title(&t.text);
                 }
-                self.design
-                    .appearance
-                    .controls(ui, layer.id, &mut t.color, &mut t.style);
+                self.design.appearance.controls(
+                    ui,
+                    layer.id,
+                    &mut t.color,
+                    &mut t.style,
+                    &mut self.colors,
+                );
             }
             LayerKind::Shape(s) => {
                 geometry(ui, &mut s.shape);
-                self.design
-                    .appearance
-                    .controls(ui, layer.id, &mut s.color, &mut s.style);
+                self.design.appearance.controls(
+                    ui,
+                    layer.id,
+                    &mut s.color,
+                    &mut s.style,
+                    &mut self.colors,
+                );
             }
             _ => {}
         });

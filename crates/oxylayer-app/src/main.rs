@@ -9,6 +9,7 @@ use std::path::PathBuf;
 mod arrange;
 mod brush_texture;
 mod brushes;
+mod colors;
 mod crop;
 mod design;
 mod enhance;
@@ -66,6 +67,7 @@ pub struct OxyLayerApp {
     rendered: Option<PixelBuffer>,
     brush_settings: BrushSettings,
     brushes: brushes::Library,
+    colors: colors::Colors,
     retouch: retouch::Retouch,
     effects: Effects,
     enhance: enhance::Enhance,
@@ -128,7 +130,8 @@ impl OxyLayerApp {
             .and_then(|storage| eframe::get_value(storage, RECENT_PROJECTS_KEY))
             .unwrap_or_default();
         recent_projects.truncate(RECENT_PROJECTS_LIMIT);
-        let (brushes, brush_settings, stroke_options) = brushes::Library::load(storage);
+        let (brushes, mut brush_settings, stroke_options) = brushes::Library::load(storage);
+        let colors = colors::Colors::load(storage, &mut brush_settings.color);
 
         Self {
             document,
@@ -150,6 +153,7 @@ impl OxyLayerApp {
             rendered: None,
             brush_settings,
             brushes,
+            colors,
             effects,
             enhance: Default::default(),
             saved_project,
@@ -451,6 +455,7 @@ impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.brushes
             .save(storage, &self.brush_settings, self.stroke_options);
+        self.colors.save(storage, self.brush_settings.color);
         eframe::set_value(storage, "panel_widths", &self.panel_widths);
         eframe::set_value(storage, "gpu_arrange", &self.previews.enabled);
         eframe::set_value(storage, "favorite_fonts", &self.favorite_fonts);
@@ -789,6 +794,7 @@ impl eframe::App for OxyLayerApp {
             self.select.editing = None;
         }
         self.inspector(ui, total_rect);
+        self.colors.finish_picker(&ctx);
         if !ctx.input(|i| i.pointer.primary_down()) {
             self.editing_control = false;
         }

@@ -144,6 +144,15 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
+## Colors and palettes (development build)
+
+Open **Brush** (B), **Pen** (P) or **Eyedropper** (I). Click the left color to change the foreground, or enter a hex value such as `#086153` or `#abc` and press Enter. The right color is a second paint color. **X** swaps the two and **D** resets them to black and white. Neither changes the canvas background.
+
+- **Swatches** shows or hides the palette. Choose **••• → New palette**, give it a name and click **+ Add** to save the current color. Each palette holds up to 60 unique sRGB colors. Right-click a swatch to copy its hex value or remove it. The menu also lets you rename or delete a palette and clear the ten most recent colors.
+- The editor remembers palettes, recent colors and the two paint colors locally across documents and launches. A swatch changes RGB and keeps the target's opacity. In Text and Shape, expand **Swatches** under Fill to apply a color to the fill or selected gradient stop.
+- With **Eyedropper**, hover to magnify the pixels. Click or drag and release to sample and return to Brush. Hold **Shift** to set the background color. While brushing on an image, **Alt/Option-click** samples without leaving Brush.
+- **Canvas** samples the rendered image including effects. **Image layer** samples the selected raster at the corresponding position before masks, opacity and effects. Choose a single pixel or average a 3×3, 5×5 or 11×11 area in the source. Transparent pixels contribute no color. An entirely transparent sample keeps the previous color.
+
 ## Brush library (development build)
 
 Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke preview. Try **Round**, **Fine ink**, **Soft airbrush**, **Chisel**, **Highlighter**, **Dotted**, **Charcoal**, **Spatter** or **Blossom**. The preview shows a scaled stroke with simulated pen pressure. Picking a brush keeps your current color and tool.
@@ -282,6 +291,8 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 | Apply / cancel crop | Enter / Esc | Return / Esc |
 | Nudge 1 px / 10 px | Arrows / Shift+arrows | Arrows / Shift+arrows |
 | Spot Repair / Healing Brush / Clone Stamp | J / H / S | J / H / S |
+| Swap / reset paint colors | X / D | X / D |
+| Sample while brushing | Alt-click | Option-click |
 | Brush size | [ and ] | [ and ] |
 | Search layers | Ctrl+F | Command+F |
 | Toggle layer / select range in Layers | Ctrl+click / Shift+click | Command+click / Shift+click |
