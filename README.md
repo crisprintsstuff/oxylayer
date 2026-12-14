@@ -122,6 +122,16 @@ Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. Pres
 - **Expand** moves the edge outward. Enter a negative value to contract it. **Feather** softens the result. **Reset edges** removes both refinements. The dark or red overlay marks protected pixels.
 - The selection stays in canvas coordinates while you paint, erase or clear pixels on the current layer. Deselect to work on the whole layer again. Selections are temporary and never appear in exports.
 
+### Copy and move selected pixels (development build)
+
+Use **Edit** to work with pixels on a single visible image layer. Click its image thumbnail if you were painting a mask. With no pixel selection, Copy and Cut use the full canvas area. Select a smaller area first to keep the clipboard image compact.
+
+- **Copy** sends the selected image to the system clipboard with its own transform, opacity, effects and mask. **Cut** also removes selected pixels from the unlocked source after the clipboard accepts the image. Fully masked pixels stay on the source.
+- **Copy Merged** captures the visible canvas inside the selection, including groups, clipping, text, shapes and canvas effects. Use it to copy a finished composition.
+- **Paste** centers the image on a new layer. **Paste in Place** restores the original canvas coordinates of the last matching image copied in this session, even across tabs. Images from other apps use the usual centered placement and shrink to fit if needed.
+- **Layer via Copy** creates a layer at the original position without using the clipboard. It keeps source resolution, transforms and editable layer effects. With no pixel selection, the same shortcut duplicates the selected layers.
+- To move a cutout, choose **Move pixels** or press **V** for Arrange, then drag inside the selection. **Esc** cancels. Release to put the moved pixels on a new layer. Undo restores the source and removes the new layer in one step.
+
 ### Remove a background
 
 Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press **W**. Set tolerance to 7%, check **Include enclosed background**, and click **Select subject**. Try **Expand** at −1 px and **Feather** at 1 px. The gaps between the feet and perch should be shaded.
@@ -290,7 +300,10 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 | Open | Ctrl+O | Command+O |
 | Close tab | Ctrl+W | Command+W |
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
-| Paste image | Ctrl+V | Command+V |
+| Cut / Copy | Ctrl+X / Ctrl+C | Command+X / Command+C |
+| Copy Merged | Ctrl+Shift+C | Command+Shift+C |
+| Paste / Paste in Place | Ctrl+V / Ctrl+Shift+V | Command+V / Command+Shift+V |
+| Move selected pixels | V, drag inside selection | V, drag inside selection |
 | Arrange / Brush / Eraser / Eyedropper | V / B / E / I | V / B / E / I |
 | Fill / Gradient | F / G | F / G |
 | Snap / cancel gradient drag | Shift / Esc | Shift / Esc |
@@ -310,7 +323,7 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 | Toggle layer / select range in Layers | Ctrl+click / Shift+click | Command+click / Shift+click |
 | Group / ungroup | Ctrl+G / Ctrl+Shift+G | Command+G / Command+Shift+G |
 | Toggle clipping mask | Ctrl+Alt+G | Command+Option+G |
-| Duplicate selection | Ctrl+J | Command+J |
+| Layer via Copy / Duplicate layers | Ctrl+J | Command+J |
 | Rename / delete layer | F2 / Delete | F2 / Delete |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Command+Z / Command+Shift+Z |
 | Save | Ctrl+S | Command+S |

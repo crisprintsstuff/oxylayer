@@ -349,6 +349,7 @@ impl OxyLayerApp {
         self.layer_rename = None;
         self.retouch.reset_source();
         self.cancel_gradient();
+        self.cancel_move();
         self.painting = None;
         self.needs_recomposite = true;
     }

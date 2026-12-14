@@ -116,7 +116,7 @@ impl Document {
         self.state(id).is_some_and(|info| !info.locked)
     }
 
-    /// Insert above the active sibling. Place a new adjustment above the
+    /// Insert above the active sibling. Place an unclipped layer above the
     /// whole clipping chain so it cannot detach overlays from their base.
     /// Locked groups are never modified by pasting or drawing a new object.
     pub fn insert_above_selection(&mut self, layer: Layer) {
@@ -131,7 +131,7 @@ impl Document {
         let Some(tree) = self.layer_tree() else {
             return;
         };
-        if layer.is_adjustment() && !layer.is_clipping_mask {
+        if !layer.is_clipping_mask {
             let base = if self.layers[i].is_clipping_mask {
                 tree[i].clip_base
             } else {

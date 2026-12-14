@@ -66,19 +66,9 @@ impl OxyLayerApp {
         let Some(sel) = &self.select.pixels else {
             return;
         };
-        let mut bounds = Rect::NOTHING;
-        for (y, row) in sel
-            .alpha()
-            .chunks_exact(self.document.width as usize)
-            .enumerate()
-        {
-            if let Some(x) = row.iter().position(|&a| a != 0) {
-                let right = row.iter().rposition(|&a| a != 0).unwrap() + 1;
-                bounds.extend_with(Pos2::new(x as f32, y as f32));
-                bounds.extend_with(Pos2::new(right as f32, y as f32 + 1.));
-            }
-        }
-        if bounds.is_positive() {
+        if let Some([x, y, w, h]) = sel.bounds() {
+            let bounds =
+                Rect::from_min_size(Pos2::new(x as f32, y as f32), Vec2::new(w as f32, h as f32));
             self.choose_tool(ActiveTool::Crop);
             self.crop.area = Some(bounds);
         }

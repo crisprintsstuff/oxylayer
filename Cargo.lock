@@ -2498,6 +2498,7 @@ dependencies = [
 name = "oxylayer-app"
 version = "0.2.0"
 dependencies = [
+ "arboard",
  "eframe",
  "glam",
  "image",
