@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Save named color palettes, reuse recent colors, edit hex values and swap foreground and background with X. Apply swatches to Brush, Pen, text, shapes and gradient stops.
+- Magnify and sample the canvas or a transformed raster layer. Average up to 11×11 pixels, Shift-click for the background color or Alt/Option-click while brushing.
+
 - Search brush previews, star favorites and organize presets into local collections. Share filtered sets as self-contained `.oxybrush` packs without replacing existing brushes.
 
 - Add Charcoal, Spatter and Blossom brushes. Import image tips or make one from a raster layer, then save it in a local preset.

@@ -279,6 +279,8 @@ impl OxyLayerApp {
                                 ("Lasso / Wand", "L / W"),
                                 ("Text / Shape / Pen", "T / U / P"),
                                 ("Brush / Eraser / Eyedropper", "B / E / I"),
+                                ("Swap / Reset colors", "X / D"),
+                                ("Sample while brushing", "Alt/Option-click"),
                                 ("Repair / Heal / Clone", "J / H / S"),
                                 ("Set retouch source", "Alt or Option + click"),
                                 ("Brush size", "[   ]"),
@@ -320,7 +322,7 @@ impl ActiveTool {
             Self::Pen => "Drag for curves  ·  Enter to finish",
             Self::Brush | Self::Eraser => "Use [ and ] to change brush size",
             Self::Retouch => "Repair J  ·  Heal H  ·  Clone S",
-            Self::Eyedropper => "Click to sample the visible color",
+            Self::Eyedropper => "Click to sample · Shift for background",
             Self::Effects | Self::ColorGrading => "Hold to compare in the inspector",
         }
     }

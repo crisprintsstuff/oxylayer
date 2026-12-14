@@ -1,6 +1,5 @@
 use crate::{ActiveTool, OxyLayerApp, TOOL_STRIP_MARGIN, TOOL_STRIP_WIDTH};
 use eframe::egui::{self, Color32, CornerRadius, Key, Pos2, Rect, Stroke, Vec2};
-use oxylayer_core::Rgba8;
 
 impl OxyLayerApp {
     pub(super) fn inspector_rect(&self, total_rect: Rect) -> Rect {
@@ -76,6 +75,10 @@ impl OxyLayerApp {
 
                     ui.add_space(8.0);
 
+                    // Keep the last swatch and the end of a gradient clickable
+                    // when the scroll handle expands on hover.
+                    let bar = &mut ui.spacing_mut().scroll;
+                    bar.floating_allocated_width = bar.bar_width;
                     let scroll = egui::ScrollArea::vertical()
                         .max_height((inspector_panel_height - 64.0).max(24.0));
                     scroll.show(ui, |ui| {
@@ -255,6 +258,8 @@ impl OxyLayerApp {
             Key::B => self.choose_tool(ActiveTool::Brush),
             Key::E => self.choose_tool(ActiveTool::Eraser),
             Key::I => self.choose_tool(ActiveTool::Eyedropper),
+            Key::X => self.swap_colors(),
+            Key::D => self.reset_colors(),
             Key::Delete | Key::Backspace => {
                 if self.active_tool == ActiveTool::Shape
                     && self.edit_anchor(oxylayer_vector::NodeEdit::Delete)
@@ -485,21 +490,15 @@ impl OxyLayerApp {
                 ui.weak("Brush reveals pixels. Eraser hides them.");
             }
         }
-        let b = &mut self.brush_settings;
+        ui.spacing_mut().item_spacing.y = 6.;
         if self.active_tool != ActiveTool::Eraser && self.select.editing.is_none() {
-            ui.horizontal(|ui| {
-                let mut rgb = [b.color.r, b.color.g, b.color.b];
-                if ui.color_edit_button_srgb(&mut rgb).changed() {
-                    b.color = Rgba8::new(rgb[0], rgb[1], rgb[2], 255);
-                }
-                ui.monospace(format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]));
-            });
+            self.paint_colors(ui);
         }
         if self.active_tool == ActiveTool::Eyedropper {
-            ui.weak("Click the canvas to sample a color and return to Brush.");
+            ui.separator();
+            self.sampler_controls(ui);
             return;
         }
-        ui.spacing_mut().item_spacing.y = 6.;
         self.brush_library(ui);
         use crate::brushes::Section;
         ui.horizontal(|ui| {
@@ -609,18 +608,11 @@ impl OxyLayerApp {
         if response.ctx.input(|i| i.key_down(Key::Space)) {
             return;
         }
-        if self.active_tool == ActiveTool::Eyedropper {
-            response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-            if response.clicked() {
-                let p = (pos - canvas.min) / self.zoom;
-                if let Some(c) = self
-                    .rendered
-                    .as_ref()
-                    .and_then(|b| b.get_pixel(p.x as u32, p.y as u32))
-                {
-                    self.brush_settings.color = Rgba8::new(c.r, c.g, c.b, 255);
-                    self.choose_tool(ActiveTool::Brush);
-                }
+        if self.active_tool == ActiveTool::Eyedropper || self.quick_sample(&response.ctx) {
+            if !self.paint_exclusions.iter().any(|r| r.contains(pos))
+                && !egui::Popup::is_any_open(&response.ctx)
+            {
+                self.sample_cursor(response, painter, canvas, pos);
             }
         } else if matches!(
             self.active_tool,

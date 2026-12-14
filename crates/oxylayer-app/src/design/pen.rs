@@ -52,6 +52,7 @@ impl OxyLayerApp {
             self.status_message = "Add more anchors or reduce the path size".into();
             return;
         };
+        self.remember_ink();
         let ink = self.brush_settings.color;
         let style = Style {
             stroke: (!closed).then_some(Outline {
@@ -77,11 +78,8 @@ impl OxyLayerApp {
     }
 
     pub(crate) fn pen_controls(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.strong("Ink");
-            swatch(ui, &mut self.brush_settings.color);
-            ui.label(format!("{} anchors", self.design.pen.anchors.len()));
-        });
+        self.paint_colors(ui);
+        ui.label(format!("{} anchors", self.design.pen.anchors.len()));
         ui.label("Click for a corner. Drag for a curve. Click the first anchor to close and fill.");
         let n = self.design.pen.anchors.len();
         ui.horizontal(|ui| {

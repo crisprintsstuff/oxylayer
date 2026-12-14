@@ -150,6 +150,9 @@ impl OxyLayerApp {
                 } else {
                     "Brush stroke"
                 };
+                if !gesture.mask && !self.brush_settings.is_eraser {
+                    self.remember_ink();
+                }
                 self.history.push_named(&before, label);
                 self.status_message = "Ready".into();
             }
@@ -188,6 +191,7 @@ impl OxyLayerApp {
             )
         });
         if pan
+            || self.quick_sample(ctx)
             || self.brushes.browsing()
             || self.show_shortcuts
             || self.export.is_some()
