@@ -317,6 +317,7 @@ mod tests {
             |ui| {
                 let response = ui.allocate_rect(rect, Sense::click_and_drag());
                 app.paint_canvas(&response, rect);
+                app.fill_canvas(&response, rect);
             },
         )
         .textures_delta
@@ -332,6 +333,58 @@ mod tests {
         frame(&ctx, &mut app, vec![]);
         (ctx, app)
     }
+    #[test]
+    fn gradient_uses_batched_release_and_undoes_in_one_step() {
+        let (ctx, mut app) = editor();
+        app.choose_tool(ActiveTool::Gradient);
+        app.brush_settings.color = Rgba8::BLUE;
+        let before = app.snapshot();
+        let a = pos2(10.5, 20.5);
+        let b = pos2(70.5, 20.5);
+        frame(
+            &ctx,
+            &mut app,
+            vec![
+                Event::PointerMoved(a),
+                button(a, true),
+                Event::PointerMoved(b),
+                button(b, false),
+                Event::PointerMoved(pos2(90., 90.)),
+            ],
+        );
+        let pixels = app.document.composite();
+        assert_eq!(pixels.get_pixel(10, 20), Some(Rgba8::BLUE));
+        assert_eq!(pixels.get_pixel(70, 20), Some(app.colors.background()));
+        app.travel_history(false);
+        assert_eq!(app.snapshot(), before);
+        assert!(!app.history.can_undo());
+        app.travel_history(true);
+        assert_eq!(app.document.composite(), pixels);
+    }
+
+    #[test]
+    fn cancelled_preview_does_not_paint_on_release() {
+        let (ctx, mut app) = editor();
+        app.choose_tool(ActiveTool::Gradient);
+        let before = app.snapshot();
+        let a = pos2(10., 20.);
+        let b = pos2(70., 20.);
+        frame(
+            &ctx,
+            &mut app,
+            vec![Event::PointerMoved(a), button(a, true)],
+        );
+        frame(&ctx, &mut app, vec![Event::PointerMoved(b)]);
+        let mut preview = app.snapshot();
+        assert!(app.preview_gradient(&mut preview.document));
+        assert_ne!(preview, before);
+        assert_eq!(app.snapshot(), before);
+        assert!(app.cancel_gradient());
+        frame(&ctx, &mut app, vec![button(b, false)]);
+        assert_eq!(app.snapshot(), before);
+        assert!(!app.history.can_undo());
+    }
+
     #[test]
     fn clicks_in_the_library_do_not_paint_through_to_the_canvas() {
         let (ctx, mut app) = editor();

@@ -144,6 +144,16 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
+## Fill and Gradient (development build)
+
+Select a visible, unlocked image layer. Click its mask thumbnail to edit coverage instead. Both tools respect selections, including feathered edges, and use **Opacity** to control the strength of the edit.
+
+- **Fill (F)** uses the foreground color. Click a pixel to fill its connected region. Raise **Tolerance** to include more colors, or turn off **Contiguous pixels only** to reach separate areas. Matching uses the selected layer before effects. On masks, choose **Reveal** or **Hide** and click to match coverage. Use **Fill selection**, **Fill whole layer** or **Fill whole mask** to skip color matching.
+- **Gradient (G)** blends the foreground into the background color or into transparency. Drag to preview, hold **Shift** to snap to 45° increments, and release to apply. **Esc** cancels. On masks the gradient runs from visible to hidden. Use **Reverse** to swap the ends.
+- **Linear** follows the drag. **Radial** starts at the center and uses the drag length as its radius. For either, **Extend** holds the end colors, **Repeat** starts over and **Mirror** alternates direction. **Angular** sweeps once around the start point, beginning along the drag direction.
+
+Each change takes one undo step. Gradients are applied to pixels at full resolution on release. To keep editable stops and handles on text or shapes, use the [layer fill controls](#fills-and-layer-styles).
+
 ## Colors and palettes (development build)
 
 Open **Brush** (B), **Pen** (P) or **Eyedropper** (I). Click the left color to change the foreground, or enter a hex value such as `#086153` or `#abc` and press Enter. The right color is a second paint color. **X** swaps the two and **D** resets them to black and white. Neither changes the canvas background.
@@ -282,6 +292,8 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
 | Paste image | Ctrl+V | Command+V |
 | Arrange / Brush / Eraser / Eyedropper | V / B / E / I | V / B / E / I |
+| Fill / Gradient | F / G | F / G |
+| Snap / cancel gradient drag | Shift / Esc | Shift / Esc |
 | Text / Shape / Pen | T / U / P | T / U / P |
 | Finish open path / undo last point / cancel | Enter / Backspace / Esc | Return / Delete / Esc |
 | Rectangle / Lasso / Wand / Crop | M / L / W / C | M / L / W / C |

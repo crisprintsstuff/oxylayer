@@ -44,7 +44,7 @@ pub(super) fn resize(
         .rect_filled(Rect::from_center_size(center, vec2(3., 32.)), 2., color);
 }
 
-const TOOLS: [(ActiveTool, &str); 12] = [
+const TOOLS: [(ActiveTool, &str); 14] = [
     (ActiveTool::Arrange, "Arrange  ·  V"),
     (
         ActiveTool::Select,
@@ -60,6 +60,8 @@ const TOOLS: [(ActiveTool, &str); 12] = [
         ActiveTool::Retouch,
         "Repair  ·  J   Heal  ·  H   Clone  ·  S",
     ),
+    (ActiveTool::Fill, "Fill  ·  F"),
+    (ActiveTool::Gradient, "Gradient  ·  G"),
     (ActiveTool::Eyedropper, "Eyedropper  ·  I"),
     (ActiveTool::Effects, "Effects"),
     (ActiveTool::ColorGrading, "Color Adjustments"),
@@ -162,6 +164,27 @@ fn icon(p: &egui::Painter, tool: ActiveTool, center: Pos2, color: Color32) {
                 p.circle_filled(at(d, -d), 1., color);
             }
         }
+        ActiveTool::Fill => {
+            line(&[(-8., 1.), (-1., -6.), (6., 1.), (-1., 8.), (-8., 1.)]);
+            line(&[(-5., -9.), (0., -4.)]);
+            line(&[(-7., 1.), (5., 1.)]);
+            p.circle_filled(at(7., 6.), 2., color);
+        }
+        ActiveTool::Gradient => {
+            for i in 0..8 {
+                p.rect_filled(
+                    Rect::from_min_size(at(-8. + i as f32 * 2., -6.), vec2(2., 12.)),
+                    0.,
+                    color.gamma_multiply((i + 1) as f32 / 8.),
+                );
+            }
+            p.rect_stroke(
+                Rect::from_min_max(at(-8., -6.), at(8., 6.)),
+                1.,
+                stroke,
+                egui::StrokeKind::Outside,
+            );
+        }
         ActiveTool::Eyedropper => {
             line(&[
                 (-7., 4.),
@@ -202,8 +225,9 @@ fn icon(p: &egui::Painter, tool: ActiveTool, center: Pos2, color: Color32) {
 impl OxyLayerApp {
     pub(super) fn tool_strip(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 3.;
+        let height = ((ui.available_height() - 3. * 8.) / TOOLS.len() as f32 - 3.).clamp(24., 33.);
         for (i, (tool, name)) in TOOLS.into_iter().enumerate() {
-            if matches!(i, 3 | 6 | 10) {
+            if matches!(i, 3 | 6 | 12) {
                 ui.add_space(2.);
                 let (rect, _) = ui.allocate_exact_size(vec2(34., 1.), Sense::hover());
                 ui.painter().hline(
@@ -213,7 +237,7 @@ impl OxyLayerApp {
                 );
                 ui.add_space(2.);
             }
-            let (r, response) = ui.allocate_exact_size(vec2(36., 33.), Sense::click());
+            let (r, response) = ui.allocate_exact_size(vec2(36., height), Sense::click());
             let active = self.active_tool == tool;
             if active || response.hovered() {
                 let fill = if active {
@@ -279,6 +303,7 @@ impl OxyLayerApp {
                                 ("Lasso / Wand", "L / W"),
                                 ("Text / Shape / Pen", "T / U / P"),
                                 ("Brush / Eraser / Eyedropper", "B / E / I"),
+                                ("Fill / Gradient", "F / G"),
                                 ("Swap / Reset colors", "X / D"),
                                 ("Sample while brushing", "Alt/Option-click"),
                                 ("Repair / Heal / Clone", "J / H / S"),
@@ -322,6 +347,8 @@ impl ActiveTool {
             Self::Pen => "Drag for curves  ·  Enter to finish",
             Self::Brush | Self::Eraser => "Use [ and ] to change brush size",
             Self::Retouch => "Repair J  ·  Heal H  ·  Clone S",
+            Self::Fill => "Click a color to fill matching pixels",
+            Self::Gradient => "Drag to apply · Shift to snap · Esc to cancel",
             Self::Eyedropper => "Click to sample · Shift for background",
             Self::Effects | Self::ColorGrading => "Hold to compare in the inspector",
         }

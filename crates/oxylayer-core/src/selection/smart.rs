@@ -95,7 +95,24 @@ impl Selection {
         tolerance: u8,
         contiguous: bool,
     ) -> Option<Self> {
-        let seed = visible(image.get_pixel(x, y)?.to_array());
+        Self::matching(image, [x, y], tolerance, contiguous, false, |_, _| 255)
+    }
+
+    /// Restrict connectivity before flooding so the fill cannot cross
+    /// protected pixels. Mask RGB channels carry no coverage information.
+    pub(crate) fn matching(
+        image: &PixelBuffer,
+        [x, y]: [u32; 2],
+        tolerance: u8,
+        contiguous: bool,
+        mask: bool,
+        coverage: impl Fn(u32, u32) -> u8 + Sync,
+    ) -> Option<Self> {
+        let channels = |p: [u8; 4]| if mask { [0, 0, 0, p[3]] } else { visible(p) };
+        let seed = channels(image.get_pixel(x, y)?.to_array());
+        if coverage(x, y) == 0 {
+            return None;
+        }
         let limit = threshold(tolerance);
         let width = image.width() as usize;
         let mut coverage: Vec<_> = image
@@ -103,7 +120,12 @@ impl Selection {
             .as_chunks::<4>()
             .0
             .par_iter()
-            .map(|&p| strength(distance(seed, visible(p)), limit))
+            .enumerate()
+            .map(|(i, &p)| {
+                let a = coverage((i % width) as u32, (i / width) as u32);
+                let weight = strength(distance(seed, channels(p)), limit);
+                ((a as u16 * weight as u16 + 127) / 255) as u8
+            })
             .collect();
         if contiguous {
             coverage = connected(coverage, width, [y as usize * width + x as usize]);

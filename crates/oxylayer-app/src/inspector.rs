@@ -43,6 +43,8 @@ impl OxyLayerApp {
                             ActiveTool::Retouch => "Retouch",
                             ActiveTool::Brush => "Brush",
                             ActiveTool::Eraser => "Eraser",
+                            ActiveTool::Fill => "Fill",
+                            ActiveTool::Gradient => "Gradient",
                             ActiveTool::Eyedropper => "Eyedropper",
                             ActiveTool::Effects => "Effects",
                             ActiveTool::ColorGrading => "Color Adjustments",
@@ -91,9 +93,11 @@ impl OxyLayerApp {
                             ActiveTool::Text | ActiveTool::Shape => self.design_controls(ui),
                             ActiveTool::Pen => self.pen_controls(ui),
                             ActiveTool::Retouch => self.retouch_controls(ui),
-                            ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Eyedropper => {
-                                self.paint_controls(ui)
-                            }
+                            ActiveTool::Brush
+                            | ActiveTool::Eraser
+                            | ActiveTool::Eyedropper
+                            | ActiveTool::Fill
+                            | ActiveTool::Gradient => self.paint_controls(ui),
                             ActiveTool::Effects | ActiveTool::ColorGrading => {
                                 self.effects_controls(ui)
                             }
@@ -121,7 +125,11 @@ impl OxyLayerApp {
         if tool != ActiveTool::Crop {
             self.crop = Default::default();
         }
-        if !matches!(tool, ActiveTool::Brush | ActiveTool::Eraser) {
+        self.cancel_gradient();
+        if !matches!(
+            tool,
+            ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Fill | ActiveTool::Gradient
+        ) {
             self.select.editing = None;
         }
         self.design.cancel();
@@ -225,6 +233,7 @@ impl OxyLayerApp {
             return;
         }
         match key {
+            Key::Escape if self.cancel_gradient() => {}
             Key::Escape if self.active_tool == ActiveTool::Crop => {
                 self.choose_tool(ActiveTool::Arrange)
             }
@@ -256,6 +265,8 @@ impl OxyLayerApp {
             Key::H => self.choose_retouch(crate::retouch::Mode::Heal),
             Key::S => self.choose_retouch(crate::retouch::Mode::Clone),
             Key::B => self.choose_tool(ActiveTool::Brush),
+            Key::F => self.choose_tool(ActiveTool::Fill),
+            Key::G => self.choose_tool(ActiveTool::Gradient),
             Key::E => self.choose_tool(ActiveTool::Eraser),
             Key::I => self.choose_tool(ActiveTool::Eyedropper),
             Key::X => self.swap_colors(),
@@ -486,7 +497,9 @@ impl OxyLayerApp {
                     "Mask",
                 );
             });
-            if self.select.editing.is_some() {
+            if self.select.editing.is_some()
+                && matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser)
+            {
                 ui.weak("Brush reveals pixels. Eraser hides them.");
             }
         }
@@ -497,6 +510,10 @@ impl OxyLayerApp {
         if self.active_tool == ActiveTool::Eyedropper {
             ui.separator();
             self.sampler_controls(ui);
+            return;
+        }
+        if matches!(self.active_tool, ActiveTool::Fill | ActiveTool::Gradient) {
+            self.fill_controls(ui);
             return;
         }
         self.brush_library(ui);

@@ -150,7 +150,10 @@ impl OxyLayerApp {
             Action::EditMask => {
                 self.document.select_only(Some(id));
                 self.select.editing = Some(id);
-                self.choose_tool(crate::ActiveTool::Brush);
+                self.choose_tool(match self.active_tool {
+                    tool @ (crate::ActiveTool::Fill | crate::ActiveTool::Gradient) => tool,
+                    _ => crate::ActiveTool::Brush,
+                });
             }
             Action::Visibility => self.toggle_layer_visibility(id),
             Action::Rename => {

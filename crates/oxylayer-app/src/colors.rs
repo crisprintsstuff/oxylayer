@@ -115,6 +115,11 @@ impl Default for Colors {
 }
 
 impl Colors {
+    pub(super) fn background(&self) -> Rgba8 {
+        let [r, g, b] = self.background;
+        Rgba8::rgb(r, g, b)
+    }
+
     pub(super) fn load(storage: Option<&dyn Storage>, foreground: &mut Rgba8) -> Self {
         let Some((fg, mut colors)) =
             storage.and_then(|s| eframe::get_value::<(Rgba8, Self)>(s, "paint_colors"))
