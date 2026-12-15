@@ -35,6 +35,7 @@ impl OxyLayerApp {
                     ui.horizontal(|ui| {
                         let title = match self.active_tool {
                             ActiveTool::Arrange => "Arrange",
+                            ActiveTool::Select if self.select.painting_selection() => "Quick Mask",
                             ActiveTool::Select => "Select & Refine",
                             ActiveTool::Crop => "Crop",
                             ActiveTool::Text => "Text",
@@ -115,6 +116,7 @@ impl OxyLayerApp {
         }
     }
     pub(super) fn choose_tool(&mut self, tool: ActiveTool) {
+        self.finish_quick(true);
         // Pixel and design tools edit a single explicit layer.
         if !matches!(
             tool,
@@ -173,7 +175,14 @@ impl OxyLayerApp {
             match event {
                 egui::Event::Cut => self.run_edit(crate::edit::Command::Cut),
                 egui::Event::Copy => self.run_edit(crate::edit::Command::Copy),
-                egui::Event::PasteImage(image) => self.paste_event(&image),
+                egui::Event::PasteImage(image) if !self.select.painting_selection() => {
+                    self.paste_event(&image)
+                }
+                egui::Event::Key {
+                    key: Key::Q,
+                    repeat: true,
+                    ..
+                } => {}
                 egui::Event::Key { key, modifiers, .. } => self.editor_key(key, modifiers),
                 _ => {}
             }
@@ -183,6 +192,10 @@ impl OxyLayerApp {
     fn editor_key(&mut self, key: Key, mods: egui::Modifiers) {
         use crate::edit::Command;
         use crate::layer_ui::Action;
+        if self.select.painting_selection() {
+            self.quick_key(key, mods);
+            return;
+        }
         let selected = self.document.selected_layer_id;
         if self.active_tool == ActiveTool::Pen {
             match key {
@@ -257,6 +270,7 @@ impl OxyLayerApp {
             }
             Key::Enter if self.active_tool == ActiveTool::Crop => self.apply_crop(),
             Key::F1 => self.show_shortcuts = true,
+            Key::Q => self.start_quick(true),
             Key::W => {
                 self.select.shape = crate::select::Shape::Wand;
                 self.choose_tool(ActiveTool::Select);

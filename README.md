@@ -119,8 +119,15 @@ To put waves inside a sun, group the waves and place that group immediately abov
 Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. Press **W** for the **Wand**, then click a color on the visible canvas. **Contiguous pixels only** follows connected neighbors. Turn it off to find matching colors anywhere. Adjust **Tolerance** to retune the latest wand pick.
 
 - Use **Replace**, **Add**, **Subtract** or **Intersect** to combine picks and outlines. Hold Shift to add, Alt (Option on Mac) to subtract, or both to intersect.
-- **Expand** moves the edge outward. Enter a negative value to contract it. **Feather** softens the result. **Reset edges** removes both refinements. The dark or red overlay marks protected pixels.
+- **Smooth** removes small islands and fills pinholes. **Expand** moves the edge outward or contracts it with a negative value. **Border** keeps a band inside the edge. Try it with **Select all** to make a frame. **Feather** softens the result. **Reset edges** restores the selection before these refinements.
 - The selection stays in canvas coordinates while you paint, erase or clear pixels on the current layer. Deselect to work on the whole layer again. Selections are temporary and never appear in exports.
+
+### Paint a selection (development build)
+
+1. Start with a selection or paint one from scratch. To follow existing artwork, choose **Load layer transparency** in Select & Refine or right-click a layer name and choose **Load transparency**. This uses the layer or group in isolation, including its mask, opacity, effects and placement. It works on locked or hidden layers.
+2. Press **Q** for a red overlay or click **Selection Brush** for a dark overlay. Both mark protected pixels. Switch to **Black & white** to see selected pixels in white and partial coverage in gray.
+3. Press **B** to add or **E** to subtract. **X** switches modes. Hold Alt (Option on Mac) when starting a stroke to reverse it temporarily. Use **[** and **]** to resize the brush. **Hardness** controls the edge. Overlay opacity only changes the preview.
+4. Undo and Redo operate on the temporary selection while Quick Mask is open. Escape cancels an active stroke or discards the session. Press **Q** or **Enter** to apply and return to your previous tool. Switching tools also applies the selection. An edited selection becomes the starting point for further refinements. Clearing it and applying removes the selection restriction.
 
 ### Copy and move selected pixels (development build)
 
@@ -310,6 +317,9 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 | Text / Shape / Pen | T / U / P | T / U / P |
 | Finish open path / undo last point / cancel | Enter / Backspace / Esc | Return / Delete / Esc |
 | Rectangle / Lasso / Wand / Crop | M / L / W / C | M / L / W / C |
+| Open / apply Quick Mask | Q | Q |
+| Add / subtract in Quick Mask | B / E | B / E |
+| Apply / cancel Quick Mask | Enter / Esc | Return / Esc |
 | Select all / Deselect | Ctrl+A / Ctrl+D | Command+A / Command+D |
 | Invert selection | Ctrl+Shift+I | Command+Shift+I |
 | Clear selected pixels | Delete | Delete |

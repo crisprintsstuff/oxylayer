@@ -63,11 +63,10 @@ impl SelectState {
 
     pub(super) fn refine(&mut self) {
         self.overlay = None;
-        self.pixels = self.base.clone();
-        if let Some(selection) = &mut self.pixels {
-            selection.shift_edge(self.smart.shift);
-            selection.feather(self.feather);
-        }
+        self.pixels = self.base.clone().map(|mut selection| {
+            self.refine_edges(&mut selection);
+            selection
+        });
     }
 
     pub(super) fn pick(&mut self, source: &PixelBuffer, point: Vec2, mode: Combine) {
@@ -131,6 +130,7 @@ impl OxyLayerApp {
             self.status_message = "Subject selected. Refine the edges or create a mask.".into();
             return Ok(());
         }
+        subject.smooth(self.select.smooth);
         subject.shift_edge(self.select.smart.shift);
         subject.feather(self.select.feather);
         let mask = subject
@@ -213,13 +213,28 @@ impl OxyLayerApp {
                 }
             }
         });
-        ui.weak(if enabled {
-            "Best on even backdrops. Uses the image border."
-        } else {
-            "Select a visible image layer for automatic cutouts."
-        });
+        if let Some(id) = self.document.selected_layer_id {
+            let enabled = self
+                .document
+                .selected_layer()
+                .is_some_and(|l| !l.is_adjustment());
+            let load = ui.add_enabled(enabled, egui::Button::new("Load layer transparency"));
+            if load
+                .on_hover_text("Select this layer or group, including its mask and opacity")
+                .clicked()
+            {
+                self.load_transparency(id);
+            }
+        }
         ui.separator();
         ui.strong("Refine edges");
+        let smooth = ui
+            .add(
+                egui::Slider::new(&mut self.select.smooth, 0..=32)
+                    .suffix(" px")
+                    .text("Smooth"),
+            )
+            .on_hover_text("Round corners and remove small islands and holes");
         let shift = ui
             .add(
                 egui::Slider::new(&mut self.select.smart.shift, -32..=32)
@@ -227,12 +242,24 @@ impl OxyLayerApp {
                     .text("Expand"),
             )
             .on_hover_text("Negative values contract the selection");
+        let border = ui
+            .add(
+                egui::Slider::new(&mut self.select.border, 0..=64)
+                    .suffix(" px")
+                    .text("Border"),
+            )
+            .on_hover_text(
+                "Keep this many pixels inside the perimeter. Zero keeps the entire selection.",
+            );
         let feather = ui.add(
             egui::Slider::new(&mut self.select.feather, 0..=100)
                 .suffix(" px")
                 .text("Feather"),
         );
-        if shift.changed() || feather.changed() {
+        if [shift, feather, smooth, border]
+            .iter()
+            .any(|r| r.drag_stopped() || (r.changed() && !r.dragged()))
+        {
             self.select.refine();
         }
         ui.horizontal(|ui| {
@@ -243,8 +270,7 @@ impl OxyLayerApp {
                 self.select.overlay = None;
             }
             if ui.button("Reset edges").clicked() {
-                self.select.smart.shift = 0;
-                self.select.feather = 0;
+                self.select.reset_edges();
                 self.select.refine();
             }
         });

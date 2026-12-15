@@ -48,7 +48,7 @@ const TOOLS: [(ActiveTool, &str); 14] = [
     (ActiveTool::Arrange, "Arrange  ·  V"),
     (
         ActiveTool::Select,
-        "Select  ·  M   Lasso  ·  L   Wand  ·  W",
+        "Select  ·  M   Lasso  ·  L   Wand  ·  W   Quick Mask  ·  Q",
     ),
     (ActiveTool::Crop, "Crop  ·  C"),
     (ActiveTool::Text, "Text  ·  T"),
@@ -301,6 +301,9 @@ impl OxyLayerApp {
                             for (action, keys) in [
                                 ("Arrange / Select / Crop", "V / M / C"),
                                 ("Lasso / Wand", "L / W"),
+                                ("Open / apply Quick Mask", "Q"),
+                                ("Add / subtract in Quick Mask", "B / E"),
+                                ("Reverse brush for one stroke", "Alt/Option + drag"),
                                 ("Text / Shape / Pen", "T / U / P"),
                                 ("Brush / Eraser / Eyedropper", "B / E / I"),
                                 ("Fill / Gradient", "F / G"),
