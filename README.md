@@ -96,7 +96,7 @@ Open [Tide.eps](crates/oxylayer-io/tests/fixtures/Tide.eps), select **Path 6** i
 | ![Two birds sharing one transform frame with the Ocean group collapsed](docs/images/groups.png) | ![A search for group with all three results selected](docs/images/layer-search.png) |
 
 - **Select multiple layers** with Ctrl-click (Command-click on macOS). Shift-click a row for a range at the same level. In Arrange, Shift-click artwork to toggle the outermost group or an ungrouped layer. Double-click to reach the object inside. Drag a selected member to move the selection.
-- **Search** by name or type, including `group`, `image`, `text`, `shape` and `path`. Matches include members of collapsed groups. **Select results** is available when all matches share a parent. Search and disclosure settings stay with the tab.
+- **Search** by name or type, including `group`, `image`, `fill`, `gradient`, `pattern`, `text`, `shape` and `path`. Matches include members of collapsed groups. **Select results** is available when all matches share a parent. Search and disclosure settings stay with the tab.
 - **Group** collects selected siblings at the position of the topmost selection, preserving their relative order. Grouping nonadjacent layers can change which artwork overlaps. **Ungroup** keeps the current placement. Groups can nest up to 32 levels.
 - **Reorganize** by dragging a name within its level. Drop in the center of a group name to move inside. Right-click a member for **Move out of group**. Duplicating a group creates independent copies of its members. Deleting a group removes its contents in one undo step.
 - **Transform** the selection with the square handles, round rotation handle, arrow keys or Arrange inspector. Shared transforms include hidden members. A locked member blocks the transform. Hiding or locking a group preserves individual visibility and lock settings.
@@ -161,6 +161,18 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
+## Editable fill layers (development build)
+
+Choose **Layers → + Fill** to add a canvas-sized layer above the current selection. Choose **Solid color**, **Gradient**, **Pattern** or **Pattern from image…**. An active pixel selection becomes an editable mask, including soft edges. Click the fill thumbnail to edit the paint or the mask thumbnail to paint coverage. Press **V** to move, rotate or scale the layer and its mask together.
+
+- **Solid color** starts with the foreground color. Click its color well or open **Swatches** to change it.
+- **Gradient** starts with the foreground and background colors. Choose Linear, Radial or Angular. Try a preset, click the bar to add stops, then drag the handles or stops directly on the canvas. **Fit to layer** resets the placement.
+- **Pattern** repeats stripes, dots or checks with adjustable colors, spacing and angle.
+- **Pattern from image…** embeds a PNG, JPEG, WebP, TIFF or BMP up to 32 MiB and 4096 px per side. Change scale, angle and X/Y offsets or replace the image. The original file is no longer needed.
+- **Pattern from selection** uses the selection as the tile itself. It repeats the visible artwork inside the selection bounds across the canvas. Transparent areas and feathering carry through. Tiles can be up to 4096 px per side.
+
+Fill layers support canvases up to 100 megapixels and 32,768 px per side. Save an **.oxy** copy to keep the fill editable. Older builds cannot open projects containing fill layers. Use PNG, JPEG or WebP for a flattened copy. SVG supports plain solid fills and linear or radial gradients subject to the [SVG export limits](#import-and-export-svg).
+
 ## Fill and Gradient (development build)
 
 Select a visible, unlocked image layer. Click its mask thumbnail to edit coverage instead. Both tools respect selections, including feathered edges, and use **Opacity** to control the strength of the edit.
@@ -169,7 +181,7 @@ Select a visible, unlocked image layer. Click its mask thumbnail to edit coverag
 - **Gradient (G)** blends the foreground into the background color or into transparency. Drag to preview, hold **Shift** to snap to 45° increments, and release to apply. **Esc** cancels. On masks the gradient runs from visible to hidden. Use **Reverse** to swap the ends.
 - **Linear** follows the drag. **Radial** starts at the center and uses the drag length as its radius. For either, **Extend** holds the end colors, **Repeat** starts over and **Mirror** alternates direction. **Angular** sweeps once around the start point, beginning along the drag direction.
 
-Each change takes one undo step. Gradients are applied to pixels at full resolution on release. To keep editable stops and handles on text or shapes, use the [layer fill controls](#fills-and-layer-styles).
+Each change takes one undo step. Gradients are applied to pixels at full resolution on release. For a separate editable layer, use [Layers → + Fill](#editable-fill-layers-development-build). To keep editable stops and handles on text or shapes, use the [layer fill controls](#fills-and-layer-styles).
 
 ## Colors and palettes (development build)
 

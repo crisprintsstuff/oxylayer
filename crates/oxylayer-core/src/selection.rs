@@ -91,8 +91,7 @@ impl Selection {
         let (w, h, matrix) = if layer.is_group() || layer.is_adjustment() {
             (self.width as u32, self.height as u32, Affine2::IDENTITY)
         } else {
-            let source = layer.as_raster()?;
-            let (w, h) = (source.width(), source.height());
+            let (w, h) = layer.pixel_dimensions()?;
             (w, h, layer.transform.to_affine2(w as f32, h as f32))
         };
         let mut mask = PixelBuffer::new(w, h);

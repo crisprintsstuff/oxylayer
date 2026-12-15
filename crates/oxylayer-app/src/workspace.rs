@@ -164,7 +164,7 @@ fn icon(p: &egui::Painter, tool: ActiveTool, center: Pos2, color: Color32) {
                 p.circle_filled(at(d, -d), 1., color);
             }
         }
-        ActiveTool::Fill => {
+        ActiveTool::Fill | ActiveTool::FillLayer => {
             line(&[(-8., 1.), (-1., -6.), (6., 1.), (-1., 8.), (-8., 1.)]);
             line(&[(-5., -9.), (0., -4.)]);
             line(&[(-7., 1.), (5., 1.)]);
@@ -355,6 +355,7 @@ impl ActiveTool {
             Self::Pen => "Drag for curves  ·  Enter to finish",
             Self::Brush | Self::Eraser => "Use [ and ] to change brush size",
             Self::Retouch => "Repair J  ·  Heal H  ·  Clone S",
+            Self::FillLayer => "Edit the fill or press V to arrange the layer",
             Self::Fill => "Click a color to fill matching pixels",
             Self::Gradient => "Drag to apply · Shift to snap · Esc to cancel",
             Self::Eyedropper => "Click to sample · Shift for background",

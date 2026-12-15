@@ -459,6 +459,36 @@ fn is_extension(path: &Path, expected: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
+/// Bound both brush tips and pattern tiles before decoding the image.
+pub(super) fn read_bounded_image(path: &Path, max_side: u32) -> Result<image::RgbaImage, String> {
+    use image::{ImageFormat, ImageReader};
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    if file.metadata().map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
+        return Err("Use a file of 32 MiB or smaller.".into());
+    }
+    let mut reader = ImageReader::new(std::io::BufReader::new(file))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    if !matches!(
+        reader.format(),
+        Some(
+            ImageFormat::Png
+                | ImageFormat::Jpeg
+                | ImageFormat::WebP
+                | ImageFormat::Bmp
+                | ImageFormat::Tiff
+        )
+    ) {
+        return Err("Choose a PNG, JPEG, WebP, BMP or TIFF image.".into());
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(max_side);
+    limits.max_image_height = Some(max_side);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    Ok(reader.decode().map_err(|e| e.to_string())?.into_rgba8())
+}
+
 pub(super) fn renderable(document: &Document, max_size: usize) -> bool {
     let width = document.width as usize;
     let height = document.height as usize;

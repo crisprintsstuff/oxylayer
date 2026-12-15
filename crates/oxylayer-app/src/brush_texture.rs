@@ -2,7 +2,7 @@
 //! are needed when reopening a preset.
 use crate::OxyLayerApp;
 use eframe::egui;
-use image::{GrayImage, ImageFormat, ImageReader};
+use image::GrayImage;
 use oxylayer_brush::TipMask;
 use std::{path::Path, sync::Arc};
 
@@ -10,31 +10,7 @@ const MAX_SOURCE: u32 = 4096;
 type Imported = Result<Arc<TipMask>, String>;
 
 fn file_tip(path: &Path) -> Imported {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    if file.metadata().map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
-        return Err("Use a file of 32 MiB or smaller.".into());
-    }
-    let mut reader = ImageReader::new(std::io::BufReader::new(file))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())?;
-    if !matches!(
-        reader.format(),
-        Some(
-            ImageFormat::Png
-                | ImageFormat::Jpeg
-                | ImageFormat::WebP
-                | ImageFormat::Bmp
-                | ImageFormat::Tiff
-        )
-    ) {
-        return Err("Choose a PNG, JPEG, WebP, BMP or TIFF image.".into());
-    }
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_SOURCE);
-    limits.max_image_height = Some(MAX_SOURCE);
-    limits.max_alloc = Some(128 * 1024 * 1024);
-    reader.limits(limits);
-    let pixels = reader.decode().map_err(|e| e.to_string())?.into_rgba8();
+    let pixels = crate::project_ui::read_bounded_image(path, MAX_SOURCE)?;
     make_tip(pixels.width(), pixels.height(), pixels.as_raw())
 }
 

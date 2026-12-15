@@ -45,6 +45,7 @@ impl OxyLayerApp {
                             ActiveTool::Brush => "Brush",
                             ActiveTool::Eraser => "Eraser",
                             ActiveTool::Fill => "Fill",
+                            ActiveTool::FillLayer => "Fill Layer",
                             ActiveTool::Gradient => "Gradient",
                             ActiveTool::Eyedropper => "Eyedropper",
                             ActiveTool::Effects => "Effects",
@@ -92,6 +93,7 @@ impl OxyLayerApp {
                             ActiveTool::Select => self.selection_controls(ui),
                             ActiveTool::Crop => self.crop_controls(ui),
                             ActiveTool::Text | ActiveTool::Shape => self.design_controls(ui),
+                            ActiveTool::FillLayer => self.fill_layer_controls(ui),
                             ActiveTool::Pen => self.pen_controls(ui),
                             ActiveTool::Retouch => self.retouch_controls(ui),
                             ActiveTool::Brush
@@ -487,10 +489,10 @@ impl OxyLayerApp {
         } else if let Some(tool) = crate::design::editor(layer) {
             let id = layer.id;
             if ui
-                .button(if tool == ActiveTool::Text {
-                    "Edit text"
-                } else {
-                    "Edit shape"
+                .button(match tool {
+                    ActiveTool::Text => "Edit text",
+                    ActiveTool::FillLayer => "Edit fill",
+                    _ => "Edit shape",
                 })
                 .clicked()
             {
@@ -521,7 +523,7 @@ impl OxyLayerApp {
                 if self
                     .document
                     .selected_layer()
-                    .is_some_and(|l| l.is_group() || l.is_adjustment())
+                    .is_some_and(|l| l.is_group() || l.is_adjustment() || l.is_fill())
                 {
                     self.select.editing = self.document.selected_layer_id;
                 } else {

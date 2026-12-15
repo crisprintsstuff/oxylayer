@@ -123,6 +123,8 @@ fn write_layers(
                     "Hide photos or export only selected vector layers",
                 ));
             }
+            LayerKind::Fill(f) if f.tile.is_some() => return Err(APPEARANCE),
+            LayerKind::Fill(f) => (f.color, &f.style),
             LayerKind::Shape(s) => (s.color, &s.style),
             LayerKind::Text(t) => (t.color, &t.style),
         };
