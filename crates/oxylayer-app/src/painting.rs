@@ -79,11 +79,16 @@ impl OxyLayerApp {
         let Some(size) = layer.transform_size() else {
             return;
         };
-        let forward = layer.transform.to_affine2(size.x, size.y);
+        let forward = if gesture.mask {
+            layer.mask_matrix().unwrap()
+        } else {
+            layer.transform.to_affine2(size.x, size.y)
+        };
         if let Action::Point(world, force) = action {
-            let Some(inverse) = layer.transform.to_inverse_affine2(size.x, size.y) else {
+            if forward.matrix2.determinant().abs() < 1e-12 {
                 return;
-            };
+            }
+            let inverse = forward.inverse();
             let local = inverse.transform_point2(world);
             action = if local.is_finite() && local.min_element() >= 0. && local.cmplt(size).all() {
                 Action::Point(local, force)

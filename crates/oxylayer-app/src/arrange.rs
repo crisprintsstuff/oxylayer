@@ -58,8 +58,8 @@ fn base_covers(doc: &Document, tree: &[oxylayer_core::LayerInfo], i: usize, poin
 }
 
 fn covers(layer: &oxylayer_core::Layer, point: Vec2, select_text: bool) -> bool {
-    if layer.is_group() && layer.mask.is_none() {
-        return true;
+    if layer.is_group() {
+        return layer.mask_covers(point);
     }
     let Some(size) = layer.transform_size() else {
         return false;
@@ -75,7 +75,7 @@ fn covers(layer: &oxylayer_core::Layer, point: Vec2, select_text: bool) -> bool 
         b.get_pixel(local.x as u32, local.y as u32)
             .is_some_and(|p| p.a > 0)
     };
-    if !layer.mask.as_ref().is_none_or(opaque) {
+    if !layer.mask_covers(point) {
         return false;
     }
     if let Some(buffer) = layer.as_raster() {
@@ -83,9 +83,6 @@ fn covers(layer: &oxylayer_core::Layer, point: Vec2, select_text: bool) -> bool 
     }
     // Text whitespace is selectable, but holes in a text clipping base
     // must not expose the overlay.
-    if layer.is_group() {
-        return true;
-    }
     if let oxylayer_core::LayerKind::Text(text) = &layer.kind {
         if select_text {
             if text.baseline.is_none() {

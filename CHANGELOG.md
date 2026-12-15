@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Adjust mask density and feather without changing painted coverage. Move a mask independently, unlink it from the artwork or copy it to another layer. Apply a mask to image transparency with Undo support.
+- Shift-click a mask thumbnail to disable or enable it. Alt/Option-click to inspect and paint the mask in grayscale. Right-click for mask settings.
+
 - Add editable solid, gradient and pattern layers from **Layers → + Fill**. Drag gradient handles and stops on the canvas. Start from a selection to create a layer mask.
 - Repeat an imported image or selected artwork as a pattern with adjustable scale, angle and placement. Projects embed the tile. Older builds cannot open projects containing fill layers.
 

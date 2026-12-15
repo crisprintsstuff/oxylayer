@@ -1,4 +1,5 @@
 //! Transient selection gestures and undoable edits to raster pixels and masks.
+mod mask;
 mod quick;
 mod smart;
 use crate::{ActiveTool, OxyLayerApp};
@@ -21,6 +22,8 @@ pub(super) struct SelectState {
     pub shape: Shape,
     pub pixels: Option<Selection>,
     pub editing: Option<LayerId>,
+    pub mask_view: Option<LayerId>,
+    mask_drag: Option<mask::Drag>,
     outline: Vec<Vec2>,
     drag: Vec<Vec2>,
     feather: u32,
@@ -298,7 +301,12 @@ impl OxyLayerApp {
             return;
         };
         let size = layer.transform_size().unwrap();
-        let matrix = layer.transform.to_affine2(size.x, size.y);
+        let matrix = if self.select.editing == Some(layer.id) {
+            layer.mask_matrix()
+        } else {
+            None
+        }
+        .unwrap_or_else(|| layer.transform.to_affine2(size.x, size.y));
         let before = self.snapshot();
         let layer = self.document.selected_layer_mut().unwrap();
         self.thumbnails.remove(&layer.id);
@@ -351,7 +359,11 @@ impl OxyLayerApp {
             layer.transform = Default::default();
         }
         layer.mask = new_mask;
-        self.select.editing = None;
+        if !matches!(action, MaskAction::Invert) {
+            layer.mask_settings = Default::default();
+            self.select.mask_view = None;
+            self.select.editing = None;
+        }
         if matches!(action, MaskAction::Create) {
             self.select.deselect();
         }
@@ -390,6 +402,9 @@ impl OxyLayerApp {
                 self.change_mask(MaskAction::Create);
             }
             if has_mask {
+                if self.active_tool != ActiveTool::Mask && ui.button("Mask settings…").clicked() {
+                    self.open_mask(id);
+                }
                 ui.horizontal(|ui| {
                     if ui.button("Paint mask").clicked() {
                         self.select.editing = Some(id);

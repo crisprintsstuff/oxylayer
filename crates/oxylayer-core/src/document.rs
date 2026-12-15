@@ -132,6 +132,9 @@ impl Document {
         let origin = glam::Vec2::new(x as f32, y as f32);
         for layer in &mut self.layers {
             layer.transform.translation -= origin;
+            if layer.mask_settings.unlinked {
+                layer.mask_settings.placement.translation -= origin;
+            }
         }
         self.width = width;
         self.height = height;
@@ -168,6 +171,14 @@ impl Document {
     }
 
     fn paint_leaf(&self, output: &mut PixelBuffer, layer: &Layer) {
+        let mut prepared;
+        let layer = if layer.mask_settings.is_default() {
+            layer
+        } else {
+            prepared = layer.clone();
+            prepared.mask = layer.local_mask();
+            &prepared
+        };
         if let Some(buf) = layer.as_raster() {
             if layer.has_active_effects() {
                 let mut rendered = buf.clone();
@@ -394,7 +405,7 @@ impl Composite<'_> {
             } else if layer.is_group()
                 && layer.opacity == 1.
                 && layer.blend_mode == crate::BlendMode::Normal
-                && layer.mask.is_none()
+                && !layer.masking()
                 && !layer.has_active_effects()
                 && !self.has_local_adjustment(i)
             {
@@ -439,10 +450,7 @@ impl Composite<'_> {
         layer.apply_effects(&mut filtered, self.scale);
         // The adjustment changes color only. Even filters that spread alpha
         // must not fill transparent pixels or thicken soft edges.
-        if layer.mask.is_none()
-            && layer.opacity == 1.
-            && layer.blend_mode == crate::BlendMode::Normal
-        {
+        if !layer.masking() && layer.opacity == 1. && layer.blend_mode == crate::BlendMode::Normal {
             output
                 .as_raw_mut()
                 .par_chunks_exact_mut(4)
@@ -460,9 +468,7 @@ impl Composite<'_> {
             .as_raw_mut()
             .par_chunks_exact_mut(4)
             .for_each(|p| p[3] = 255);
-        if let Some(mask) = &layer.mask {
-            apply_canvas_mask(&mut filtered, layer.transform, mask);
-        }
+        layer.apply_canvas_mask(&mut filtered);
         let mut overlay = layer.clone();
         overlay.is_clipping_mask = true;
         self.merge(output, &overlay, &filtered);
@@ -474,9 +480,7 @@ impl Composite<'_> {
         if layer.is_group() {
             self.siblings(&mut source, self.tree[i].first, i);
             layer.apply_effects(&mut source, self.scale);
-            if let Some(mask) = &layer.mask {
-                apply_canvas_mask(&mut source, layer.transform, mask);
-            }
+            layer.apply_canvas_mask(&mut source);
         } else {
             let mut base = layer.clone();
             base.opacity = 1.;
@@ -493,49 +497,4 @@ impl Composite<'_> {
         placed.mask = None;
         self.doc.composite_raster_layer(output, &placed, source);
     }
-}
-
-fn apply_canvas_mask(source: &mut PixelBuffer, transform: crate::Transform2D, mask: &PixelBuffer) {
-    let (w, h) = (mask.width() as f32, mask.height() as f32);
-    if transform == crate::Transform2D::default()
-        && source.width() == mask.width()
-        && source.height() == mask.height()
-    {
-        source
-            .as_raw_mut()
-            .par_chunks_exact_mut(4)
-            .zip(mask.as_raw().par_chunks_exact(4))
-            .for_each(|(px, m)| {
-                px[3] = ((px[3] as u16 * m[3] as u16 + 127) / 255) as u8;
-            });
-        return;
-    }
-    let inverse = transform.to_inverse_affine2(w, h);
-    let stride = source.width() as usize * 4;
-    if stride == 0 {
-        return;
-    }
-    source
-        .as_raw_mut()
-        .par_chunks_exact_mut(stride)
-        .enumerate()
-        .for_each(|(y, row)| {
-            for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                if px[3] == 0 {
-                    continue;
-                }
-                let coverage = inverse.map_or(0., |inv| {
-                    let p = inv.transform_point2(glam::vec2(x as f32 + 0.5, y as f32 + 0.5));
-                    if p.min_element() < 0. || p.x >= w || p.y >= h {
-                        return 0.;
-                    }
-                    mask.sample_bilinear(
-                        ((p.x - 0.5) / (w - 1.).max(1.)).clamp(0., 1.),
-                        ((p.y - 0.5) / (h - 1.).max(1.)).clamp(0., 1.),
-                    )
-                    .a
-                });
-                px[3] = (px[3] as f32 * coverage).round() as u8;
-            }
-        });
 }

@@ -46,6 +46,7 @@ impl OxyLayerApp {
                             ActiveTool::Eraser => "Eraser",
                             ActiveTool::Fill => "Fill",
                             ActiveTool::FillLayer => "Fill Layer",
+                            ActiveTool::Mask => "Layer Mask",
                             ActiveTool::Gradient => "Gradient",
                             ActiveTool::Eyedropper => "Eyedropper",
                             ActiveTool::Effects => "Effects",
@@ -94,6 +95,7 @@ impl OxyLayerApp {
                             ActiveTool::Crop => self.crop_controls(ui),
                             ActiveTool::Text | ActiveTool::Shape => self.design_controls(ui),
                             ActiveTool::FillLayer => self.fill_layer_controls(ui),
+                            ActiveTool::Mask => self.mask_inspector(ui),
                             ActiveTool::Pen => self.pen_controls(ui),
                             ActiveTool::Retouch => self.retouch_controls(ui),
                             ActiveTool::Brush
@@ -119,6 +121,7 @@ impl OxyLayerApp {
     }
     pub(super) fn choose_tool(&mut self, tool: ActiveTool) {
         self.finish_quick(true);
+        self.cancel_mask_drag();
         // Pixel and design tools edit a single explicit layer.
         if !matches!(
             tool,
@@ -133,9 +136,16 @@ impl OxyLayerApp {
         self.cancel_move();
         if !matches!(
             tool,
-            ActiveTool::Brush | ActiveTool::Eraser | ActiveTool::Fill | ActiveTool::Gradient
+            ActiveTool::Mask
+                | ActiveTool::Brush
+                | ActiveTool::Eraser
+                | ActiveTool::Fill
+                | ActiveTool::Gradient
         ) {
             self.select.editing = None;
+            if self.select.mask_view.take().is_some() {
+                self.needs_recomposite = true;
+            }
         }
         self.design.cancel();
         self.select.cancel_drag();
@@ -261,7 +271,15 @@ impl OxyLayerApp {
             return;
         }
         match key {
+            Key::Escape if self.cancel_mask_drag() => {}
             Key::Escape if self.cancel_gradient() => {}
+            Key::Escape if self.select.mask_view.take().is_some() => {
+                self.needs_recomposite = true;
+                self.status_message = "Showing artwork".into();
+            }
+            Key::Escape if self.active_tool == ActiveTool::Mask => {
+                self.choose_tool(ActiveTool::Arrange)
+            }
             Key::Escape if self.active_tool == ActiveTool::Crop => {
                 self.choose_tool(ActiveTool::Arrange)
             }
@@ -325,7 +343,7 @@ impl OxyLayerApp {
             Key::CloseBracket => {
                 self.brush_settings.size = (self.brush_settings.size + 2.).min(512.)
             }
-            _ if self.active_tool == ActiveTool::Arrange => {
+            _ if matches!(self.active_tool, ActiveTool::Arrange | ActiveTool::Mask) => {
                 let direction = match key {
                     Key::ArrowLeft => -glam::Vec2::X,
                     Key::ArrowRight => glam::Vec2::X,
@@ -333,7 +351,12 @@ impl OxyLayerApp {
                     Key::ArrowUp => -glam::Vec2::Y,
                     _ => return,
                 };
-                self.nudge(direction * if mods.shift { 10. } else { 1. });
+                let delta = direction * if mods.shift { 10. } else { 1. };
+                if self.active_tool == ActiveTool::Mask {
+                    self.nudge_mask(delta);
+                } else {
+                    self.nudge(delta);
+                }
             }
             _ => {}
         }
@@ -535,6 +558,14 @@ impl OxyLayerApp {
                     "Mask",
                 );
             });
+            if let Some(id) = self.select.editing {
+                ui.horizontal(|ui| {
+                    if ui.button("Mask settings…").clicked() {
+                        self.open_mask(id);
+                    }
+                    self.mask_view_button(ui, id);
+                });
+            }
             if self.select.editing.is_some()
                 && matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser)
             {
@@ -684,9 +715,14 @@ impl OxyLayerApp {
             } else {
                 texture.axes(self.stroke_options.tip, diameter)
             };
+            let matrix = if !retouch && self.select.editing == Some(l.id) {
+                l.mask_matrix()
+            } else {
+                None
+            }
+            .unwrap_or_else(|| l.transform.to_affine2(1., 1.));
             let project = |offset: glam::Vec2| {
-                let v = offset * l.transform.scale * self.zoom;
-                let d = glam::Vec2::from_angle(l.transform.rotation).rotate(v);
+                let d = matrix.transform_vector2(offset) * self.zoom;
                 pos + egui::vec2(d.x, d.y)
             };
             let points = if !retouch && texture.mask.is_some() {

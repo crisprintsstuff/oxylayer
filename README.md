@@ -157,9 +157,21 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 | --- | --- |
 | ![An elliptical selection with a soft boundary](docs/images/selection.png) | ![The masked landscape and its editable mask thumbnail](docs/images/mask.png) |
 
-- **Mask from selection** keeps selected pixels visible and hides the rest. **Add white mask** starts with everything visible. Click the grayscale thumbnail to edit a mask. Brush reveals, Eraser hides, and the image thumbnail returns to editing pixels. Invert or remove the mask in the inspector. Masks move with their layers and are saved in the project.
+- **Mask from selection** keeps selected pixels visible and hides the rest. **Add white mask** starts with everything visible. Click the grayscale thumbnail to edit a mask. Brush reveals, Eraser hides, and the image thumbnail returns to editing pixels. Invert or remove the mask in the inspector. By default, masks move with their layers. Save the project to keep the mask editable.
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
+
+### Layer mask settings (development build)
+
+Right-click a mask thumbnail and choose **Mask settings…**. These controls work on images, fill layers, groups and adjustments.
+
+- **Shift-click** the thumbnail to disable or re-enable a mask. A red slash marks a disabled mask. **Alt/Option-click** to inspect the mask in grayscale. White reveals and black hides. Press **Esc** to return to the artwork.
+- Lower **Density** to reveal more of the hidden area, or raise **Feather** to soften edges. Neither control changes the painted mask. **Reset mask settings** restores full density, sharp edges, alignment and linking.
+- In the mask inspector, drag on the canvas, enter X and Y or nudge with the arrow keys. Hold Shift to nudge by 10 pixels. Turn off **Link to layer** to keep the mask fixed on the canvas while moving or transforming the artwork. A blue dot marks an unlinked mask. Relinking preserves the current position.
+- **Duplicate to** copies a mask and its settings. **Move to** also removes the original. Choose an unlocked image, fill, group or adjustment without a mask. Linked masks fit the destination grid. Unlinked masks keep their canvas placement.
+- **Apply mask** writes the current coverage into the image’s transparency and removes the mask. Undo restores it. This command requires an unlocked raster image, an enabled mask with nonzero density and no active layer effects.
+
+Older projects open with their existing masks enabled and linked at full density with no added feather. Earlier builds may ignore or discard the new settings. Save a separate **.oxy** copy when working across versions.
 
 ## Editable fill layers (development build)
 
