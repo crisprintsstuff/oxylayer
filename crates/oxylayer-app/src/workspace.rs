@@ -316,6 +316,7 @@ impl OxyLayerApp {
                                 ("Straight brush or eraser line", "Shift-click"),
                                 ("Brush size", "[   ]"),
                                 ("Image size / Canvas size", "Mod + Alt + I / C"),
+                                ("Rulers / Grid / Guides", "Mod + R / ' / ;"),
                                 ("Pan / Zoom at pointer", "Space + drag / Scroll"),
                                 ("Rotate view", "R + drag"),
                                 ("Snap rotation to 15°", "R + Shift + drag"),

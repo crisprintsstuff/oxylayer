@@ -232,6 +232,8 @@ impl ProjectFile {
         let valid_buffer =
             |buf: &PixelBuffer| pixel_bytes(buf.width(), buf.height()) == Some(buf.as_raw().len());
         if doc.layer_tree().is_none()
+            || doc.guides.len() > oxylayer_core::Guide::LIMIT
+            || doc.guides.iter().any(|g| !g.position.is_finite())
             || pixel_bytes(doc.width, doc.height).is_none()
             || project.effects.stack.iter().any(|e| !e.valid())
             || project

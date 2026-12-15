@@ -4,6 +4,8 @@
 
 - Resize the full layered image in pixels or percent. Lock proportions, choose bilinear or nearest-neighbor sampling and set print resolution. PNG and JPEG exports carry the document DPI.
 - Change canvas bounds with a nine-point anchor and preview. Keep pixels outside the canvas and undo a resize in one step.
+- Drag guides from pixel rulers or enter exact positions in **View → Grid and Guides…**. Guides follow the artwork through resizing and cropping, support Undo and save with each project.
+- Set grid spacing and subdivisions. Snap moving layers to visible grid lines and guides in Arrange, or hold Alt/Option to move freely.
 
 ## 0.3.0
 

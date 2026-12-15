@@ -54,6 +54,9 @@ impl Document {
     }
 
     pub(super) fn reframe(&mut self, width: u32, height: u32, offset: Vec2) {
+        for guide in &mut self.guides {
+            guide.position += offset[guide.axis()];
+        }
         for layer in &mut self.layers {
             layer.transform.translation += offset;
             if layer.mask_settings.unlinked {
@@ -101,6 +104,9 @@ impl Document {
                     }
                 }
                 placements.push((t, mask));
+            }
+            for guide in &mut self.guides {
+                guide.position *= ratio[guide.axis()];
             }
             for (layer, (t, mask)) in self.layers.iter_mut().zip(placements) {
                 layer.transform = t;

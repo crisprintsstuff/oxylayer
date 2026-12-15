@@ -5,6 +5,22 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// A layout reference in canvas pixels. Off-canvas guides survive a crop.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Guide {
+    pub vertical: bool,
+    pub position: f32,
+}
+
+impl Guide {
+    pub const LIMIT: usize = 1024;
+
+    /// Vertical guides constrain X and horizontal guides constrain Y.
+    pub fn axis(self) -> usize {
+        usize::from(!self.vertical)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Document {
     pub id: Uuid,
@@ -12,6 +28,8 @@ pub struct Document {
     pub width: u32,
     pub height: u32,
     pub dpi: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<Guide>,
     #[serde(default, skip_serializing_if = "crate::Sampling::is_default")]
     pub sampling: crate::Sampling,
     pub background_color: Option<Rgba8>,
@@ -30,6 +48,7 @@ impl Document {
             width,
             height,
             dpi: 72.0,
+            guides: Vec::new(),
             sampling: Default::default(),
             background_color: None,
             layers: Vec::new(),

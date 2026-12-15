@@ -18,6 +18,7 @@ mod export;
 mod fill;
 mod inspector;
 mod layer_ui;
+mod layout;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod organization;
@@ -68,6 +69,7 @@ pub struct OxyLayerApp {
     gesture: Option<arrange::Gesture>,
     editing_control: bool,
     snapping: bool,
+    layout: layout::Layout,
     new_canvas: Option<placement::CanvasSettings>,
     sizing: Option<sizing::Settings>,
     export: Option<export::Export>,
@@ -161,6 +163,7 @@ impl OxyLayerApp {
             gesture: None,
             editing_control: false,
             snapping: true,
+            layout: layout::Layout::load(storage),
             new_canvas: None,
             sizing: None,
             export: None,
@@ -228,6 +231,7 @@ impl OxyLayerApp {
                 self.show_layers_panel,
                 self.show_inspector,
                 self.previews.enabled,
+                self.layout.options,
             );
         }
     }
@@ -326,6 +330,7 @@ impl OxyLayerApp {
             || self.document.height != saved.height
             || self.document.dpi != saved.dpi
             || self.document.sampling != saved.sampling
+            || self.document.guides != saved.guides
             || self.document.layers != saved.layers;
         self.needs_recomposite = true;
     }
@@ -503,6 +508,7 @@ impl OxyLayerApp {
 
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.layout.save(storage);
         self.brushes
             .save(storage, &self.brush_settings, self.stroke_options);
         self.colors.save(storage, self.brush_settings.color);
@@ -521,7 +527,9 @@ impl eframe::App for OxyLayerApp {
                 .as_ref()
                 .and_then(native_menu::NativeMenu::next_action)
             {
-                if self.sizing.is_some() && !matches!(action, native_menu::Action::Quit) {
+                if (self.sizing.is_some() || self.layout.busy())
+                    && !matches!(action, native_menu::Action::Quit)
+                {
                     continue;
                 }
                 match action {
@@ -552,6 +560,7 @@ impl eframe::App for OxyLayerApp {
             && self.export.is_none()
             && self.new_canvas.is_none()
             && self.sizing.is_none()
+            && !self.layout.busy()
             && self.layer_rename.is_none()
             && self.gesture.is_none()
             && !self.moving_pixels()
@@ -679,11 +688,13 @@ impl eframe::App for OxyLayerApp {
         let central_panel_response = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(Color32::from_rgb(12, 12, 14)))
             .show(ui, |ui| {
-                let (viewport_rect, response) =
+                let (full, response) =
                     ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
 
+                let viewport_rect = self.layout.viewport(full);
                 self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
-                let navigating = self.sizing.is_some() || self.navigate(&response, viewport_rect);
+                let navigating = self.sizing.is_some()
+                    || (!self.layout.busy() && self.navigate(&response, viewport_rect));
                 self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
                 let doc_w = self.document.width as f32;
                 let doc_h = self.document.height as f32;
@@ -695,6 +706,7 @@ impl eframe::App for OxyLayerApp {
                     Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
 
                 let view = self.projection(canvas_rect);
+                let navigating = navigating || self.layout_input(&response, viewport_rect, view);
                 if !navigating {
                     self.move_mask_canvas(&response, canvas_rect);
                     self.paint_canvas(&response, canvas_rect);
@@ -766,6 +778,7 @@ impl eframe::App for OxyLayerApp {
                         ctx.set_cursor_icon(egui::CursorIcon::Grab);
                     }
                 }
+                self.draw_layout(ui, &response, viewport_rect, view);
                 viewport_rect
             });
 
@@ -816,6 +829,7 @@ impl eframe::App for OxyLayerApp {
         self.shortcuts_dialog(&ctx);
         self.canvas_dialog(&ctx);
         self.size_dialog(&ctx);
+        self.layout_dialog(&ctx);
         self.export_dialog(&ctx);
         self.recovery_tick(&ctx);
         if self.needs_recomposite {

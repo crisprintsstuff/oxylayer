@@ -30,6 +30,7 @@ pub(super) struct NativeMenu {
     layers: CheckMenuItem,
     inspector: CheckMenuItem,
     gpu: CheckMenuItem,
+    overlays: [CheckMenuItem; 3],
 }
 
 impl NativeMenu {
@@ -102,8 +103,23 @@ impl NativeMenu {
         let inspector = CheckMenuItem::with_id("Inspector", "Inspector", true, true, None);
         let label = ViewCommand::GpuPreview.label();
         let gpu = CheckMenuItem::with_id(label, label, true, false, None);
+        let overlay = |command: ViewCommand| {
+            let label = command.label();
+            CheckMenuItem::with_id(label, label, true, false, None)
+        };
+        let overlays = [
+            overlay(ViewCommand::Rulers),
+            overlay(ViewCommand::Grid),
+            overlay(ViewCommand::Guides),
+        ];
         for command in VIEW_COMMANDS {
             match command {
+                ViewCommand::Rulers => {
+                    view.append(&PredefinedMenuItem::separator())?;
+                    view.append(&overlays[0])?;
+                }
+                ViewCommand::Grid => view.append(&overlays[1])?,
+                ViewCommand::Guides => view.append(&overlays[2])?,
                 ViewCommand::Layers => {
                     view.append(&PredefinedMenuItem::separator())?;
                     view.append(&layers)?;
@@ -168,10 +184,27 @@ impl NativeMenu {
             layers,
             inspector,
             gpu,
+            overlays,
         })
     }
 
-    pub(super) fn sync(&mut self, paths: &[PathBuf], layers: bool, inspector: bool, gpu: bool) {
+    pub(super) fn sync(
+        &mut self,
+        paths: &[PathBuf],
+        layers: bool,
+        inspector: bool,
+        gpu: bool,
+        options: crate::layout::Options,
+    ) {
+        for (item, visible) in
+            self.overlays
+                .iter()
+                .zip([options.rulers, options.grid, options.guides])
+        {
+            if item.is_checked() != visible {
+                item.set_checked(visible);
+            }
+        }
         if self.gpu.is_checked() != gpu {
             self.gpu.set_checked(gpu);
         }
