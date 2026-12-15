@@ -125,7 +125,13 @@ pub(super) fn bounds(t: Transform2D, size: Vec2) -> [Vec2; 3] {
     [min, (min + max) * 0.5, max]
 }
 
-fn snap(doc: &Document, t: &mut Transform2D, size: Vec2, threshold: f32) {
+fn snap(
+    doc: &Document,
+    t: &mut Transform2D,
+    size: Vec2,
+    threshold: f32,
+    targets: crate::layout::Targets,
+) {
     let edges = bounds(*t, size);
     let canvas = canvas_size(doc);
     let mut best = Vec2::splat(threshold);
@@ -142,6 +148,25 @@ fn snap(doc: &Document, t: &mut Transform2D, size: Vec2, threshold: f32) {
         if state.visible && !state.included {
             if let Some(s) = l.size() {
                 compare(bounds(l.transform, s));
+            }
+        }
+    }
+    // Resolve all candidate displacements together, independently on each axis.
+    let mut test = |axis: usize, edge: f32, target: f32| {
+        let delta = target - edge;
+        if (0.0..=canvas[axis]).contains(&target) && delta.abs() < best[axis].abs() {
+            best[axis] = delta;
+        }
+    };
+    for edge in edges {
+        if targets.guides {
+            for &guide in &doc.guides {
+                test(guide.axis(), edge[guide.axis()], guide.position);
+            }
+        }
+        if let Some(step) = targets.grid {
+            for axis in 0..2 {
+                test(axis, edge[axis], (edge[axis] / step).round() * step);
             }
         }
     }
@@ -264,15 +289,19 @@ pub(super) struct Gesture {
 }
 
 impl Gesture {
-    fn transform(&self, p: Vec2, snap_distance: Option<f32>) -> Transform2D {
+    fn transform(
+        &self,
+        p: Vec2,
+        snap_distance: Option<(f32, crate::layout::Targets)>,
+    ) -> Transform2D {
         let doc = &self.before.document;
         let (mut t, size) = self.initial;
         let matrix = t.to_affine2(size.x, size.y);
         match self.mode {
             Mode::Move => {
                 t.translation += p - self.start;
-                if let Some(threshold) = snap_distance {
-                    snap(doc, &mut t, size, threshold);
+                if let Some((threshold, targets)) = snap_distance {
+                    snap(doc, &mut t, size, threshold, targets);
                 }
             }
             Mode::Rotate => {
@@ -340,7 +369,8 @@ impl OxyLayerApp {
             }
         }
         let mut mode = None;
-        let snap_distance = (self.snapping && !alt).then_some(5. / zoom);
+        let snap_distance =
+            (self.snapping && !alt).then(|| (5. / zoom, self.layout.options.targets(zoom)));
         let mut motion = self
             .gesture
             .as_ref()
@@ -508,9 +538,42 @@ mod tests {
         gesture.mode = Mode::Move;
         let end = gesture.start + Vec2::new(4., 10.);
         assert_eq!(
-            gesture.transform(end, Some(5.)).translation,
+            gesture
+                .transform(end, Some((5., Default::default())))
+                .translation,
             Vec2::new(0., 10.)
         );
         assert_eq!(gesture.transform(end, None).translation, Vec2::new(4., 10.));
+    }
+
+    #[test]
+    fn visible_layout_lines_compete_per_axis_with_canvas_snapping() {
+        use crate::layout::Options;
+        let mut doc = Document::empty("Layout", 400, 300);
+        doc.guides = vec![
+            oxylayer_core::Guide {
+                vertical: true,
+                position: 41.,
+            },
+            oxylayer_core::Guide {
+                vertical: false,
+                position: 99.,
+            },
+        ];
+        let mut options = Options::default();
+        let snapped = |options: Options| {
+            let mut t = Transform2D::new(40., 102.);
+            snap(&doc, &mut t, Vec2::splat(8.), 5., options.targets(1.));
+            t.translation
+        };
+        assert_eq!(snapped(options), Vec2::new(41., 99.));
+        options.locked = true;
+        assert_eq!(snapped(options), Vec2::new(41., 99.));
+        options.grid = true;
+        assert_eq!(snapped(options), Vec2::new(41., 100.));
+        options.guides = false;
+        assert_eq!(snapped(options), Vec2::new(42., 100.));
+        options.grid = false;
+        assert_eq!(snapped(options), Vec2::new(40., 102.));
     }
 }

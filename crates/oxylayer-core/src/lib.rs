@@ -11,7 +11,7 @@ pub use sizing::{valid_dimensions, Anchor, Sampling};
 pub mod transform;
 
 pub use blend::BlendMode;
-pub use document::Document;
+pub use document::{Document, Guide};
 pub use history::HistoryManager;
 pub use layer::{Layer, LayerId, LayerKind, ShapeData, TextData};
 pub use oxylayer_pixels::{buffer, color, PixelBuffer, Rgba32F, Rgba8};

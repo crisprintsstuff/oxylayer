@@ -26,7 +26,7 @@ fn editor() -> (Context, OxyLayerApp) {
 
 fn view(app: &OxyLayerApp) -> Projection {
     app.projection(Rect::from_center_size(
-        viewport().center() + app.pan,
+        app.layout.viewport(viewport()).center() + app.pan,
         vec2(96., 64.) * app.zoom,
     ))
 }
@@ -39,13 +39,20 @@ fn frame(ctx: &Context, app: &mut OxyLayerApp, events: Vec<Event>) {
             ..Default::default()
         },
         |ui| {
-            app.editor_shortcuts(ctx);
+            if !app.layout.busy() {
+                app.editor_shortcuts(ctx);
+            }
             let response = ui.allocate_rect(viewport(), Sense::click_and_drag());
-            app.apply_canvas_view(viewport(), 1.);
-            if app.navigate(&response, viewport()) {
+            let area = app.layout.viewport(viewport());
+            app.apply_canvas_view(area, 1.);
+            if !app.layout.busy() && app.navigate(&response, area) {
                 return;
             }
-            let canvas = view(app).rect;
+            let projection = view(app);
+            if app.layout_input(&response, area, projection) {
+                return;
+            }
+            let canvas = projection.rect;
             app.move_mask_canvas(&response, canvas);
             app.paint_canvas(&response, canvas);
             app.fill_canvas(&response, canvas);
@@ -361,4 +368,145 @@ fn quick_mask_paints_at_the_rotated_cursor() {
     assert_eq!(s.sample(glam::vec2(11.5, 10.5)), 255);
     assert_eq!(s.sample(glam::vec2(80., 52.)), 0);
     assert!(!app.history.can_undo());
+}
+
+#[test]
+fn ruler_drags_capture_brush_input_and_respect_rotation() {
+    use oxylayer_core::Guide;
+    let (ctx, mut app) = editor();
+    let old = app.snapshot();
+    app.run_view_command(ViewCommand::Rulers);
+    app.run_view_command(ViewCommand::Guides);
+    assert!(!app.has_unsaved_changes());
+    let p = view(&app).screen(glam::vec2(16., 25.));
+    drag(&ctx, &mut app, egui::pos2(p.x, 10.), p);
+    assert_eq!(
+        app.document.guides,
+        vec![Guide {
+            vertical: false,
+            position: 25.
+        }]
+    );
+    assert!(app.layout.options.guides);
+    app.navigation.angle = 90.;
+    let p = view(&app).screen(glam::vec2(20., 25.));
+    let start = egui::pos2(p.x, 10.);
+    frame(
+        &ctx,
+        &mut app,
+        vec![
+            Event::PointerMoved(start),
+            button(start, true),
+            Event::PointerMoved(p),
+            button(p, false),
+        ],
+    );
+    assert_eq!(
+        app.document.guides[1],
+        Guide {
+            vertical: true,
+            position: 20.
+        }
+    );
+    assert_eq!(app.document.layers, old.document.layers);
+    assert_eq!(app.history.position(), 2);
+    app.travel_history(false);
+    app.travel_history(false);
+    assert_eq!(app.snapshot(), old);
+    assert!(!app.has_unsaved_changes());
+    app.travel_history(true);
+    assert!(app.has_unsaved_changes());
+    assert_eq!(app.navigation.angle, 90.);
+}
+
+#[test]
+fn arrange_moves_cancels_and_removes_guides_without_transforming_layers() {
+    let (ctx, mut app) = editor();
+    app.run_view_command(ViewCommand::Rulers);
+    app.choose_tool(ActiveTool::Arrange);
+    app.navigation.angle = -31.;
+    let v = view(&app);
+    let a = v.screen(glam::vec2(18., 21.));
+    let b = v.screen(glam::vec2(48., 21.));
+    let ruler = egui::pos2(12., a.y);
+    drag(&ctx, &mut app, ruler, a);
+    let before = app.snapshot();
+    assert_eq!(app.document.guides[0].position, 18.);
+    frame(
+        &ctx,
+        &mut app,
+        vec![Event::PointerMoved(a), button(a, true)],
+    );
+    frame(
+        &ctx,
+        &mut app,
+        vec![Event::PointerMoved(b), key(Key::Escape, true)],
+    );
+    frame(
+        &ctx,
+        &mut app,
+        vec![key(Key::Escape, false), button(b, false)],
+    );
+    assert_eq!(app.snapshot(), before);
+    assert_eq!(app.history.position(), 1);
+    drag(&ctx, &mut app, a, b);
+    assert_eq!(app.document.guides[0].position, 48.);
+    assert_eq!(app.document.layers, before.document.layers);
+    drag(&ctx, &mut app, b, ruler);
+    assert!(app.document.guides.is_empty());
+    assert_eq!(app.history.position(), 3);
+    app.travel_history(false);
+    assert_eq!(app.document.guides[0].position, 48.);
+}
+
+#[test]
+fn locked_rulers_cannot_paint_and_brush_strokes_can_cross_guides() {
+    let (ctx, mut app) = editor();
+    app.run_view_command(ViewCommand::Rulers);
+    app.layout.options.locked = true;
+    let p = view(&app).screen(glam::vec2(24., 16.));
+    let a = egui::pos2(10., p.y);
+    drag(&ctx, &mut app, a, p);
+    assert!(!app.history.can_undo());
+    app.layout.options.locked = false;
+    drag(&ctx, &mut app, a, p);
+    drag(&ctx, &mut app, p, p + vec2(15., 0.));
+    assert_eq!(app.document.guides[0].position, 24.);
+    assert_eq!(
+        app.document.composite().get_pixel(25, 16),
+        Some(Rgba8::BLUE)
+    );
+    assert_eq!(app.history.position(), 2);
+}
+
+#[test]
+fn layout_shortcuts_toggle_once_and_overlays_stay_out_of_exports() {
+    let (ctx, mut app) = editor();
+    for k in [Key::R, Key::Quote, Key::Semicolon] {
+        let event = |pressed| Event::Key {
+            key: k,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        frame(&ctx, &mut app, vec![event(true), event(true), event(false)]);
+    }
+    let options = app.layout.options;
+    assert!(options.rulers && options.grid && !options.guides);
+    assert!(!app.has_unsaved_changes());
+    let p = view(&app).screen(glam::vec2(24., 16.));
+    drag(&ctx, &mut app, p, p + vec2(28., 0.));
+    let artwork = app.document.composite();
+    drag(&ctx, &mut app, egui::pos2(10., p.y), p);
+    assert_eq!(app.document.guides[0].position, 25.);
+    assert!(app.layout.options.guides);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.png");
+    app.export_image(&Default::default(), &path);
+    assert_eq!(oxylayer_io::ImageCodec::load_image(&path).unwrap(), artwork);
+    app.open_tab(Project::from_image("New", PixelBuffer::new(96, 64)), None);
+    assert!(app.document.guides.is_empty());
+    assert!(app.layout.options.grid);
+    assert!(!app.has_unsaved_changes());
 }

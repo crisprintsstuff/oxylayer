@@ -353,6 +353,16 @@ Scroll to zoom around the pointer. Pan with **Space** and a drag or scroll, or d
 
 Each open tab keeps its own view. Navigation leaves undo history, saved projects and exported images unchanged.
 
+### Rulers, grid and guides (development build)
+
+Turn on **View → Rulers** and drag from the top ruler onto the canvas for a horizontal guide, or from the left ruler for a vertical guide. The rulers follow the document axes as you rotate the view. At a quarter turn, the axes swap places. Cyan markers show guide positions and gold marks track the pointer.
+
+- Choose **Arrange** (V) to drag a guide. Press **Esc** to cancel or drop it outside the canvas to remove it. You can paint across guides with the brush.
+- Open **View → Grid and Guides…** to enter exact positions, lock guides or clear them all. **Apply** groups guide edits into a single Undo step. The same dialog sets grid spacing in pixels and the number of subdivisions. Zooming out hides closely spaced lines.
+- With **Enable snapping** on in Arrange, moving layers can snap to visible grid lines and guides. Switch either target off in **Grid and Guides…**. Locked guides still snap. Hold **Alt** (**Option** on macOS) to bypass snapping while dragging.
+
+Guide positions travel with each `.oxy` project. **Image Size** scales them with the artwork. **Canvas Size** and crops keep them aligned with the layers, even if a guide moves off canvas. Older builds can discard guides when resaving. Grid settings, visibility and locking stay local to the editor. All overlays stay out of image exports.
+
 ### Keyboard shortcuts
 
 | Action | Windows and Linux | macOS |
@@ -364,6 +374,9 @@ Each open tab keeps its own view. Navigation leaves undo history, saved projects
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
 | Image Size | Ctrl+Alt+I | Command+Option+I |
 | Canvas Size | Ctrl+Alt+C | Command+Option+C |
+| Show or hide rulers | Ctrl+R | Command+R |
+| Show or hide grid | Ctrl+' | Command+' |
+| Show or hide guides | Ctrl+; | Command+; |
 | Cut / Copy | Ctrl+X / Ctrl+C | Command+X / Command+C |
 | Copy Merged | Ctrl+Shift+C | Command+Shift+C |
 | Paste / Paste in Place | Ctrl+V / Ctrl+Shift+V | Command+V / Command+Shift+V |

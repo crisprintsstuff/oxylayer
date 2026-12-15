@@ -460,3 +460,65 @@ fn many_layer_cached_preview_matches_a_fresh_render() {
         );
     }
 }
+
+#[test]
+fn project_guides_follow_artwork_without_changing_the_render() {
+    use oxylayer_core::{Anchor, Guide, Sampling};
+    use oxylayer_io::Project;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.oxy");
+    let mut project = Project::from_image("Artwork", PixelBuffer::filled(80, 60, Rgba8::BLUE));
+    let before = project.effects.render(&project.document);
+    ProjectFile::save_project(&project, &path).unwrap();
+    assert!(ProjectFile::load_project(&path)
+        .unwrap()
+        .document
+        .guides
+        .is_empty());
+
+    let guides = |x, y| {
+        vec![
+            Guide {
+                vertical: true,
+                position: x,
+            },
+            Guide {
+                vertical: false,
+                position: y,
+            },
+        ]
+    };
+    project.document.guides = guides(10., 22.5);
+    ProjectFile::save_project(&project, &path).unwrap();
+    let loaded = ProjectFile::load_project(&path).unwrap();
+    assert_eq!(loaded, project);
+    assert_eq!(loaded.effects.render(&loaded.document), before);
+
+    let mut doc = loaded.document;
+    assert!(doc.resize_image(160, 120, 72., Sampling::Bilinear).unwrap());
+    assert_eq!(doc.guides, guides(20., 45.));
+    assert!(doc.resize_canvas(200, 140, [Anchor::Center, Anchor::End]));
+    assert_eq!(doc.guides, guides(40., 65.));
+    assert!(doc.crop(50, 10, 100, 100));
+    assert_eq!(doc.guides, guides(-10., 55.));
+    assert!(doc.resize_canvas(150, 100, [Anchor::End, Anchor::Start]));
+    assert_eq!(doc.guides, guides(40., 55.));
+}
+
+#[test]
+fn reject_excessive_project_guides() {
+    use oxylayer_core::Guide;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("too_many.oxy");
+    let mut doc = Document::new("Layout", 32, 32);
+    doc.guides = vec![
+        Guide {
+            vertical: true,
+            position: 12.
+        };
+        Guide::LIMIT + 1
+    ];
+    ProjectFile::save(&doc, &path).unwrap();
+    assert!(ProjectFile::load_project(&path).is_err());
+}

@@ -197,7 +197,7 @@ impl OxyLayerApp {
                     self.paste_event(&image)
                 }
                 egui::Event::Key {
-                    key: Key::Q,
+                    key: Key::Q | Key::R | Key::Quote | Key::Semicolon,
                     repeat: true,
                     ..
                 } => {}
@@ -218,6 +218,9 @@ impl OxyLayerApp {
             let view = match key {
                 Key::Plus | Key::Equals => Some(ViewCommand::ZoomIn),
                 Key::Minus => Some(ViewCommand::ZoomOut),
+                Key::R => Some(ViewCommand::Rulers),
+                Key::Quote => Some(ViewCommand::Grid),
+                Key::Semicolon => Some(ViewCommand::Guides),
                 Key::Num0 => Some(ViewCommand::FitCanvas),
                 Key::Num1 => Some(ViewCommand::ActualSize),
                 _ => None,
@@ -417,8 +420,10 @@ impl OxyLayerApp {
         });
         ui.separator();
         self.boolean_controls(ui);
-        ui.checkbox(&mut self.snapping, "Snap to canvas and layers")
-            .on_hover_text("Hold Alt while dragging to bypass snapping");
+        ui.checkbox(&mut self.snapping, "Enable snapping")
+            .on_hover_text(
+                "Snap to the canvas, layers and enabled layout lines. Hold Alt/Option to bypass.",
+            );
         let Some(layer) = self.document.selected_layer() else {
             ui.weak("Select a layer or place an image.");
             return;

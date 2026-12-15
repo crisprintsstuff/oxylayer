@@ -25,6 +25,10 @@ pub(super) enum ViewCommand {
     ResetRotation,
     FitCanvas,
     ActualSize,
+    Rulers,
+    Grid,
+    Guides,
+    LayoutOptions,
     Layers,
     Inspector,
     GpuPreview,
@@ -32,7 +36,7 @@ pub(super) enum ViewCommand {
     Shortcuts,
 }
 
-pub(super) const VIEW_COMMANDS: [ViewCommand; 12] = [
+pub(super) const VIEW_COMMANDS: [ViewCommand; 16] = [
     ViewCommand::FitCanvas,
     ViewCommand::ActualSize,
     ViewCommand::ZoomIn,
@@ -40,6 +44,10 @@ pub(super) const VIEW_COMMANDS: [ViewCommand; 12] = [
     ViewCommand::RotateLeft,
     ViewCommand::RotateRight,
     ViewCommand::ResetRotation,
+    ViewCommand::Rulers,
+    ViewCommand::Grid,
+    ViewCommand::Guides,
+    ViewCommand::LayoutOptions,
     ViewCommand::Layers,
     ViewCommand::Inspector,
     ViewCommand::GpuPreview,
@@ -57,6 +65,10 @@ impl ViewCommand {
             Self::RotateLeft => "Rotate View Left 90°",
             Self::RotateRight => "Rotate View Right 90°",
             Self::ResetRotation => "Reset View Rotation",
+            Self::Rulers => "Rulers",
+            Self::Grid => "Grid",
+            Self::Guides => "Guides",
+            Self::LayoutOptions => "Grid and Guides…",
             Self::Layers => "Layers",
             Self::Inspector => "Inspector",
             Self::Shortcuts => "Keyboard Shortcuts",
@@ -70,10 +82,21 @@ impl OxyLayerApp {
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui) {
         styled_menu(ui, "View", |ui| {
             for command in VIEW_COMMANDS {
-                if matches!(command, ViewCommand::Layers) {
+                if matches!(command, ViewCommand::Layers | ViewCommand::Rulers) {
                     ui.separator();
                 }
                 let clicked = match command {
+                    ViewCommand::Rulers | ViewCommand::Grid | ViewCommand::Guides => {
+                        let options = self.layout.options;
+                        let (active, key) = match command {
+                            ViewCommand::Rulers => (options.rulers, "R"),
+                            ViewCommand::Grid => (options.grid, "'"),
+                            _ => (options.guides, ";"),
+                        };
+                        let modifier = if cfg!(target_os="macos") { "⌘" } else { "Ctrl+" };
+                        ui.add(egui::Button::selectable(active,command.label())
+                            .shortcut_text(format!("{modifier}{key}"))).clicked()
+                    }
                     ViewCommand::Layers => ui
                         .selectable_label(self.show_layers_panel, command.label())
                         .clicked(),
@@ -102,6 +125,10 @@ impl OxyLayerApp {
             ViewCommand::ResetRotation => self.set_view_angle(0.),
             ViewCommand::FitCanvas => self.canvas_zoom = CanvasZoom::Fit,
             ViewCommand::ActualSize => self.canvas_zoom = CanvasZoom::ActualSize,
+            ViewCommand::Rulers => self.layout.options.rulers ^= true,
+            ViewCommand::Grid => self.layout.options.grid ^= true,
+            ViewCommand::Guides => self.layout.options.guides ^= true,
+            ViewCommand::LayoutOptions => self.layout_settings(),
             ViewCommand::Layers => self.show_layers_panel = !self.show_layers_panel,
             ViewCommand::Inspector => self.show_inspector = !self.show_inspector,
             ViewCommand::Shortcuts => self.show_shortcuts = true,
