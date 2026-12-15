@@ -17,6 +17,7 @@ pub(super) struct Options {
     pub grid: bool,
     pub guides: bool,
     pub locked: bool,
+    pub smart: bool,
     spacing: u32,
     divisions: u32,
     snap_grid: bool,
@@ -30,6 +31,7 @@ impl Default for Options {
             grid: false,
             guides: true,
             locked: false,
+            smart: true,
             spacing: 100,
             divisions: 4,
             snap_grid: true,
@@ -55,6 +57,7 @@ impl Options {
     pub fn targets(self, zoom: f32) -> Targets {
         Targets {
             guides: self.guides && self.snap_guides,
+            smart: self.smart,
             grid: (self.grid && self.snap_grid).then(|| self.grid_step(zoom).0),
         }
     }
@@ -62,6 +65,7 @@ impl Options {
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Targets {
+    pub smart: bool,
     pub guides: bool,
     pub grid: Option<f32>,
 }

@@ -1,3 +1,5 @@
+mod smart;
+
 use crate::{ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, Stroke};
 use glam::Vec2;
@@ -125,54 +127,6 @@ pub(super) fn bounds(t: Transform2D, size: Vec2) -> [Vec2; 3] {
     [min, (min + max) * 0.5, max]
 }
 
-fn snap(
-    doc: &Document,
-    t: &mut Transform2D,
-    size: Vec2,
-    threshold: f32,
-    targets: crate::layout::Targets,
-) {
-    let edges = bounds(*t, size);
-    let canvas = canvas_size(doc);
-    let mut best = Vec2::splat(threshold);
-    let mut compare = |targets: [Vec2; 3]| {
-        for edge in edges {
-            for target in targets {
-                let d = target - edge;
-                best = Vec2::select(d.abs().cmplt(best.abs()), d, best);
-            }
-        }
-    };
-    compare([Vec2::ZERO, canvas * 0.5, canvas]);
-    for (l, state) in doc.layers.iter().zip(doc.layer_tree().unwrap_or_default()) {
-        if state.visible && !state.included {
-            if let Some(s) = l.size() {
-                compare(bounds(l.transform, s));
-            }
-        }
-    }
-    // Resolve all candidate displacements together, independently on each axis.
-    let mut test = |axis: usize, edge: f32, target: f32| {
-        let delta = target - edge;
-        if (0.0..=canvas[axis]).contains(&target) && delta.abs() < best[axis].abs() {
-            best[axis] = delta;
-        }
-    };
-    for edge in edges {
-        if targets.guides {
-            for &guide in &doc.guides {
-                test(guide.axis(), edge[guide.axis()], guide.position);
-            }
-        }
-        if let Some(step) = targets.grid {
-            for axis in 0..2 {
-                test(axis, edge[axis], (edge[axis] / step).round() * step);
-            }
-        }
-    }
-    t.translation += Vec2::select(best.abs().cmplt(Vec2::splat(threshold)), best, Vec2::ZERO);
-}
-
 pub(super) fn multiple(doc: &Document) -> bool {
     !doc.additional_layers.is_empty() || doc.selected_layer().is_some_and(|l| l.is_group())
 }
@@ -286,6 +240,7 @@ pub(super) struct Gesture {
     initial: (Transform2D, Vec2),
     start: Vec2,
     mode: Mode,
+    references: smart::References,
 }
 
 impl Gesture {
@@ -301,7 +256,7 @@ impl Gesture {
             Mode::Move => {
                 t.translation += p - self.start;
                 if let Some((threshold, targets)) = snap_distance {
-                    snap(doc, &mut t, size, threshold, targets);
+                    self.references.snap(doc, &mut t, size, threshold, targets);
                 }
             }
             Mode::Rotate => {
@@ -395,6 +350,22 @@ impl OxyLayerApp {
                     Color32::WHITE,
                 );
             }
+            if down && !escape && self.layout.options.smart {
+                if let Some(g) = self
+                    .gesture
+                    .as_ref()
+                    .filter(|g| matches!(g.mode, Mode::Move))
+                {
+                    g.references.draw(
+                        painter,
+                        view,
+                        bounds(t, size),
+                        &self.document,
+                        self.layout.options.targets(zoom),
+                        pts.into_iter().chain([rotate]),
+                    );
+                }
+            }
             let handle = |p: Pos2| {
                 if p.distance(rotate) < 10. {
                     Some(Mode::Rotate)
@@ -429,6 +400,11 @@ impl OxyLayerApp {
                     if let (true, Some(mode)) = (drag, mode) {
                         if let Some(initial) = frame(&self.document) {
                             let g = Gesture {
+                                references: if matches!(mode, Mode::Move) {
+                                    smart::References::new(&self.document)
+                                } else {
+                                    smart::References::default()
+                                },
                                 before: self.snapshot(),
                                 initial,
                                 start: world(start),
@@ -514,6 +490,7 @@ mod tests {
                 before: before.clone(),
                 start,
                 mode: Mode::Resize(index),
+                references: Default::default(),
             };
             let changed = gesture.transform(start + (start - fixed), None);
             assert!(changed.scale.abs_diff_eq(Vec2::new(-1., 1.), 1e-5));
@@ -532,6 +509,7 @@ mod tests {
             before,
             start: Vec2::new(50., 0.),
             mode: Mode::Rotate,
+            references: Default::default(),
         };
         let rotated = gesture.transform(Vec2::new(100., 50.), None);
         assert!((rotated.rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
@@ -563,7 +541,13 @@ mod tests {
         let mut options = Options::default();
         let snapped = |options: Options| {
             let mut t = Transform2D::new(40., 102.);
-            snap(&doc, &mut t, Vec2::splat(8.), 5., options.targets(1.));
+            smart::References::new(&doc).snap(
+                &doc,
+                &mut t,
+                Vec2::splat(8.),
+                5.,
+                options.targets(1.),
+            );
             t.translation
         };
         assert_eq!(snapped(options), Vec2::new(41., 99.));

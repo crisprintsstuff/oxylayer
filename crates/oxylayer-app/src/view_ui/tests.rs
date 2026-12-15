@@ -510,3 +510,42 @@ fn layout_shortcuts_toggle_once_and_overlays_stay_out_of_exports() {
     assert!(app.layout.options.grid);
     assert!(!app.has_unsaved_changes());
 }
+
+#[test]
+fn rotated_arrange_spaces_a_selection_as_one_frame_and_undoes_once() {
+    use oxylayer_core::Layer;
+    let (ctx, mut app) = editor();
+    let mut project = app.snapshot();
+    let mut add = |x, y| {
+        let mut layer = Layer::new_raster("Tile", PixelBuffer::filled(10, 12, Rgba8::BLUE));
+        layer.transform.translation = glam::vec2(x, y);
+        project.document.add_layer(layer)
+    };
+    add(4., 24.);
+    add(72., 24.);
+    let pair = [add(22., 15.), add(32., 15.)];
+    project.document.select_layers(pair);
+    app.replace_project(project.clone(), None);
+    app.canvas_zoom = CanvasZoom::Manual;
+    app.zoom = 3.;
+    app.navigation.angle = 30.;
+    let projection = view(&app);
+    let start = projection.screen(glam::vec2(26., 21.));
+    let end = projection.screen(glam::vec2(38., 30.25));
+    drag(&ctx, &mut app, start, end);
+    // The two selected tiles fill X 33..53, with 19 px on each side.
+    for (id, x) in pair.into_iter().zip([33., 43.]) {
+        let t = app.document.find_layer(id).unwrap().transform;
+        assert!(t.translation.abs_diff_eq(glam::vec2(x, 24.), 0.001));
+    }
+    assert!(app.gesture.is_none());
+    assert_eq!(app.history.position(), 1);
+    app.travel_history(false);
+    assert_eq!(app.snapshot(), project);
+
+    // With snapping off the same drag keeps its fractional displacement.
+    app.snapping = false;
+    drag(&ctx, &mut app, start, end);
+    let t = app.document.find_layer(pair[0]).unwrap().transform;
+    assert!(t.translation.abs_diff_eq(glam::vec2(34., 24.25), 0.001));
+}
