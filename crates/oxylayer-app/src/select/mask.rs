@@ -255,8 +255,10 @@ impl OxyLayerApp {
         let id = layer.id;
         let mut edited = layer.clone();
         let locked = !self.document.unlocked(id);
-        let can_apply =
-            layer.as_raster().is_some() && !layer.has_active_effects() && layer.masking();
+        let can_apply = layer.as_raster().is_some()
+            && !layer.lock_alpha
+            && !layer.has_active_effects()
+            && layer.masking();
         ui.add(egui::Label::new(egui::RichText::new(&layer.name).strong()).truncate());
         ui.horizontal(|ui| {
             self.mask_view_button(ui, id);
@@ -357,7 +359,7 @@ impl OxyLayerApp {
         self.mask_controls(ui);
         if ui.add_enabled(can_apply, egui::Button::new("Apply mask"))
             .on_hover_text("Bake the current mask into image transparency")
-            .on_disabled_hover_text("Requires a raster image with an enabled mask, nonzero density and no active layer effects")
+            .on_disabled_hover_text("Requires a raster image with unlocked transparency, an enabled mask, nonzero density and no active layer effects")
             .clicked() {
             self.bake_mask();
         }

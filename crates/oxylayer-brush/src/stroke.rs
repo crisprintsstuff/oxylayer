@@ -1,12 +1,16 @@
 //! Streaming freehand paths in layer pixels. Retouch tools use direct segments.
 use super::{BrushSettings, BrushTip};
 use glam::Vec2;
+use oxylayer_core::BlendMode;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StrokeOptions {
     pub tip: BrushTip,
+    pub blend_mode: BlendMode,
+    /// Output percentage at half pen pressure. 50 gives a linear response.
+    pub pressure_midpoint: u8,
     pub smoothing: bool,
     pub stabilization: u8,
     pub catch_up: bool,
@@ -23,6 +27,8 @@ impl Default for StrokeOptions {
     fn default() -> Self {
         Self {
             tip: BrushTip::default(),
+            blend_mode: BlendMode::Normal,
+            pressure_midpoint: 50,
             smoothing: true,
             stabilization: 0,
             catch_up: true,
@@ -34,6 +40,20 @@ impl Default for StrokeOptions {
             pressure_opacity: false,
             pressure_flow: false,
         }
+    }
+}
+
+impl StrokeOptions {
+    pub fn pressure(&self, force: Option<f32>) -> f32 {
+        let Some(p) = force.filter(|p| p.is_finite()) else {
+            return 1.;
+        };
+        let p = p.clamp(0., 1.);
+        if self.pressure_midpoint == 50 {
+            return p;
+        }
+        let mid = self.pressure_midpoint.clamp(10, 90) as f32 / 100.;
+        p.powf(-mid.log2())
     }
 }
 
@@ -86,7 +106,7 @@ impl BrushStroke {
         }
         let point = Sample {
             pos,
-            pressure: force.filter(|p| p.is_finite()).unwrap_or(1.).clamp(0., 1.),
+            pressure: self.options.pressure(force),
         };
         self.target = Some(point);
         if let Some(current) = self.pending.or(self.start) {
@@ -127,6 +147,16 @@ impl BrushStroke {
         }
         self.flush(None, stamp);
         false
+    }
+
+    /// Where the stroke ends after flushing, including deliberate pen lag.
+    pub fn end_position(&self) -> Option<Vec2> {
+        if self.options.finish_at_cursor {
+            self.target
+        } else {
+            self.pending.or(self.start)
+        }
+        .map(|s| s.pos)
     }
 
     /// Always drain the last span, including two-point strokes.

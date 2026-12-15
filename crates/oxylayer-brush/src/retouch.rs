@@ -108,6 +108,7 @@ pub struct RetouchStroke {
     previous: Option<Vec2>,
     residual: f32,
     strength: Vec<u8>,
+    lock_alpha: bool,
 }
 
 impl RetouchStroke {
@@ -128,7 +129,13 @@ impl RetouchStroke {
             previous: None,
             residual: 0.,
             strength: vec![0; target.pixel_count()],
+            lock_alpha: false,
         }
+    }
+
+    pub fn with_alpha_lock(mut self, locked: bool) -> Self {
+        self.lock_alpha = locked;
+        self
     }
 
     /// Suspend interpolation when the pointer leaves the layer.
@@ -205,9 +212,8 @@ impl RetouchStroke {
                 let color = (rgb(src) + shift).round();
                 let sample = Rgba8::new(color.x as u8, color.y as u8, color.z as u8, src.a);
                 let dst = self.original.get_pixel(x, y).unwrap();
-                let next = BlendMode::Normal
-                    .blend(dst.to_f32(), sample.to_f32(), alpha as f32 / 255.)
-                    .to_rgba8();
+                let next =
+                    BlendMode::Normal.paint(dst, sample, alpha as f32 / 255., self.lock_alpha);
                 if target.get_pixel(x, y) != Some(next) {
                     target.set_pixel(x, y, next);
                     changed = true;

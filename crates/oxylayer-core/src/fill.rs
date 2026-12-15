@@ -30,6 +30,7 @@ pub struct Paint {
     /// On masks interpolate coverage toward the source alpha. On images
     /// composite the source over the existing color.
     pub mask: bool,
+    pub lock_alpha: bool,
 }
 
 impl Paint {
@@ -127,12 +128,10 @@ impl Paint {
                         }
                     } else if source.a == 0 {
                         continue;
-                    } else if amount == 1. && source.a == 255 {
+                    } else if !self.lock_alpha && amount == 1. && source.a == 255 {
                         source
                     } else {
-                        BlendMode::Normal
-                            .blend(before.to_f32(), source.to_f32(), amount)
-                            .to_rgba8()
+                        BlendMode::Normal.paint(before, source, amount, self.lock_alpha)
                     };
                     if before != next {
                         *px = next.to_array();
@@ -174,6 +173,7 @@ mod tests {
             start: Rgba8::BLACK,
             end: Rgba8::WHITE,
             mask: false,
+            lock_alpha: false,
             opacity: 1.,
         }
     }

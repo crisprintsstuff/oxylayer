@@ -32,6 +32,8 @@ fn usable((b, o): &Profile) -> bool {
         && (-180..=180).contains(&o.tip.angle)
         && o.stabilization <= 100
         && o.min_size <= 100
+        && (10..=90).contains(&o.pressure_midpoint)
+        && o.blend_mode != oxylayer_core::BlendMode::Dissolve
         && b.texture.valid()
         && b.texture.mask.as_ref().is_none_or(|m| m.has_coverage())
 }
@@ -528,6 +530,8 @@ mod tests {
         };
         app.stroke_options.pressure_size = true;
         app.stroke_options.stabilization = 35;
+        app.stroke_options.pressure_midpoint = 62;
+        app.stroke_options.blend_mode = oxylayer_core::BlendMode::Screen;
         let active = profile(&app.brush_settings, app.stroke_options);
         library.edit = Some(Edit::Save(" Nib ".into()));
         library.commit(&active);
@@ -565,6 +569,8 @@ mod tests {
         let (library, _, o) = Library::load(Some(&store));
         assert_eq!(library.entries.len(), library.factory_count);
         assert_eq!(o.stabilization, 56);
+        assert_eq!(o.pressure_midpoint, 50);
+        assert_eq!(o.blend_mode, oxylayer_core::BlendMode::Normal);
         assert!(!o.catch_up && o.pressure_size && o.pressure_flow);
         assert_eq!(o.tip, BrushTip::default());
     }

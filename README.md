@@ -169,7 +169,7 @@ Right-click a mask thumbnail and choose **Mask settings…**. These controls wor
 - Lower **Density** to reveal more of the hidden area, or raise **Feather** to soften edges. Neither control changes the painted mask. **Reset mask settings** restores full density, sharp edges, alignment and linking.
 - In the mask inspector, drag on the canvas, enter X and Y or nudge with the arrow keys. Hold Shift to nudge by 10 pixels. Turn off **Link to layer** to keep the mask fixed on the canvas while moving or transforming the artwork. A blue dot marks an unlinked mask. Relinking preserves the current position.
 - **Duplicate to** copies a mask and its settings. **Move to** also removes the original. Choose an unlocked image, fill, group or adjustment without a mask. Linked masks fit the destination grid. Unlinked masks keep their canvas placement.
-- **Apply mask** writes the current coverage into the image’s transparency and removes the mask. Undo restores it. This command requires an unlocked raster image, an enabled mask with nonzero density and no active layer effects.
+- **Apply mask** writes the current coverage into the image’s transparency and removes the mask. Undo restores it. This command requires an unlocked raster image with transparency unlocked, an enabled mask with nonzero density and no active layer effects.
 
 Older projects open with their existing masks enabled and linked at full density with no added feather. Earlier builds may ignore or discard the new settings. Save a separate **.oxy** copy when working across versions.
 
@@ -210,8 +210,15 @@ Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke
 
 - **Roundness** narrows the tip into an ellipse. **Angle** rotates it within the layer. **Spacing** sets the distance between marks as a percentage of brush diameter. Try 5% for a continuous chisel line or 160% for dots.
 - **Opacity** limits the strength of a single stroke. Drag Highlighter back over itself without releasing to keep an even tint. Lift and paint again to deepen it. Lower **Flow** to build toward that limit gradually as marks overlap.
-- **Save…** stores a named brush on this computer, including smoothing, pressure settings and tip controls. An asterisk marks changes. Use **••• → Reset to preset** to discard tweaks or **Update preset** to keep them in a custom brush. You can rename and delete custom brushes. Built-ins stay available.
+- **Save…** stores a named brush on this computer, including brush blending, smoothing, pressure response and tip controls. An asterisk marks changes. Use **••• → Reset to preset** to discard tweaks or **Update preset** to keep them in a custom brush. You can rename and delete custom brushes. Built-ins stay available.
 - Presets work on images and masks. The editor remembers the current settings locally. Preset changes leave document history and saved projects untouched.
+
+### Painting controls
+
+- **Straight lines** — Click or paint with Brush or Eraser. Hold **Shift** to preview a line from the previous stroke endpoint, then click to draw it. Keep Shift held and click again to connect more segments. Each click is one undo step.
+- **Symmetry** — Mirror marks across the vertical axis, horizontal axis or both. The guides cross at the canvas center and stay out of exports. Reflections follow the brush tip, grain and scatter. Each copy respects the selection and shares the gesture’s opacity and Undo step. Symmetry works on masks too and stays active across brush changes until you turn it off or quit.
+- **Brush blending** — Use the **Normal** menu below the stroke preview to choose Multiply, Screen, Overlay or another blend mode for image pixels. The brush blends against the image as it looked at the start of the stroke. The layer’s own blend mode stays unchanged. Eraser and mask strokes always work on coverage.
+- **Lock transparency** — In Layers, select a raster image and enable **Lock transparency**. Brush, Fill, Gradient and retouch tools recolor existing pixels while preserving their exact opacity. Transparent pixels stay empty. Unlock to erase image pixels, clear, cut or move selected pixels, or apply a mask. You can still paint and erase the mask. The lock is saved in the project. Earlier versions may ignore it.
 
 ### Collections and brush packs
 
@@ -240,6 +247,7 @@ Press **B** for Brush or **E** for Eraser. Try drawing a quick circle with **Smo
 - **Smoothing** starts on. It uses the next position to round curves and keeps sharp turns. A pause or release completes the last segment.
 - Increase **Stabilize** to damp hand movement. Higher values make the brush trail the pointer. **Catch up while paused** lets the brush follow a stationary pointer. **Finish at cursor on release** extends the stroke to the final position. Turn either off to keep the corresponding lag.
 - In **Stroke → Pen pressure**, enable **Size**, **Opacity**, **Flow**, **Grain** or **Scatter** independently. **Min size** sets the percentage of the brush diameter to retain at light pressure. Grain and Scatter scale up to the values in Texture. Pressure requires the device and platform to provide force data. A mouse or device without force data uses the slider values.
+- Choose **Soft**, **Linear** or **Firm** for the pressure response. Drag the graph or adjust **At half pressure** to set the output at 50% input. A higher curve takes less force to reach the same strength. The curve affects every enabled pressure option. Older presets default to Linear and Normal blending.
 - The editor remembers these settings locally. They apply to Brush and Eraser on images and masks. Undo removes one gesture. Clone Stamp, Healing Brush and Spot Repair keep their direct input.
 
 ## Retouch

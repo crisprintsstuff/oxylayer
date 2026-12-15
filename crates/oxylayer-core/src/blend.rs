@@ -98,6 +98,27 @@ impl BlendMode {
         }
     }
 
+    /// Paint against an opaque backdrop when protecting transparency. This
+    /// recolors even soft edges without growing their alpha or changing hidden RGB.
+    #[inline]
+    pub fn paint(self, base: Rgba8, ink: Rgba8, opacity: f32, lock_alpha: bool) -> Rgba8 {
+        if lock_alpha && base.a == 0 {
+            return base;
+        }
+        let backdrop = if lock_alpha {
+            Rgba8 { a: 255, ..base }
+        } else {
+            base
+        };
+        let mut out = self
+            .blend(backdrop.to_f32(), ink.to_f32(), opacity)
+            .to_rgba8();
+        if lock_alpha {
+            out.a = base.a;
+        }
+        out
+    }
+
     /// Blends top color `src` over bottom color `dst` with layer opacity
     #[inline]
     pub fn blend(&self, dst: Rgba32F, src: Rgba32F, opacity: f32) -> Rgba32F {

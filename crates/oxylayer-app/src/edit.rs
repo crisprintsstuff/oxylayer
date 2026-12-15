@@ -263,6 +263,9 @@ impl OxyLayerApp {
                     && self.document.state(l.id).is_some_and(|s| s.visible)
             })
             .ok_or("Select one visible image layer, or use Copy Merged.")?;
+        if mutating && layer.lock_alpha {
+            return Err("Unlock transparency before cutting or moving pixels.");
+        }
         if mutating && !self.document.unlocked(layer.id) {
             return Err("Unlock the image before cutting or moving pixels.");
         }

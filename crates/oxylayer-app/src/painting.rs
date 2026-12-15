@@ -1,16 +1,28 @@
 //! Route ordered canvas samples to a single undoable brush or eraser gesture.
+mod controls;
 use crate::{select, ActiveTool, OxyLayerApp};
+pub(super) use controls::pressure_curve;
 use eframe::egui::{self, Event, PointerButton, Pos2, Rect, TouchPhase};
 use glam::Vec2;
 use oxylayer_brush::{BrushSettings, BrushStroke, StrokeInk};
-use oxylayer_core::{LayerId, Rgba8};
+use oxylayer_core::{BlendMode, LayerId, Rgba8};
 
 // Wait briefly for a third point before treating a two-point span as a line.
 const IDLE_DELAY: f64 = 0.040;
 const FOLLOW_INTERVAL: f64 = 0.016;
 type Contact = Option<(egui::TouchDeviceId, egui::TouchId)>;
 
+#[derive(Clone, Copy)]
+pub(super) struct Anchor {
+    layer: LayerId,
+    mask: bool,
+    world: Vec2,
+}
+
 pub(super) struct Gesture {
+    start: Option<Vec2>,
+    last: Option<Vec2>,
+    forward: glam::Affine2,
     contact: Contact,
     layer: LayerId,
     mask: bool,
@@ -28,7 +40,14 @@ enum Action {
 }
 
 impl OxyLayerApp {
-    fn begin_paint(&mut self, contact: Contact) {
+    pub(super) fn line_origin(&self) -> Option<Vec2> {
+        let id = self.document.selected_layer_id?;
+        let anchor = self.line_anchor?;
+        (anchor.layer == id && anchor.mask == (self.select.editing == Some(id)))
+            .then_some(anchor.world)
+    }
+
+    fn begin_paint(&mut self, contact: Contact, shift: bool) {
         let Some(layer) = self.document.selected_layer().filter(|layer| {
             self.document
                 .state(layer.id)
@@ -47,7 +66,30 @@ impl OxyLayerApp {
         let Some(target) = target else {
             return;
         };
+        if !mask && layer.lock_alpha && self.brush_settings.is_eraser {
+            self.status_message = "Unlock transparency in Layers to erase image pixels.".into();
+            return;
+        }
+        let canvas = Vec2::new(self.document.width as f32, self.document.height as f32);
+        let forward = if mask {
+            layer.mask_matrix().unwrap()
+        } else {
+            layer
+                .transform
+                .to_affine2(target.width() as f32, target.height() as f32)
+        };
+        if !forward.is_finite() || forward.matrix2.determinant().abs() < 1e-12 {
+            return;
+        }
+        let mode = if mask {
+            BlendMode::Normal
+        } else {
+            self.stroke_options.blend_mode
+        };
         self.painting = Some(Gesture {
+            start: if shift { self.line_origin() } else { None },
+            last: None,
+            forward,
             contact,
             layer: layer.id,
             mask,
@@ -55,7 +97,9 @@ impl OxyLayerApp {
                 target,
                 self.stroke_options.tip,
                 uuid::Uuid::new_v4().as_u128() as u32,
-            ),
+            )
+            .with_paint(mode, !mask && layer.lock_alpha)
+            .with_symmetry(self.symmetry, canvas, forward),
             before: Some(self.snapshot()),
             stroke: None,
             tick: None,
@@ -79,18 +123,16 @@ impl OxyLayerApp {
         let Some(size) = layer.transform_size() else {
             return;
         };
-        let forward = if gesture.mask {
-            layer.mask_matrix().unwrap()
-        } else {
-            layer.transform.to_affine2(size.x, size.y)
-        };
+        let forward = gesture.forward;
         if let Action::Point(world, force) = action {
-            if forward.matrix2.determinant().abs() < 1e-12 {
-                return;
-            }
             let inverse = forward.inverse();
             let local = inverse.transform_point2(world);
-            action = if local.is_finite() && local.min_element() >= 0. && local.cmplt(size).all() {
+            let inside = |p: Vec2| p.is_finite() && p.min_element() >= 0. && p.cmplt(size).all();
+            let center = Vec2::new(self.document.width as f32, self.document.height as f32) * 0.5;
+            action = if inside(local)
+                || self.symmetry.reflections().any(|scale| {
+                    inside(inverse.transform_point2(center + (world - center) * scale))
+                }) {
                 Action::Point(local, force)
             } else {
                 Action::Pause
@@ -121,7 +163,21 @@ impl OxyLayerApp {
                     if gesture.mask {
                         settings.color = Rgba8::WHITE;
                     }
-                    BrushStroke::new(settings, self.stroke_options)
+                    let mut options = self.stroke_options;
+                    // A Shift-click is an explicit line even when the freehand
+                    // stabilizer normally stops short of the cursor.
+                    if let Some(origin) = gesture.start.take() {
+                        options.smoothing = false;
+                        let mut path = BrushStroke::new(settings, options);
+                        path.sample(
+                            forward.inverse().transform_point2(origin),
+                            force,
+                            &mut stamp,
+                        );
+                        path
+                    } else {
+                        BrushStroke::new(settings, options)
+                    }
                 });
                 if stroke.sample(local, force, &mut stamp) && self.stroke_options.smoothing {
                     gesture.tick = Some(now + IDLE_DELAY);
@@ -143,6 +199,7 @@ impl OxyLayerApp {
             }
             Action::Pause | Action::End => {
                 if let Some(stroke) = gesture.stroke.take() {
+                    gesture.last = stroke.end_position().map(|p| forward.transform_point2(p));
                     stroke.finish(&mut stamp);
                 }
                 gesture.tick = None;
@@ -168,7 +225,13 @@ impl OxyLayerApp {
             }
             self.document_changed();
         }
-        if !matches!(action, Action::End) {
+        if matches!(action, Action::End) {
+            self.line_anchor = gesture.last.map(|world| Anchor {
+                layer: gesture.layer,
+                mask: gesture.mask,
+                world,
+            });
+        } else {
             self.painting = Some(gesture);
         }
     }
@@ -176,7 +239,7 @@ impl OxyLayerApp {
     #[cfg(test)]
     pub(super) fn paint_at(&mut self, world: Vec2) {
         if self.painting.is_none() {
-            self.begin_paint(None);
+            self.begin_paint(None, false);
         }
         self.paint_action(Action::Point(world, None), 0.);
         self.paint_action(Action::Tick, 0.04);
@@ -267,7 +330,11 @@ impl OxyLayerApp {
                     && area.contains(pos)
                     && !self.paint_exclusions.iter().any(|r| r.contains(pos))
                 {
-                    self.begin_paint(contact);
+                    let shift = match event {
+                        Event::PointerButton { modifiers, .. } => modifiers.shift,
+                        _ => input.modifiers.shift,
+                    };
+                    self.begin_paint(contact, shift);
                 }
                 if self.painting.as_ref().is_none_or(|g| g.contact != contact) {
                     continue;
@@ -338,6 +405,121 @@ mod tests {
         frame(&ctx, &mut app, vec![]);
         (ctx, app)
     }
+    fn click(ctx: &Context, app: &mut OxyLayerApp, p: Pos2, shift: bool) {
+        let mut press = button(p, true);
+        if let Event::PointerButton { modifiers, .. } = &mut press {
+            modifiers.shift = shift;
+        }
+        frame(
+            ctx,
+            app,
+            vec![Event::PointerMoved(p), press, button(p, false)],
+        );
+    }
+
+    #[test]
+    fn line_anchor_follows_the_stabilized_path_when_lift_catch_up_is_off() {
+        let (ctx, mut app) = editor();
+        app.stroke_options.stabilization = 100;
+        app.stroke_options.finish_at_cursor = false;
+        app.stroke_options.catch_up = false;
+        let a = pos2(8.5, 8.5);
+        let b = pos2(86.5, 8.5);
+        frame(
+            &ctx,
+            &mut app,
+            vec![Event::PointerMoved(a), button(a, true), button(b, false)],
+        );
+        let end = app.line_origin().unwrap();
+        assert!((end.x - 14.5).abs() < 0.001);
+        click(&ctx, &mut app, pos2(14.5, 55.5), true);
+        assert_eq!(app.document.composite().get_pixel(14, 30).unwrap().a, 255);
+    }
+
+    #[test]
+    fn shift_click_connects_across_frames_and_undo_forgets_the_endpoint() {
+        let (ctx, mut app) = editor();
+        app.stroke_options.stabilization = 100;
+        app.stroke_options.finish_at_cursor = false;
+        app.stroke_options.catch_up = false;
+        app.symmetry.vertical = true;
+        click(&ctx, &mut app, pos2(8.5, 8.5), false);
+        let before = app.snapshot();
+        click(&ctx, &mut app, pos2(8.5, 80.5), true);
+        let result = app.document.composite();
+        for x in [8, 87] {
+            for y in 8..=80 {
+                assert_eq!(result.get_pixel(x, y).unwrap().a, 255);
+            }
+        }
+        assert_eq!(app.history.position(), 2);
+        app.travel_history(false);
+        assert_eq!(app.snapshot(), before);
+        assert!(app.line_origin().is_none());
+        click(&ctx, &mut app, pos2(8.5, 80.5), true);
+        assert_eq!(app.document.composite().get_pixel(8, 42).unwrap().a, 0);
+    }
+
+    #[test]
+    fn alpha_lock_preserves_edges_and_allows_erasing_a_detached_mask() {
+        let (ctx, mut app) = editor();
+        let l = &mut app.document.layers[0];
+        l.lock_alpha = true;
+        let image = l.as_raster_mut().unwrap();
+        image.set_pixel(10, 12, Rgba8::new(160, 100, 60, 77));
+        l.mask = Some(PixelBuffer::filled(96, 96, Rgba8::WHITE));
+        l.offset_mask(Vec2::new(4., 0.));
+        l.set_mask_linked(false);
+        let id = l.id;
+        app.stroke_options.blend_mode = BlendMode::Multiply;
+        app.brush_settings.color = Rgba8::rgb(128, 0, 255);
+        let p = pos2(10.5, 12.5);
+        click(&ctx, &mut app, p, false);
+        let pixels = app.document.layers[0].as_raster().unwrap();
+        assert_eq!(pixels.get_pixel(10, 12), Some(Rgba8::new(80, 0, 60, 77)));
+        assert_eq!(pixels.get_pixel(11, 12), Some(Rgba8::TRANSPARENT));
+        let before = app.snapshot();
+        app.select_all();
+        app.clear_selection_pixels();
+        app.choose_tool(ActiveTool::Eraser);
+        click(&ctx, &mut app, p, false);
+        assert_eq!(app.snapshot(), before);
+        assert_eq!(app.history.position(), 1);
+        app.symmetry.vertical = true;
+        app.select.editing = Some(id);
+        click(&ctx, &mut app, p, false);
+        click(&ctx, &mut app, pos2(10.5, 46.5), true);
+        let after = &app.document.layers[0];
+        assert_eq!(after.kind, before.document.layers[0].kind);
+        let mask = after.mask.as_ref().unwrap();
+        for x in [6, 81] {
+            assert_eq!(mask.get_pixel(x, 30).unwrap().a, 0);
+        }
+        assert_eq!(mask.get_pixel(10, 30).unwrap().a, 255);
+        app.travel_history(false);
+        app.travel_history(false);
+        assert_eq!(app.snapshot(), before);
+    }
+
+    #[test]
+    fn shift_line_never_bridges_image_mask_or_document_switches() {
+        let (ctx, mut app) = editor();
+        let layer = &mut app.document.layers[0];
+        layer.mask = Some(PixelBuffer::new(96, 96));
+        let id = layer.id;
+        click(&ctx, &mut app, pos2(10., 10.), false);
+        assert!(app.line_origin().is_some());
+        app.select.editing = Some(id);
+        assert!(app.line_origin().is_none());
+        click(&ctx, &mut app, pos2(70., 70.), true);
+        let mask = app.document.layers[0].mask.as_ref().unwrap();
+        assert_eq!(mask.get_pixel(40, 40).unwrap().a, 0);
+        assert_eq!(mask.get_pixel(70, 70).unwrap().a, 255);
+        app.replace_project(app.snapshot(), None);
+        app.select.editing = Some(id);
+        assert!(app.line_origin().is_none());
+    }
+
     #[test]
     fn gradient_uses_batched_release_and_undoes_in_one_step() {
         let (ctx, mut app) = editor();

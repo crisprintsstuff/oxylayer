@@ -265,7 +265,8 @@ impl Layer {
     /// Commit effective coverage to the image. Effects run before masking,
     /// so refuse a bake that could change the order of those operations.
     pub fn apply_mask(&mut self) -> bool {
-        if self.locked || self.has_active_effects() || self.as_raster().is_none() {
+        if self.locked || self.lock_alpha || self.has_active_effects() || self.as_raster().is_none()
+        {
             return false;
         }
         let Some(mask) = self.local_mask() else {
