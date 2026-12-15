@@ -1,4 +1,5 @@
 //! Transient selection gestures and undoable edits to raster pixels and masks.
+mod quick;
 mod smart;
 use crate::{ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, Key, PointerButton, Pos2, Rect, Stroke};
@@ -23,6 +24,10 @@ pub(super) struct SelectState {
     outline: Vec<Vec2>,
     drag: Vec<Vec2>,
     feather: u32,
+    smooth: u32,
+    border: u32,
+    brush: quick::Brush,
+    quick: Option<quick::Session>,
     base: Option<Selection>,
     smart: smart::Options,
     overlay: Option<egui::TextureHandle>,
@@ -62,6 +67,24 @@ fn outline(shape: Shape, drag: &[Vec2]) -> Vec<Vec2> {
 }
 
 impl SelectState {
+    pub(crate) fn painting_selection(&self) -> bool {
+        self.quick.is_some()
+    }
+
+    fn reset_edges(&mut self) {
+        self.smart.shift = 0;
+        self.feather = 0;
+        self.smooth = 0;
+        self.border = 0;
+    }
+
+    fn refine_edges(&self, selection: &mut Selection) {
+        selection.smooth(self.smooth);
+        selection.shift_edge(self.smart.shift);
+        selection.border(self.border);
+        selection.feather(self.feather);
+    }
+
     pub fn deselect(&mut self) {
         self.pixels = None;
         self.outline.clear();
@@ -88,6 +111,17 @@ impl SelectState {
     }
 
     pub fn invert(&mut self) {
+        // Inverting before extracting a border would just select a band
+        // on the opposite side. Invert the actual coverage instead.
+        if self.border > 0 {
+            if let Some(mut pixels) = self.pixels.take() {
+                pixels.invert();
+                self.deselect();
+                self.reset_edges();
+                self.apply_selection(pixels, Combine::Replace);
+            }
+            return;
+        }
         if let Some(base) = &mut self.base {
             self.smart.forget_pick();
             self.smart.shift = -self.smart.shift;
@@ -125,6 +159,10 @@ impl OxyLayerApp {
         painter: &egui::Painter,
         canvas: Rect,
     ) {
+        if self.select.painting_selection() {
+            self.quick_canvas(response, painter, canvas);
+            return;
+        }
         if self.active_tool == ActiveTool::Crop {
             return;
         }
@@ -195,7 +233,10 @@ impl OxyLayerApp {
                     let width = w as usize;
                     let alpha = pixels.alpha();
                     for (i, (p, &a)) in image.pixels.iter_mut().zip(alpha).enumerate() {
-                        let edge = (s.outline.is_empty() || s.smart.shift != 0)
+                        let edge = (s.outline.is_empty()
+                            || s.smart.shift != 0
+                            || s.smooth != 0
+                            || s.border != 0)
                             && a >= 128
                             && ((i >= width && alpha[i - width] < 128)
                                 || (i + width < alpha.len() && alpha[i + width] < 128)
@@ -226,7 +267,9 @@ impl OxyLayerApp {
         } else {
             &outline(s.shape, &s.drag)
         };
-        if path.len() >= 2 && (s.smart.shift == 0 || !s.drag.is_empty()) {
+        if path.len() >= 2
+            && ((s.smart.shift == 0 && s.smooth == 0 && s.border == 0) || !s.drag.is_empty())
+        {
             let mut pts = path.iter().map(screen).collect::<Vec<_>>();
             pts.push(pts[0]);
             painter.add(egui::Shape::line(
@@ -366,7 +409,31 @@ impl OxyLayerApp {
         });
     }
 
+    pub(crate) fn load_transparency(&mut self, id: LayerId) {
+        if let Some(alpha) = Selection::layer_transparency(&self.document, id) {
+            self.choose_tool(ActiveTool::Select);
+            self.select.outline.clear();
+            self.select.apply_selection(alpha, self.select.smart.mode);
+            self.status_message = "Loaded layer transparency".into();
+        } else {
+            self.status_message = "No layer coverage on the canvas.".into();
+        }
+    }
+
     pub(super) fn selection_controls(&mut self, ui: &mut egui::Ui) {
+        if self.select.painting_selection() {
+            self.quick_controls(ui);
+            return;
+        }
+        ui.spacing_mut().item_spacing.y = 6.;
+        ui.horizontal(|ui| {
+            if ui.button("Selection Brush").clicked() {
+                self.start_quick(false);
+            }
+            if ui.button("Quick Mask  ·  Q").clicked() {
+                self.start_quick(true);
+            }
+        });
         ui.horizontal(|ui| {
             for (shape, label) in [
                 (Shape::Rectangle, "Rectangle"),

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Paint selections with **Quick Mask (Q)** or **Selection Brush**. Add and subtract with a soft or hard brush, check coverage in black and white, and undo strokes independently of artwork.
+- Load a layer or group’s transparency as a selection. Smooth small gaps and specks or select an inner border before feathering.
+
 - Use the Edit menu to cut, copy, copy merged artwork and paste in place. Move selected pixels to a new layer by dragging with Arrange, or use Ctrl/Command+J to copy them at their original resolution.
 - Keep clipping masks attached to their base when inserting an unclipped layer into a clipping stack.
 

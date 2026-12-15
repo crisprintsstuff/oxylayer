@@ -17,6 +17,7 @@ pub(super) enum Action {
     MoveInto(LayerId),
     MoveOut,
     EditMask,
+    LoadAlpha,
     EditAdjustment,
     Clip,
     EditDesign,
@@ -96,7 +97,7 @@ impl OxyLayerApp {
             .state(id)
             .and_then(|s| s.parent)
             .is_some_and(|p| !self.document.unlocked(self.document.layers[p].id));
-        if parent_locked && !matches!(action, Action::Select | Action::Fold) {
+        if parent_locked && !matches!(action, Action::Select | Action::Fold | Action::LoadAlpha) {
             self.status_message = "Unlock the parent group first".into();
             return;
         }
@@ -147,6 +148,7 @@ impl OxyLayerApp {
                 self.document.find_layer_mut(id).unwrap().is_clipping_mask = !clipped;
                 self.document_changed();
             }
+            Action::LoadAlpha => self.load_transparency(id),
             Action::EditMask => {
                 self.document.select_only(Some(id));
                 self.select.editing = Some(id);
@@ -271,6 +273,9 @@ impl OxyLayerApp {
                 .id_salt("layers_panel")
                 .max_rect(rect),
         );
+        if self.select.painting_selection() {
+            panel.disable();
+        }
         let frame = egui::Frame::new()
             .fill(Color32::from_rgba_unmultiplied(28, 29, 34, 246))
             .corner_radius(18)
@@ -609,6 +614,12 @@ impl OxyLayerApp {
                                         ));
                                     }
                                     row.context_menu(|ui| {
+                                        if !layer.is_adjustment()
+                                            && ui.button("Load transparency").clicked()
+                                        {
+                                            action = Some((id, Action::LoadAlpha));
+                                            ui.close();
+                                        }
                                         let label = if layer.is_clipping_mask {
                                             "Release clipping mask"
                                         } else {

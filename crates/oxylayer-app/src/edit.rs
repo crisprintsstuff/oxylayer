@@ -147,14 +147,24 @@ impl OxyLayerApp {
                 } else {
                     command.label()
                 };
-                let enabled = match command {
-                    Undo => self.history.can_undo(),
-                    Redo => self.history.can_redo(),
-                    Cut | Copy => self.pixel_source(command == Cut).is_ok(),
-                    Deselect => self.select.pixels.is_some(),
-                    Duplicate if self.select.pixels.is_some() => self.pixel_source(false).is_ok(),
-                    Duplicate => self.document.selected_layer_id.is_some(),
-                    _ => true,
+                let enabled = if self.select.painting_selection()
+                    && !matches!(command, Undo | Redo | SelectAll | Deselect)
+                {
+                    false
+                } else {
+                    match command {
+                        Undo => self.can_undo(),
+                        Redo => self.can_redo(),
+                        Cut | Copy => self.pixel_source(command == Cut).is_ok(),
+                        Deselect => {
+                            self.select.painting_selection() || self.select.pixels.is_some()
+                        }
+                        Duplicate if self.select.pixels.is_some() => {
+                            self.pixel_source(false).is_ok()
+                        }
+                        Duplicate => self.document.selected_layer_id.is_some(),
+                        _ => true,
+                    }
                 };
                 let shortcut = ui.ctx().format_shortcut(&command.shortcut());
                 if ui
@@ -179,6 +189,13 @@ impl OxyLayerApp {
             || self.new_canvas.is_some()
             || self.layer_rename.is_some()
         {
+            return;
+        }
+        if self.select.painting_selection() {
+            if matches!(command, Undo | Redo | SelectAll | Deselect) {
+                let shortcut = command.shortcut();
+                self.quick_key(shortcut.logical_key, shortcut.modifiers);
+            }
             return;
         }
         if let Err(message) = self.try_edit(command) {

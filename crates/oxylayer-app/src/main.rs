@@ -263,7 +263,20 @@ impl OxyLayerApp {
         self.needs_recomposite = true;
     }
 
+    fn can_undo(&self) -> bool {
+        self.quick_history()
+            .map_or_else(|| self.history.can_undo(), |q| q.0)
+    }
+    fn can_redo(&self) -> bool {
+        self.quick_history()
+            .map_or_else(|| self.history.can_redo(), |q| q.1)
+    }
+
     fn travel_history(&mut self, redo: bool) {
+        if self.select.painting_selection() {
+            self.quick_undo(redo);
+            return;
+        }
         self.cancel_gradient();
         self.cancel_move();
         self.painting = None;
@@ -576,9 +589,13 @@ impl eframe::App for OxyLayerApp {
                         if ui.button("Export…").clicked() {
                             self.export = Some(Default::default());
                         }
-                        self.history_menu(ui);
+                        if !self.select.painting_selection() {
+                            self.history_menu(ui);
+                        } else {
+                            ui.label("Quick Mask");
+                        }
                         if ui
-                            .add_enabled(self.history.can_redo(), egui::Button::new("↷"))
+                            .add_enabled(self.can_redo(), egui::Button::new("↷"))
                             .on_hover_text("Redo")
                             .clicked()
                         {
@@ -586,7 +603,7 @@ impl eframe::App for OxyLayerApp {
                             ctx.request_repaint();
                         }
                         if ui
-                            .add_enabled(self.history.can_undo(), egui::Button::new("↶"))
+                            .add_enabled(self.can_undo(), egui::Button::new("↶"))
                             .on_hover_text("Undo")
                             .clicked()
                         {
@@ -603,7 +620,11 @@ impl eframe::App for OxyLayerApp {
                     self.show_shortcuts = true;
                 }
                 ui.separator();
-                ui.weak(self.active_tool.hint());
+                ui.weak(if self.select.painting_selection() {
+                    "B adds · E subtracts · Q applies"
+                } else {
+                    self.active_tool.hint()
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         egui::RichText::new(format!(
