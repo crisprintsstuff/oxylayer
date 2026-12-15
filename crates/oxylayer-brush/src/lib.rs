@@ -1,7 +1,7 @@
 mod texture;
 pub use texture::{Texture, TipMask};
 mod ink;
-pub use ink::{BrushTip, StrokeInk};
+pub use ink::{BrushTip, StrokeInk, Symmetry};
 mod stroke;
 pub use stroke::{BrushStroke, StrokeOptions};
 mod retouch;
@@ -53,13 +53,19 @@ impl BrushEngine {
         settings: &BrushSettings,
         coverage: impl Fn(Vec2) -> f32,
     ) -> bool {
-        BrushTip::default().apply(target, center, settings, |x, y, weight, pixel| {
-            let pos = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-            (
-                pixel,
-                weight * settings.opacity * settings.flow * coverage(pos),
-            )
-        })
+        BrushTip::default().apply(
+            target,
+            center,
+            settings,
+            &ink::PaintStyle::default(),
+            |x, y, weight, pixel| {
+                let pos = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                (
+                    pixel,
+                    weight * settings.opacity * settings.flow * coverage(pos),
+                )
+            },
+        )
     }
 
     /// Interpolates continuous stamps along a line segment from `start` to `end`

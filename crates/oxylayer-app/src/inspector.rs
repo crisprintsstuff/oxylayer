@@ -153,6 +153,9 @@ impl OxyLayerApp {
             self.retouch.reset_source();
         }
         self.painting = None;
+        if self.active_tool != tool {
+            self.line_anchor = None;
+        }
         self.active_tool = tool;
         self.show_inspector = true;
         self.brush_settings.is_eraser = tool == ActiveTool::Eraser;
@@ -586,6 +589,7 @@ impl OxyLayerApp {
             return;
         }
         self.brush_library(ui);
+        self.paint_modes(ui);
         use crate::brushes::Section;
         ui.horizontal(|ui| {
             let section = &mut self.brushes.section;
@@ -665,6 +669,7 @@ impl OxyLayerApp {
                 .suffix("%")
                 .text("Min size"),
         );
+        crate::painting::pressure_curve(ui, opts);
         ui.weak("Requires pressure data from your device. Set grain and scatter in Texture.");
     }
 
@@ -744,11 +749,7 @@ impl OxyLayerApp {
                     })
                     .collect::<Vec<_>>()
             };
-            painter.add(egui::Shape::line(
-                points.clone(),
-                Stroke::new(3., Color32::BLACK),
-            ));
-            painter.add(egui::Shape::line(points, Stroke::new(1., Color32::WHITE)));
+            self.tip_outlines(response, painter, canvas, pos, points);
             response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
     }

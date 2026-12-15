@@ -300,6 +300,10 @@ impl OxyLayerApp {
         let Some(sel) = self.select.pixels.as_ref() else {
             return;
         };
+        if layer.lock_alpha && self.select.editing != Some(layer.id) {
+            self.status_message = "Unlock transparency before clearing image pixels.".into();
+            return;
+        }
         let size = layer.transform_size().unwrap();
         let matrix = if self.select.editing == Some(layer.id) {
             layer.mask_matrix()

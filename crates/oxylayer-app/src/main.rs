@@ -103,6 +103,8 @@ pub struct OxyLayerApp {
     pan: Vec2,
     stroke_options: StrokeOptions,
     painting: Option<painting::Gesture>,
+    symmetry: oxylayer_brush::Symmetry,
+    line_anchor: Option<painting::Anchor>,
     paint_exclusions: [Rect; 3],
 
     // Render cache
@@ -191,6 +193,8 @@ impl OxyLayerApp {
             retouch: Default::default(),
             stroke_options,
             painting: None,
+            symmetry: Default::default(),
+            line_anchor: None,
             paint_exclusions: [Rect::NOTHING; 3],
 
             canvas_texture: None,
@@ -224,6 +228,7 @@ impl OxyLayerApp {
     }
 
     fn document_changed(&mut self) {
+        self.line_anchor = None;
         self.document_dirty = true;
         self.needs_recomposite = true;
     }
@@ -284,6 +289,7 @@ impl OxyLayerApp {
         self.cancel_gradient();
         self.cancel_move();
         self.painting = None;
+        self.line_anchor = None;
         self.design.cancel();
         let mut current = self.snapshot();
         let changed = if redo {
@@ -814,6 +820,7 @@ impl eframe::App for OxyLayerApp {
                 if self.active_tool == ActiveTool::Retouch {
                     self.retouch_canvas(&response, &painter, canvas_rect);
                 }
+                self.symmetry_guides(&painter, canvas_rect);
                 self.paint_cursor(&response, &painter, canvas_rect);
                 self.gradient_guide(&painter, canvas_rect);
                 viewport_rect

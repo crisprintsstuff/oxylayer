@@ -40,6 +40,9 @@ pub struct Layer {
     pub name: String,
     pub visible: bool,
     pub locked: bool,
+    /// Protect raster alpha during pixel edits. Masks have their own coverage.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lock_alpha: bool,
     pub opacity: f32, // 0.0 .. 1.0
     pub blend_mode: BlendMode,
     pub transform: Transform2D,
@@ -63,6 +66,7 @@ impl Layer {
             name: name.into(),
             visible: true,
             locked: false,
+            lock_alpha: false,
             opacity: 1.0,
             blend_mode: BlendMode::Normal,
             transform: Transform2D::default(),

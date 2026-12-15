@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Shift-click to connect brush or eraser strokes with a straight line. Mirror marks across either or both canvas axes, including on layer masks.
+- Choose an image brush blend mode and adjust pen pressure with a response curve. Both settings travel with saved presets and brush packs.
+- Lock transparency on raster layers to recolor soft edges without changing opacity. Brush, Fill, Gradient and retouch tools respect the lock.
+
 - Adjust mask density and feather without changing painted coverage. Move a mask independently, unlink it from the artwork or copy it to another layer. Apply a mask to image transparency with Undo support.
 - Shift-click a mask thumbnail to disable or enable it. Alt/Option-click to inspect and paint the mask in grayscale. Right-click for mask settings.
 

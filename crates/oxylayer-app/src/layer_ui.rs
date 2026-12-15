@@ -301,6 +301,7 @@ impl OxyLayerApp {
         };
         let (mut mode, mut opacity) = (layer.blend_mode, layer.opacity);
         let mut clipped = layer.is_clipping_mask;
+        let mut lock_alpha = layer.lock_alpha;
         ui.add_enabled_ui(!state.locked, |ui| {
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("blend")
@@ -338,8 +339,16 @@ impl OxyLayerApp {
                     ui.label("Missing base");
                 }
             });
+            if layer.as_raster().is_some() {
+                ui.checkbox(&mut lock_alpha, "Lock transparency")
+                    .on_hover_text("Recolor existing pixels while preserving their opacity. Masks remain editable.");
+            }
         });
-        if clipped != layer.is_clipping_mask {
+        if lock_alpha != layer.lock_alpha {
+            self.checkpoint("Lock transparency");
+            self.document.selected_layer_mut().unwrap().lock_alpha = lock_alpha;
+            self.document_changed();
+        } else if clipped != layer.is_clipping_mask {
             self.layer_action(id, Action::Clip);
         } else if layer.blend_mode != mode || layer.opacity != opacity {
             self.record_named_control(&self.snapshot(), ui.ctx(), "Layer opacity / blend");

@@ -125,6 +125,7 @@ impl OxyLayerApp {
             end,
             opacity: self.fill.opacity as f32 / 100.,
             mask,
+            lock_alpha: !mask && self.document.selected_layer().is_some_and(|l| l.lock_alpha),
         }
     }
 
@@ -421,6 +422,32 @@ mod tests {
     use crate::layer_ui::Action;
     use oxylayer_core::PixelBuffer;
     use oxylayer_io::{ImageCodec, Project, ProjectFile};
+
+    #[test]
+    fn transparency_lock_survives_save_and_protects_fill_and_gradient() {
+        let mut image = PixelBuffer::new(9, 3);
+        image.set_pixel(4, 1, Rgba8::new(20, 30, 40, 88));
+        let mut app = OxyLayerApp::new(None);
+        app.replace_project(Project::from_image("Edges", image), None);
+        app.document.selected_layer_mut().unwrap().lock_alpha = true;
+        app.choose_tool(ActiveTool::Fill);
+        app.brush_settings.color = Rgba8::RED;
+        app.commit_fill(Fill::Solid);
+        let image = app.document.layers[0].as_raster().unwrap();
+        assert_eq!(image.get_pixel(0, 1), Some(Rgba8::TRANSPARENT));
+        assert_eq!(image.get_pixel(4, 1), Some(Rgba8::new(255, 0, 0, 88)));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lock.oxy");
+        ProjectFile::save_project(&app.snapshot(), &path).unwrap();
+        app.replace_project(ProjectFile::load_project(path).unwrap(), None);
+        app.choose_tool(ActiveTool::Gradient);
+        app.commit_fill(app.fill.gradient([Vec2::ZERO, Vec2::new(8., 0.)]));
+        let image = app.document.layers[0].as_raster().unwrap();
+        assert_eq!(image.get_pixel(8, 1), Some(Rgba8::TRANSPARENT));
+        let p = image.get_pixel(4, 1).unwrap();
+        assert_eq!(p.a, 88);
+        assert!(p.g > 0);
+    }
 
     #[test]
     fn image_fill_and_gradient_mask_survive_save_reopen_and_export() {

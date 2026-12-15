@@ -122,7 +122,9 @@ mod tests {
         let original = library.entries[0].settings.clone();
         let long = "ä".repeat(40);
         library.entries.push(Entry::new(&long, original.clone()));
-        let custom = library.entries[1].settings.clone();
+        let mut custom = library.entries[1].settings.clone();
+        custom.1.pressure_midpoint = 35;
+        custom.1.blend_mode = oxylayer_core::BlendMode::Multiply;
         let pack = Pack {
             oxylayer_brush_pack: 1,
             name: "Included".into(),
@@ -155,6 +157,8 @@ mod tests {
             ("/oxylayer_brush_pack", json!(2)),
             ("/brushes/1/0", json!("VALID")),
             ("/brushes/1/1/0/spacing", json!(0)),
+            ("/brushes/1/1/1/pressure_midpoint", json!(99)),
+            ("/brushes/1/1/1/blend_mode", json!("Dissolve")),
             (
                 "/brushes/1/1/0/texture/mask",
                 json!({"width":1,"height":1,"pixels":[0]}),

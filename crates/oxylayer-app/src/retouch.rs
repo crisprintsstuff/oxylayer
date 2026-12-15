@@ -184,16 +184,19 @@ impl OxyLayerApp {
                 .retouch
                 .visible
                 .then(|| (self.document.composite(), forward));
-            self.retouch.stroke = Some(RetouchStroke::new(
-                layer.as_raster().unwrap(),
-                visible,
-                mode,
-                // A dotted paint preset must not leave holes in a repair.
-                &oxylayer_brush::BrushSettings {
-                    spacing: oxylayer_brush::BrushSettings::default().spacing,
-                    ..self.brush_settings.clone()
-                },
-            ));
+            self.retouch.stroke = Some(
+                RetouchStroke::new(
+                    layer.as_raster().unwrap(),
+                    visible,
+                    mode,
+                    // A dotted paint preset must not leave holes in a repair.
+                    &oxylayer_brush::BrushSettings {
+                        spacing: oxylayer_brush::BrushSettings::default().spacing,
+                        ..self.brush_settings.clone()
+                    },
+                )
+                .with_alpha_lock(layer.lock_alpha),
+            );
             self.retouch.recorded = false;
         }
         let before = (!self.retouch.recorded).then(|| self.snapshot());

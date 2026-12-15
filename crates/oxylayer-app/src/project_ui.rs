@@ -351,6 +351,7 @@ impl OxyLayerApp {
         self.cancel_gradient();
         self.cancel_move();
         self.painting = None;
+        self.line_anchor = None;
         self.needs_recomposite = true;
     }
 

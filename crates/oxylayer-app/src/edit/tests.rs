@@ -61,6 +61,10 @@ fn cutting_is_atomic_and_locks_protect_the_source() {
     assert!(app.prepare_copy(Cut).is_err());
     assert!(app.prepare_copy(Copy).is_ok());
     app.document.selected_layer_mut().unwrap().locked = false;
+    app.document.selected_layer_mut().unwrap().lock_alpha = true;
+    assert!(app.prepare_copy(Cut).is_err());
+    assert!(app.prepare_copy(Copy).is_ok());
+    app.document.selected_layer_mut().unwrap().lock_alpha = false;
     app.copy_pixels(Cut, |e, clip| {
         e.last = Some(clip);
         Ok(())
