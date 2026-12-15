@@ -245,13 +245,10 @@ impl OxyLayerApp {
             });
             (i.pointer.primary_down(), i.key_down(Key::Space), press)
         });
-        let zoom = self.zoom;
-        let to_canvas = |pos: egui::Pos2| {
-            let d = (pos - canvas.min) / zoom;
-            Vec2::new(d.x, d.y)
-        };
+        let view = self.projection(canvas);
+        let to_canvas = |p| view.world(p);
         if let Some((pos, alt)) = press.filter(|(p, _)| {
-            !pan && canvas.contains(*p)
+            !pan && view.contains(*p)
                 && (response.is_pointer_button_down_on()
                     || response.clicked_by(PointerButton::Primary)
                     || response.drag_stopped_by(PointerButton::Primary))
@@ -261,7 +258,7 @@ impl OxyLayerApp {
         }
         let hover = response
             .hover_pos()
-            .filter(|p| canvas.contains(*p) && !pan)
+            .filter(|p| view.contains(*p) && !pan)
             .map(to_canvas);
         if self.retouch.painting() {
             if let Some(point) = hover {
@@ -292,8 +289,10 @@ impl OxyLayerApp {
             (Some(cursor), Some(offset)) => cursor + forward.transform_vector2(offset),
             _ => forward.transform_point2(source),
         };
-        let pos = canvas.min + egui::vec2(point.x, point.y) * self.zoom;
-        let painter = painter.with_clip_rect(canvas);
+        let pos = view.screen(point);
+        if !view.contains(pos) {
+            return;
+        }
         for stroke in [
             Stroke::new(3., Color32::BLACK),
             Stroke::new(1., Color32::from_rgb(115, 235, 220)),

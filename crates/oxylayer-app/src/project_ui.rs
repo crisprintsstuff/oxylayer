@@ -346,6 +346,7 @@ impl OxyLayerApp {
         self.active_tool = crate::ActiveTool::Arrange;
         self.pan = egui::Vec2::ZERO;
         self.canvas_zoom = crate::view_ui::CanvasZoom::Fit;
+        self.navigation = Default::default();
         self.layer_rename = None;
         self.retouch.reset_source();
         self.cancel_gradient();

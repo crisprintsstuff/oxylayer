@@ -279,12 +279,11 @@ impl OxyLayerApp {
             || response.drag_stopped_by(primary)
             || ctx
                 .input(|i| i.pointer.button_pressed(primary) && i.pointer.button_released(primary));
-        let area = canvas.intersect(response.rect);
-        let zoom = self.zoom;
+        let view = self.projection(canvas);
+        let inside = |pos| response.rect.contains(pos) && view.contains(pos);
         let point = |pos: Pos2, force| {
-            let d = (pos - canvas.min) / zoom;
-            if area.contains(pos) {
-                Action::Point(Vec2::new(d.x, d.y), force)
+            if inside(pos) {
+                Action::Point(view.world(pos), force)
             } else {
                 Action::Pause
             }
@@ -327,7 +326,7 @@ impl OxyLayerApp {
                 if phase == TouchPhase::Start
                     && self.painting.is_none()
                     && owns_press
-                    && area.contains(pos)
+                    && inside(pos)
                     && !self.paint_exclusions.iter().any(|r| r.contains(pos))
                 {
                     let shift = match event {

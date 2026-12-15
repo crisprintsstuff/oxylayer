@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
 use oxylayer_brush::{BrushSettings, StrokeOptions};
 use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_io::{Effects, Project};
@@ -100,6 +100,7 @@ pub struct OxyLayerApp {
     // Viewport pan & zoom
     zoom: f32,
     canvas_zoom: CanvasZoom,
+    navigation: view_ui::Navigation,
     pan: Vec2,
     stroke_options: StrokeOptions,
     painting: Option<painting::Gesture>,
@@ -189,6 +190,7 @@ impl OxyLayerApp {
 
             zoom: 1.0,
             canvas_zoom: CanvasZoom::Fit,
+            navigation: Default::default(),
             pan: Vec2::ZERO,
             retouch: Default::default(),
             stroke_options,
@@ -534,6 +536,7 @@ impl eframe::App for OxyLayerApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let in_window_menu = self.use_in_window_menu();
         if !self.show_shortcuts
             && !self.brushes.browsing()
@@ -643,12 +646,11 @@ impl eframe::App for OxyLayerApp {
                     self.active_tool.hint()
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.view_controls(ui);
                     ui.label(
                         egui::RichText::new(format!(
-                            "{} × {} px  ·  {:.0}%",
-                            self.document.width,
-                            self.document.height,
-                            self.zoom * ctx.pixels_per_point() * 100.0,
+                            "{} × {} px",
+                            self.document.width, self.document.height
                         ))
                         .small(),
                     );
@@ -669,44 +671,9 @@ impl eframe::App for OxyLayerApp {
                 let (viewport_rect, response) =
                     ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
 
-                let last_zoom = self.zoom;
                 self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
-
-                // Pan and zoom with scroll wheel, middle click, or space-drag.
-                // Use real wheel events. A scroll area's inertial tail can continue
-                // after the pointer leaves the font list or inspector.
-                let scroll_delta = ui.input(|i| {
-                    i.events
-                        .iter()
-                        .filter_map(|e| match e {
-                            egui::Event::MouseWheel {
-                                delta, modifiers, ..
-                            } if !modifiers.command => Some(delta.y),
-                            _ => None,
-                        })
-                        .sum::<f32>()
-                });
-                if scroll_delta != 0.0
-                    && response.hovered()
-                    && !egui::Popup::is_any_open(&ctx)
-                    && response.hover_pos().is_some_and(|p| {
-                        !self.show_inspector || !self.inspector_rect(viewport_rect).contains(p)
-                    })
-                {
-                    self.canvas_zoom = CanvasZoom::Manual;
-                    let zoom_factor = if scroll_delta > 0.0 { 1.08 } else { 0.92 };
-                    self.zoom = (self.zoom * zoom_factor).clamp(0.01, 15.0);
-                }
-
-                if response.dragged_by(egui::PointerButton::Middle)
-                    || (response.dragged() && ui.input(|i| i.key_down(egui::Key::Space)))
-                {
-                    self.canvas_zoom = CanvasZoom::Manual;
-                    self.pan += response.drag_delta();
-                }
-                if self.zoom != last_zoom {
-                    ctx.request_repaint();
-                }
+                let navigating = self.navigate(&response, viewport_rect);
+                self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
                 let doc_w = self.document.width as f32;
                 let doc_h = self.document.height as f32;
                 let scaled_w = doc_w * self.zoom;
@@ -716,49 +683,15 @@ impl eframe::App for OxyLayerApp {
                 let canvas_rect =
                     Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
 
-                self.move_mask_canvas(&response, canvas_rect);
-                self.paint_canvas(&response, canvas_rect);
-                self.fill_canvas(&response, canvas_rect);
-                let moving = self.move_pixels(&response, canvas_rect);
-
-                // Checkerboard pattern
-                let painter = ui.painter_at(viewport_rect);
-                let checker_size = 14.0;
-                let clip_rect = canvas_rect.intersect(viewport_rect);
-
-                if clip_rect.is_positive() {
-                    let min_x =
-                        ((clip_rect.min.x - canvas_rect.min.x) / checker_size).floor() as i32;
-                    let max_x =
-                        ((clip_rect.max.x - canvas_rect.min.x) / checker_size).ceil() as i32;
-                    let min_y =
-                        ((clip_rect.min.y - canvas_rect.min.y) / checker_size).floor() as i32;
-                    let max_y =
-                        ((clip_rect.max.y - canvas_rect.min.y) / checker_size).ceil() as i32;
-
-                    for y in min_y..max_y {
-                        for x in min_x..max_x {
-                            let is_white = (x + y) % 2 == 0;
-                            let color = if is_white {
-                                Color32::from_rgb(25, 25, 28)
-                            } else {
-                                Color32::from_rgb(18, 18, 20)
-                            };
-                            let tile_rect = Rect::from_min_size(
-                                Pos2::new(
-                                    canvas_rect.min.x + x as f32 * checker_size,
-                                    canvas_rect.min.y + y as f32 * checker_size,
-                                ),
-                                Vec2::splat(checker_size),
-                            );
-                            painter.rect_filled(
-                                tile_rect.intersect(clip_rect),
-                                CornerRadius::ZERO,
-                                color,
-                            );
-                        }
-                    }
+                let view = self.projection(canvas_rect);
+                if !navigating {
+                    self.move_mask_canvas(&response, canvas_rect);
+                    self.paint_canvas(&response, canvas_rect);
+                    self.fill_canvas(&response, canvas_rect);
                 }
+                let moving = !navigating && self.move_pixels(&response, canvas_rect);
+                let painter = ui.painter_at(viewport_rect);
+                view.checkerboard(&painter);
 
                 // A gesture may stop between motion events. Always restore the
                 // full-resolution canvas on release, even at the same position.
@@ -776,13 +709,9 @@ impl eframe::App for OxyLayerApp {
                 if interactive
                     && self.gesture.is_some()
                     && !self.enhance.comparing
-                    && self.previews.draw(
-                        &painter,
-                        canvas_rect,
-                        self.zoom,
-                        &self.document,
-                        &self.effects,
-                    )
+                    && self
+                        .previews
+                        .draw(&painter, view, &self.document, &self.effects)
                 {
                     self.needs_recomposite = false;
                 } else {
@@ -790,39 +719,42 @@ impl eframe::App for OxyLayerApp {
                         self.update_texture(&ctx);
                     }
                     if let Some(texture) = &self.canvas_texture {
-                        painter.image(
-                            texture.id(),
-                            canvas_rect,
-                            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                            Color32::WHITE,
-                        );
+                        view.image(&painter, texture.id());
                     }
                 }
-
-                // Canvas outline
-                painter.rect_stroke(
-                    canvas_rect,
-                    CornerRadius::same(24),
-                    Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 255, 255, 30)),
-                    StrokeKind::Inside,
-                );
-
-                if !self.moving_pixels() {
-                    self.selection_canvas(&response, &painter, canvas_rect);
+                view.outline(&painter);
+                if navigating {
+                    if self.active_tool != ActiveTool::Crop {
+                        self.draw_selection(&painter, canvas_rect);
+                    }
+                    self.symmetry_guides(&painter, canvas_rect);
+                } else {
+                    if !self.moving_pixels() {
+                        self.selection_canvas(&response, &painter, canvas_rect);
+                    }
+                    if self.active_tool == ActiveTool::Crop {
+                        self.crop_canvas(&response, &painter, canvas_rect);
+                    }
+                    self.design_canvas(&response, &painter, canvas_rect);
+                    if !moving {
+                        self.arrange_canvas(&response, &painter, canvas_rect);
+                    }
+                    if self.active_tool == ActiveTool::Retouch {
+                        self.retouch_canvas(&response, &painter, canvas_rect);
+                    }
+                    self.symmetry_guides(&painter, canvas_rect);
+                    self.paint_cursor(&response, &painter, canvas_rect);
+                    self.gradient_guide(&painter, canvas_rect);
+                    if response.hovered()
+                        && !ctx.egui_wants_keyboard_input()
+                        && ctx.input(|i| {
+                            !i.pointer.any_down()
+                                && (i.key_down(egui::Key::Space) || i.key_down(egui::Key::R))
+                        })
+                    {
+                        ctx.set_cursor_icon(egui::CursorIcon::Grab);
+                    }
                 }
-                if self.active_tool == ActiveTool::Crop {
-                    self.crop_canvas(&response, &painter, canvas_rect);
-                }
-                self.design_canvas(&response, &painter, canvas_rect);
-                if !moving {
-                    self.arrange_canvas(&response, &painter, canvas_rect);
-                }
-                if self.active_tool == ActiveTool::Retouch {
-                    self.retouch_canvas(&response, &painter, canvas_rect);
-                }
-                self.symmetry_guides(&painter, canvas_rect);
-                self.paint_cursor(&response, &painter, canvas_rect);
-                self.gradient_guide(&painter, canvas_rect);
                 viewport_rect
             });
 

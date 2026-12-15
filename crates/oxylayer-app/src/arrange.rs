@@ -301,8 +301,9 @@ impl OxyLayerApp {
         }
         let ctx = &response.ctx;
         let zoom = self.zoom;
-        let screen = |v: Vec2| canvas.min + egui::vec2(v.x, v.y) * zoom;
-        let world = |p: Pos2| Vec2::new(p.x - canvas.min.x, p.y - canvas.min.y) / zoom;
+        let view = self.projection(canvas);
+        let screen = |v| view.screen(v);
+        let world = |p| view.world(p);
         let (origin, pos, space, escape, alt, down) = ctx.input(|i| {
             (
                 i.pointer.press_origin(),
@@ -316,7 +317,7 @@ impl OxyLayerApp {
         let extend = ctx.input(|i| i.modifiers.command || i.modifiers.shift);
         if !space && !extend && response.double_clicked() {
             if let Some(id) = pos
-                .filter(|p| canvas.contains(*p))
+                .filter(|p| view.contains(*p))
                 .and_then(|p| hit(&self.document, world(p)))
             {
                 self.reveal_layer(id);
@@ -377,7 +378,7 @@ impl OxyLayerApp {
             let drag = response.drag_started_by(PointerButton::Primary);
             if drag || response.clicked_by(PointerButton::Primary) {
                 if let Some(start) = origin.or(pos) {
-                    if (mode.is_none() || extend) && canvas.contains(start) {
+                    if (mode.is_none() || extend) && view.contains(start) {
                         let target = hit(&self.document, world(start))
                             .and_then(|id| canvas_target(&self.document, id, drag && !extend));
                         if extend {

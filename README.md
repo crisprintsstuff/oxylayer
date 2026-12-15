@@ -330,7 +330,17 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 - **Layers** shows previews in stacking order. Drag a name to reorder, double-click to rename or right-click for layer actions. Click the circle to change visibility or the padlock to prevent editing. Drag the opacity value or click to type a percentage.
 - **Arrange** selects the top visible unlocked layer at the pointer. Text also responds in the spaces between letters. Use the Layers panel to select empty layers. Hold Alt (Option on macOS) to bypass snapping. Escape cancels a drag. Large canvases preview at reduced resolution during a drag and return to full resolution on release.
 - **Inspector** follows the active tool. Undo and redo cover strokes, layer edits, transforms and effects together.
-- **View** offers Fit Canvas, 100% Zoom and controls to reopen Layers or Inspector. **File → Recent Projects** remembers the last eight opened or saved projects locally.
+- **View** offers canvas navigation and controls to reopen Layers or Inspector. **File → Recent Projects** remembers the last eight opened or saved projects locally.
+
+### Canvas navigation (development build)
+
+Hold **R** and drag around the center of the workspace to turn the canvas. Hold **Shift** to snap to 15° increments. Release to keep the angle and continue with your current tool, or press **Esc** during the drag to cancel. For a precise angle, drag the degree value in the status bar or click it to type. **View** offers 90° turns and **Reset angle** returns the view to upright.
+
+Scroll to zoom around the pointer. Pan with **Space** and a drag or scroll, or drag with the middle mouse button. On supported trackpads, scroll to pan, pinch to zoom and twist to rotate. Click **Fit** to see all four corners at the current angle, or click the zoom percentage for 100%.
+
+Each open tab keeps its own view. Navigation leaves undo history, saved projects and exported images unchanged.
+
+### Keyboard shortcuts
 
 | Action | Windows and Linux | macOS |
 | --- | --- | --- |
@@ -372,7 +382,10 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 | Save As | Ctrl+Shift+S | Command+Shift+S |
 | Export | Ctrl+E | Command+E |
 | Pan canvas | Space+drag or middle-button drag | Space+drag or middle-button drag |
-| Zoom canvas | Scroll wheel | Scroll wheel |
+| Rotate view / snap to 15° | R+drag / Shift+R+drag | R+drag / Shift+R+drag |
+| Zoom at pointer | Scroll wheel | Scroll wheel |
+| Zoom in / out | Ctrl + plus / minus | Command + plus / minus |
+| Fit canvas / 100% zoom | Ctrl+0 / Ctrl+1 | Command+0 / Command+1 |
 
 ## Build from source
 

@@ -1,5 +1,6 @@
 //! During an Arrange gesture, send one textured quad per visible layer
 //! through egui's wgpu renderer. Keep the CPU composite authoritative.
+use crate::view_ui::Projection;
 use eframe::egui::{self, Color32, Mesh, Painter, Rect, TextureHandle};
 use glam::Vec2;
 use oxylayer_core::{BlendMode, Document, Layer, PixelBuffer};
@@ -70,6 +71,50 @@ fn quad(layer: &Layer, texture: egui::TextureId, canvas: Rect, zoom: f32) -> Mes
     mesh
 }
 
+// The GPU scissor is screen-aligned. Clip each layer quad in the flat
+// canvas first, interpolating UVs at intersections, then rotate the polygon.
+fn clip_quad(mut mesh: Mesh, view: Projection) -> Option<Mesh> {
+    let r = view.rect;
+    for (axis, edge, side) in [
+        (0, r.left(), 1.),
+        (0, r.right(), -1.),
+        (1, r.top(), 1.),
+        (1, r.bottom(), -1.),
+    ] {
+        let inside = |v: &egui::epaint::Vertex| (v.pos[axis] - edge) * side >= 0.;
+        if mesh.vertices.iter().all(inside) {
+            continue;
+        }
+        let input = std::mem::take(&mut mesh.vertices);
+        let mut prev = *input.last()?;
+        for curr in input {
+            if inside(&prev) != inside(&curr) {
+                let t = (edge - prev.pos[axis]) / (curr.pos[axis] - prev.pos[axis]);
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: prev.pos.lerp(curr.pos, t),
+                    uv: prev.uv.lerp(curr.uv, t),
+                    color: curr.color,
+                });
+            }
+            if inside(&curr) {
+                mesh.vertices.push(curr);
+            }
+            prev = curr;
+        }
+        if mesh.vertices.len() < 3 {
+            return None;
+        }
+    }
+    for v in &mut mesh.vertices {
+        v.pos = view.turn(v.pos);
+    }
+    mesh.indices.clear();
+    for i in 2..mesh.vertices.len() as u32 {
+        mesh.indices.extend([0, i - 1, i]);
+    }
+    Some(mesh)
+}
+
 impl Preview {
     pub fn clear(&mut self) {
         self.textures.clear();
@@ -79,8 +124,7 @@ impl Preview {
     pub fn draw(
         &mut self,
         painter: &Painter,
-        canvas: Rect,
-        zoom: f32,
+        view: Projection,
         doc: &Document,
         effects: &Effects,
     ) -> bool {
@@ -91,13 +135,12 @@ impl Preview {
             self.textures.clear();
             return false;
         }
-        let painter = painter.with_clip_rect(canvas);
         if let Some(bg) = doc.background_color {
-            painter.rect_filled(
-                canvas,
-                0.,
+            painter.add(egui::Shape::convex_polygon(
+                view.corners(view.rect).to_vec(),
                 Color32::from_rgba_unmultiplied(bg.r, bg.g, bg.b, bg.a),
-            );
+                egui::Stroke::NONE,
+            ));
         }
         // Keep a COW reference to identify unchanged uploads without hashing
         // the image. Drop the entire cache when the pointer is released.
@@ -120,12 +163,10 @@ impl Preview {
                 self.textures.truncate(count);
                 self.textures.push((pixels.clone(), texture));
             }
-            painter.add(egui::Shape::mesh(quad(
-                layer,
-                self.textures[count].1.id(),
-                canvas,
-                zoom,
-            )));
+            let mesh = quad(layer, self.textures[count].1.id(), view.rect, view.zoom);
+            if let Some(mesh) = clip_quad(mesh, view) {
+                painter.add(egui::Shape::mesh(mesh));
+            }
             count += 1;
         }
         self.textures.truncate(count);
@@ -137,6 +178,25 @@ impl Preview {
 mod tests {
     use super::*;
     use oxylayer_core::Rgba8;
+
+    #[test]
+    fn rotated_preview_clips_a_placed_image_without_stretching_uvs() {
+        let mut layer = Layer::new_raster("Wide", PixelBuffer::new(20, 10));
+        layer.transform.translation.x = -5.;
+        let rect = Rect::from_min_size(egui::pos2(2., 4.), egui::Vec2::splat(10.));
+        let view = Projection::new(rect, 1., 36.);
+        let mesh = quad(&layer, egui::TextureId::Managed(1), rect, 1.);
+        let clipped = clip_quad(mesh, view).unwrap();
+        assert_eq!(clipped.indices.len(), 6);
+        for vertex in clipped.vertices {
+            let p = view.world(vertex.pos);
+            assert!(p.min_element() >= -0.001 && p.max_element() <= 10.001);
+            assert!((p.x + 5. - vertex.uv.x * 20.).abs() < 0.001);
+            assert!((p.y - vertex.uv.y * 10.).abs() < 0.001);
+        }
+        layer.transform.translation.x = 12.;
+        assert!(clip_quad(quad(&layer, egui::TextureId::Managed(1), rect, 1.), view).is_none());
+    }
 
     #[test]
     fn transformed_quad_keeps_uv_and_opacity_on_flips() {
@@ -168,7 +228,12 @@ mod tests {
         ctx.run_ui(Default::default(), |ui| {
             let canvas = ui.max_rect();
             let draw = |p: &mut Preview, d: &Document| {
-                p.draw(ui.painter(), canvas, 1., d, &Effects::default())
+                p.draw(
+                    ui.painter(),
+                    Projection::new(canvas, 1., 0.),
+                    d,
+                    &Effects::default(),
+                )
             };
             preview.enabled = true;
             assert!(!draw(&mut preview, &doc));

@@ -169,23 +169,23 @@ impl OxyLayerApp {
         if self.active_tool == ActiveTool::Crop {
             return;
         }
+        let view = self.projection(canvas);
         let s = &mut self.select;
         let ctx = &response.ctx;
         let w = self.document.width;
         let h = self.document.height;
         let world = |p: Pos2| {
-            let d = (p - canvas.min) / self.zoom;
+            let d = view.world(p);
             Vec2::new(d.x.clamp(0., w as f32), d.y.clamp(0., h as f32))
         };
-        let screen = |p: &Vec2| canvas.min + egui::vec2(p.x, p.y) * self.zoom;
         if self.active_tool == ActiveTool::Select && !ctx.input(|i| i.key_down(Key::Space)) {
-            if response.hover_pos().is_some_and(|p| canvas.contains(p)) {
+            if response.hover_pos().is_some_and(|p| view.contains(p)) {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             }
             if s.shape != Shape::Wand && response.drag_started_by(PointerButton::Primary) {
                 if let Some(origin) = ctx
                     .input(|i| i.pointer.press_origin())
-                    .filter(|p| canvas.contains(*p))
+                    .filter(|p| view.contains(*p))
                 {
                     s.smart.drag_mode = s.smart.operation(ctx.input(|i| i.modifiers));
                     s.drag = vec![world(origin)];
@@ -210,7 +210,7 @@ impl OxyLayerApp {
             } else if response.clicked_by(PointerButton::Primary) {
                 if let Some(p) = response
                     .interact_pointer_pos()
-                    .filter(|p| canvas.contains(*p))
+                    .filter(|p| view.contains(*p))
                 {
                     let mode = s.smart.operation(ctx.input(|i| i.modifiers));
                     if s.shape == Shape::Wand {
@@ -228,6 +228,19 @@ impl OxyLayerApp {
                 }
             }
         }
+        self.draw_selection(painter, canvas);
+    }
+
+    pub(super) fn draw_selection(&mut self, painter: &egui::Painter, canvas: Rect) {
+        let view = self.projection(canvas);
+        let (w, h) = (self.document.width, self.document.height);
+        let s = &mut self.select;
+        if let Some(session) = s.quick.as_mut() {
+            session.draw(painter, view, w as usize, s.brush.opacity);
+            return;
+        }
+        let ctx = painter.ctx();
+        let screen = |p: &Vec2| view.screen(*p);
         let path = if s.drag.is_empty() {
             if let Some(pixels) = &s.pixels {
                 let texture = s.overlay.get_or_insert_with(|| {
@@ -259,12 +272,7 @@ impl OxyLayerApp {
                     }
                     ctx.load_texture("Selection coverage", image, egui::TextureOptions::LINEAR)
                 });
-                painter.image(
-                    texture.id(),
-                    canvas,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1., 1.)),
-                    Color32::WHITE,
-                );
+                view.image(painter, texture.id());
             }
             &s.outline
         } else {

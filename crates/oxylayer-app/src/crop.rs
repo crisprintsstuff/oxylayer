@@ -103,6 +103,7 @@ impl OxyLayerApp {
     ) {
         let ctx = &response.ctx;
         let size = self.canvas_pixels();
+        let view = self.projection(canvas);
         let to_pixel = |p: Pos2| {
             let d = (p - canvas.min) / self.zoom;
             Pos2::new(d.x.round().clamp(0., size.x), d.y.round().clamp(0., size.y))
@@ -117,13 +118,17 @@ impl OxyLayerApp {
         let (space, origin, pointer, down) = ctx.input(|i| {
             (
                 i.key_down(Key::Space),
-                i.pointer.press_origin(),
-                i.pointer.interact_pos(),
+                i.pointer.press_origin().map(|p| view.flat(p)),
+                i.pointer.interact_pos().map(|p| view.flat(p)),
                 i.pointer.primary_down(),
             )
         });
         if !space {
-            if let Some(p) = response.hover_pos().filter(|p| canvas.contains(*p)) {
+            if let Some(p) = response
+                .hover_pos()
+                .map(|p| view.flat(p))
+                .filter(|p| canvas.contains(*p))
+            {
                 ctx.set_cursor_icon(if crop.area.is_some_and(|a| screen(a).contains(p)) {
                     egui::CursorIcon::Move
                 } else {
@@ -179,28 +184,29 @@ impl OxyLayerApp {
             Rect::from_min_max(Pos2::new(canvas.left(), area.top()), area.left_bottom()),
             Rect::from_min_max(area.right_top(), Pos2::new(canvas.right(), area.bottom())),
         ] {
-            painter.rect_filled(rect, 0., Color32::from_black_alpha(165));
+            if rect.is_positive() {
+                painter.add(egui::Shape::convex_polygon(
+                    view.corners(rect).to_vec(),
+                    Color32::from_black_alpha(165),
+                    Stroke::NONE,
+                ));
+            }
         }
         for i in [1., 2.] {
             let p = area.min + area.size() * (i / 3.);
-            painter.vline(
-                p.x,
-                area.y_range(),
-                Stroke::new(1., Color32::from_white_alpha(145)),
-            );
-            painter.hline(
-                area.x_range(),
-                p.y,
-                Stroke::new(1., Color32::from_white_alpha(145)),
-            );
+            let stroke = Stroke::new(1., Color32::from_white_alpha(145));
+            for line in [
+                [Pos2::new(p.x, area.top()), Pos2::new(p.x, area.bottom())],
+                [Pos2::new(area.left(), p.y), Pos2::new(area.right(), p.y)],
+            ] {
+                painter.line_segment(line.map(|pt| view.turn(pt)), stroke);
+            }
         }
-        painter.rect_stroke(
-            area,
-            0.,
+        painter.add(egui::Shape::closed_line(
+            view.corners(area).to_vec(),
             Stroke::new(1.5, Color32::WHITE),
-            egui::StrokeKind::Inside,
-        );
-        for p in corners(area) {
+        ));
+        for p in view.corners(area) {
             painter.rect_filled(
                 Rect::from_center_size(p, Vec2::splat(9.)),
                 2.,

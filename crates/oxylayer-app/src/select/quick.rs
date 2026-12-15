@@ -7,7 +7,7 @@ pub(super) struct Brush {
     size: f32,
     hardness: u8,
     subtract: bool,
-    opacity: u8,
+    pub(super) opacity: u8,
 }
 
 impl Default for Brush {
@@ -104,7 +104,13 @@ impl Session {
         self.texture = None;
     }
 
-    fn draw(&mut self, p: &egui::Painter, canvas: Rect, width: usize, opacity: u8) {
+    pub(super) fn draw(
+        &mut self,
+        p: &egui::Painter,
+        view: crate::view_ui::Projection,
+        width: usize,
+        opacity: u8,
+    ) {
         // Refresh only the touched rectangle while dragging. The matte is
         // rendered directly from coverage, even over transparent artwork.
         let dirty = self.dirty.take();
@@ -134,12 +140,7 @@ impl Session {
             self.texture
                 .insert(p.ctx().load_texture("Quick Mask", full, options))
         };
-        p.image(
-            texture.id(),
-            canvas,
-            Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.)),
-            Color32::WHITE,
-        );
+        view.image(p, texture.id());
     }
 }
 
@@ -335,14 +336,18 @@ impl OxyLayerApp {
         painter: &egui::Painter,
         canvas: Rect,
     ) {
+        let view = self.projection(canvas);
         let Some(session) = self.select.quick.as_mut() else {
             return;
         };
         let brush = &self.select.brush;
         let ctx = &response.ctx;
-        let area = canvas.intersect(response.rect);
-        let allowed = |p| area.contains(p) && !self.paint_exclusions.iter().any(|r| r.contains(p));
-        let world = |p: Pos2| Vec2::new(p.x - canvas.left(), p.y - canvas.top()) / self.zoom;
+        let allowed = |p| {
+            response.rect.contains(p)
+                && view.contains(p)
+                && !self.paint_exclusions.iter().any(|r| r.contains(p))
+        };
+        let world = |p| view.world(p);
         let blocked = self.show_shortcuts
             || self.brushes.browsing()
             || self.export.is_some()
@@ -401,7 +406,7 @@ impl OxyLayerApp {
                 }
             });
         }
-        session.draw(painter, canvas, self.document.width as usize, brush.opacity);
+        session.draw(painter, view, self.document.width as usize, brush.opacity);
         if !blocked {
             if let Some(pos) = response.hover_pos().filter(|&p| allowed(p)) {
                 ctx.set_cursor_icon(egui::CursorIcon::None);

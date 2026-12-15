@@ -510,14 +510,9 @@ impl OxyLayerApp {
             return false;
         };
         let matrix = layer.transform.to_affine2(size.x, size.y);
-        let screen = |p: Vec2| {
-            let world = matrix.transform_point2(p + drawing.offset) * self.zoom;
-            canvas.min + egui::vec2(world.x, world.y)
-        };
-        let local = |pos: Pos2| {
-            let v = (pos - canvas.min) / self.zoom;
-            inverse.transform_point2(Vec2::new(v.x, v.y)) - drawing.offset
-        };
+        let view = crate::view_ui::Projection::new(canvas, self.zoom, self.navigation.angle);
+        let screen = |p: Vec2| view.screen(matrix.transform_point2(p + drawing.offset));
+        let local = |pos: Pos2| inverse.transform_point2(view.world(pos)) - drawing.offset;
         let bounds = path.bounds();
         let mut points = g.endpoints(bounds);
         let [from, to] = points.map(screen);
