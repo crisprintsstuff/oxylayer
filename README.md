@@ -52,6 +52,19 @@ A dot marks unsaved changes. Every 30 seconds, OxyLayer checks open tabs and wri
 
 Use **Export…** to choose PNG, JPEG or lossless WebP and preview the output dimensions. Scale resamples the rendered canvas from 1% to 400%, up to 100 megapixels and 32,768 pixels per side. PNG and WebP can keep transparency or use a solid background. JPEG always uses a background and offers a quality slider.
 
+## Image and canvas size (development build)
+
+Open **Image → Image Size…** to resize the whole composition, including hidden and locked layers. Enter pixels or a percentage of the original dimensions. **Lock aspect ratio** keeps the proportions of the original canvas. Turn it off to stretch the artwork. Resizing changes layer placement and scale while preserving source pixels, editable type, paths, fill layers and masks.
+
+- **Resolution** shows the print size in inches. Changing DPI alone keeps the same pixel dimensions. OxyLayer saves DPI in the project and writes it to PNG and JPEG exports. It reads equal horizontal and vertical densities from PNG and JFIF headers. Files without a supported density open at 72 DPI.
+- **Raster sampling** controls how transformed image layers render in the document. Use **Bilinear** for smooth edges or **Nearest neighbor** for crisp pixel art. The latter uses CPU Arrange previews. Export at 100% to avoid a second scaling step.
+
+Open **Image → Canvas Size…** to change the bounds around the artwork. Pick one of nine anchors and check the pink frame in the preview. For example, anchor the middle left and increase the width to add space on the right. Shrinking the canvas keeps off-canvas pixels. To paint across a larger canvas, add a new image layer with **+**.
+
+Both dialogs support **Reset**, **Cancel** and **Apply**. Each applied change takes one undo step. Changing pixel dimensions clears the temporary selection and fits the result to the workspace. The limit is 100 megapixels and 32,768 pixels per side, or the device texture limit if lower.
+
+Use **Save As** to keep a separate copy for older versions. They may ignore nearest-neighbor sampling or the skew that preserves a rotated layer during an uneven stretch.
+
 ## Draw and edit paths
 
 Try the [Orchard SVG](crates/oxylayer-io/tests/fixtures/Orchard.svg). Choose **File → Open**, sample the green leaf with **Eyedropper** (I) and press **P** to draw another leaf. Click at the stem, drag to make a curved edge, click for the tip, drag back along the opposite edge, then click the first anchor to close it.
@@ -349,6 +362,8 @@ Each open tab keeps its own view. Navigation leaves undo history, saved projects
 | Open | Ctrl+O | Command+O |
 | Close tab | Ctrl+W | Command+W |
 | Place Image | Ctrl+Shift+P | Command+Shift+P |
+| Image Size | Ctrl+Alt+I | Command+Option+I |
+| Canvas Size | Ctrl+Alt+C | Command+Option+C |
 | Cut / Copy | Ctrl+X / Ctrl+C | Command+X / Command+C |
 | Copy Merged | Ctrl+Shift+C | Command+Shift+C |
 | Paste / Paste in Place | Ctrl+V / Ctrl+Shift+V | Command+V / Command+Shift+V |

@@ -181,6 +181,7 @@ impl OxyLayerApp {
                 .transform_point2(old * 0.5);
             scale = (old * l.transform.scale.abs() / size).min_element();
             t.rotation = l.transform.rotation;
+            t.shear = l.transform.shear;
             t.scale = l.transform.scale.signum();
         }
         t.scale *= scale;

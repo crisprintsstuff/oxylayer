@@ -21,7 +21,8 @@ fn visible(doc: &Document) -> impl Iterator<Item = &Layer> {
 }
 
 fn supported(doc: &Document, effects: &Effects, max_side: usize) -> bool {
-    if effects.vignette_enabled
+    if doc.sampling == oxylayer_core::Sampling::Nearest
+        || effects.vignette_enabled
         || effects.focus_enabled
         || !effects.color_adjustments.is_identity()
         || effects.stack.iter().any(|e| e.is_active())

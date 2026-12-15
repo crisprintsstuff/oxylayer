@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Resize the full layered image in pixels or percent. Lock proportions, choose bilinear or nearest-neighbor sampling and set print resolution. PNG and JPEG exports carry the document DPI.
+- Change canvas bounds with a nine-point anchor and preview. Keep pixels outside the canvas and undo a resize in one step.
+
 ## 0.3.0
 
 ### Canvas navigation

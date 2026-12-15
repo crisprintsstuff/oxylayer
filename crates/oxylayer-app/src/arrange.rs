@@ -116,7 +116,7 @@ const HANDLES: [Vec2; 8] = [
     Vec2::new(0., 0.5),
 ];
 
-fn bounds(t: Transform2D, size: Vec2) -> [Vec2; 3] {
+pub(super) fn bounds(t: Transform2D, size: Vec2) -> [Vec2; 3] {
     let matrix = t.to_affine2(size.x, size.y);
     let corners =
         [Vec2::ZERO, Vec2::X, Vec2::Y, Vec2::ONE].map(|p| matrix.transform_point2(p * size));
@@ -222,6 +222,11 @@ pub(super) fn apply_frame(
         let t = &mut layer.transform;
         t.translation = matrix.transform_point2(local) - pivot;
         t.scale = old.transform.scale * target.scale;
+        t.shear = if reflected {
+            -old.transform.shear
+        } else {
+            old.transform.shear
+        };
         t.rotation = target.rotation
             + if reflected {
                 -old.transform.rotation

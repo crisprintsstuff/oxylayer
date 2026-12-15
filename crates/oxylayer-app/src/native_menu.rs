@@ -15,6 +15,7 @@ const RECENT_PREFIX: &str = "oxylayer.recent.";
 
 pub(super) enum Action {
     File(Command),
+    Size(crate::sizing::SizeCommand),
     Edit(EditCommand),
     Recent(PathBuf),
     View(ViewCommand),
@@ -91,6 +92,11 @@ impl NativeMenu {
             ))?;
         }
 
+        let image = Submenu::new("Image", true);
+        for command in crate::sizing::COMMANDS {
+            let label = command.label();
+            image.append(&MenuItem::with_id(label, label, true, None))?;
+        }
         let view = Submenu::new("View", true);
         let layers = CheckMenuItem::with_id("Layers", "Layers", true, true, None);
         let inspector = CheckMenuItem::with_id("Inspector", "Inspector", true, true, None);
@@ -119,7 +125,7 @@ impl NativeMenu {
             &PredefinedMenuItem::separator(),
             &PredefinedMenuItem::bring_all_to_front(None),
         ])?;
-        menu.append_items(&[&app, &file, &edit, &view, &window])?;
+        menu.append_items(&[&app, &file, &edit, &image, &view, &window])?;
 
         let (sender, events) = mpsc::channel();
         let ctx = ctx.clone();
@@ -132,6 +138,11 @@ impl NativeMenu {
                 EDIT_COMMANDS.into_iter().find(|c| c.label() == event.id.0)
             {
                 Some(Action::Edit(command))
+            } else if let Some(command) = crate::sizing::COMMANDS
+                .into_iter()
+                .find(|c| c.label() == event.id.0)
+            {
+                Some(Action::Size(command))
             } else if let Some(command) = VIEW_COMMANDS
                 .into_iter()
                 .find(|command| command.label() == event.id.0)

@@ -187,6 +187,9 @@ impl OxyLayerApp {
                 .collect::<Vec<_>>()
         });
         for event in events {
+            if self.sizing.is_some() {
+                break;
+            }
             match event {
                 egui::Event::Cut => self.run_edit(crate::edit::Command::Cut),
                 egui::Event::Copy => self.run_edit(crate::edit::Command::Copy),
@@ -268,6 +271,8 @@ impl OxyLayerApp {
                     self.browser.focus = true;
                 }
                 Key::A => self.run_edit(Command::SelectAll),
+                Key::I if mods.alt => self.open_size(crate::sizing::SizeCommand::Image),
+                Key::C if mods.alt => self.open_size(crate::sizing::SizeCommand::Canvas),
                 Key::I if mods.shift => self.select.invert(),
                 Key::Z => self.travel_history(mods.shift),
                 Key::Y => self.travel_history(true),
@@ -466,6 +471,7 @@ impl OxyLayerApp {
                     .add(
                         egui::DragValue::new(&mut d)
                             .range(1.0..=1_000_000.)
+                            .clamp_existing_to_range(false)
                             .suffix(" px"),
                     )
                     .changed()
@@ -507,9 +513,8 @@ impl OxyLayerApp {
         ui.separator();
         ui.strong("Align to canvas");
         let canvas = glam::vec2(self.document.width as f32, self.document.height as f32);
-        let (sin, cos) = t.rotation.sin_cos();
-        let extent =
-            (dimensions * cos.abs() + glam::vec2(dimensions.y, dimensions.x) * sin.abs()) * 0.5;
+        let [min, _, max] = crate::arrange::bounds(t, size);
+        let extent = (max - min) * 0.5;
         for (axis, names) in [["Left", "Center", "Right"], ["Top", "Middle", "Bottom"]]
             .into_iter()
             .enumerate()

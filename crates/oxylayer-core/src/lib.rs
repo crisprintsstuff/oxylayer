@@ -6,6 +6,8 @@ pub use groups::{LayerInfo, StackEdit};
 pub mod history;
 pub mod layer;
 pub mod selection;
+mod sizing;
+pub use sizing::{valid_dimensions, Anchor, Sampling};
 pub mod transform;
 
 pub use blend::BlendMode;

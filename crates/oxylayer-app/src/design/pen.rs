@@ -15,6 +15,9 @@ pub(crate) struct Pen {
 }
 
 impl Pen {
+    pub(crate) fn has_points(&self) -> bool {
+        !self.anchors.is_empty()
+    }
     pub(crate) fn undo(&mut self) -> bool {
         self.dragging = false;
         self.anchors.pop().is_some()
