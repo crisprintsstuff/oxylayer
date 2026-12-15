@@ -148,6 +148,10 @@ impl OxyLayerApp {
         if self.select.painting_selection() {
             return;
         }
+        self.cancel_mask_drag();
+        if self.select.mask_view.take().is_some() {
+            self.needs_recomposite = true;
+        }
         self.cancel_gradient();
         self.cancel_move();
         self.select.cancel_drag();

@@ -48,6 +48,7 @@ pub enum ActiveTool {
     Eraser,
     Fill,
     FillLayer,
+    Mask,
     Gradient,
     Retouch,
     Effects,
@@ -279,6 +280,7 @@ impl OxyLayerApp {
             self.quick_undo(redo);
             return;
         }
+        self.cancel_mask_drag();
         self.cancel_gradient();
         self.cancel_move();
         self.painting = None;
@@ -453,10 +455,17 @@ impl OxyLayerApp {
                 layer.adjustments = Default::default();
             }
         }
-        let composite = if self.preview_move(&mut view.document)
-            || self.preview_gradient(&mut view.document)
-            || preview
-        {
+        let moving_mask = self.preview_mask_drag(&mut view.document);
+        let gradient = self.preview_gradient(&mut view.document);
+        let isolated = self.select.mask_view.and_then(|id| {
+            view.document
+                .selected_layer()
+                .filter(|l| l.id == id)?
+                .mask_preview(view.document.width, view.document.height)
+        });
+        let composite = if let Some(mask) = isolated {
+            mask
+        } else if moving_mask || self.preview_move(&mut view.document) || gradient || preview {
             self.previews.cpu.render(&view, 640)
         } else {
             view.effects.render(&view.document)
@@ -701,6 +710,7 @@ impl eframe::App for OxyLayerApp {
                 let canvas_rect =
                     Rect::from_center_size(canvas_center, Vec2::new(scaled_w, scaled_h));
 
+                self.move_mask_canvas(&response, canvas_rect);
                 self.paint_canvas(&response, canvas_rect);
                 self.fill_canvas(&response, canvas_rect);
                 let moving = self.move_pixels(&response, canvas_rect);
@@ -842,6 +852,10 @@ impl eframe::App for OxyLayerApp {
                 .is_some_and(|l| self.select.editing == Some(l.id) && l.mask.is_some())
         {
             self.select.editing = None;
+        }
+        if self.select.mask_view.is_some() && self.select.mask_view != self.select.editing {
+            self.select.mask_view = None;
+            self.needs_recomposite = true;
         }
         self.inspector(ui, total_rect);
         self.colors.finish_picker(&ctx);

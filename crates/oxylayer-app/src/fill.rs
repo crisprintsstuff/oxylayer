@@ -64,11 +64,17 @@ fn apply(doc: &mut Document, selection: Option<&Selection>, paint: Paint) -> boo
         return false;
     };
     let transform = layer.transform;
+    let placement = if paint.mask {
+        layer.mask_matrix()
+    } else {
+        None
+    };
     let editing = paint.mask.then_some(layer.id);
     let Some(buffer) = select::paint_target(layer, editing) else {
         return false;
     };
-    let matrix = transform.to_affine2(buffer.width() as f32, buffer.height() as f32);
+    let matrix = placement
+        .unwrap_or_else(|| transform.to_affine2(buffer.width() as f32, buffer.height() as f32));
     paint.apply(buffer, matrix, selection)
 }
 
@@ -90,9 +96,7 @@ fn shrink(layer: &mut Layer) {
         // original fill dimensions here would apply the preview scale twice.
         layer.kind = oxylayer_core::LayerKind::Raster(f.drawing().render(ratio));
     }
-    if let Some(mask) = &mut layer.mask {
-        *mask = mask.resize_bilinear(small.x as u32, small.y as u32);
-    }
+    layer.resize_mask(small.x as u32, small.y as u32);
     layer.transform.translation += (size - small) * layer.transform.pivot;
     layer.transform.scale *= size / small;
 }
@@ -451,6 +455,40 @@ mod tests {
         assert_eq!(pixels.get_pixel(8, 1).unwrap().a, 0);
         app.travel_history(false);
         assert_eq!(app.snapshot(), solid);
+    }
+
+    #[test]
+    fn isolated_gradient_tracks_a_moved_mask_without_touching_the_project() {
+        let mut app = OxyLayerApp::new(None);
+        app.replace_project(
+            Project::from_image("Mask", PixelBuffer::filled(16, 4, Rgba8::RED)),
+            None,
+        );
+        let layer = app.document.selected_layer_mut().unwrap();
+        layer.mask = Some(PixelBuffer::filled(16, 4, Rgba8::WHITE));
+        layer.offset_mask(Vec2::new(4., 0.));
+        let id = layer.id;
+        app.toggle_mask_view(id);
+        app.choose_tool(ActiveTool::Gradient);
+        let before = app.snapshot();
+        let points = [Vec2::new(4.5, 0.5), Vec2::new(12.5, 0.5)];
+        app.fill.drag = Some(Drag {
+            target: id,
+            mask: true,
+            points,
+        });
+        app.update_texture(&egui::Context::default());
+        let preview = app.rendered.clone().unwrap();
+        assert_eq!(preview.get_pixel(2, 0), Some(Rgba8::BLACK));
+        assert_eq!(preview.get_pixel(4, 0), Some(Rgba8::WHITE));
+        assert_eq!(preview.get_pixel(12, 0), Some(Rgba8::BLACK));
+        assert_eq!(app.snapshot(), before);
+        app.cancel_gradient();
+        app.commit_fill(app.fill.gradient(points));
+        assert_eq!(
+            app.document.selected_layer().unwrap().mask_preview(16, 4),
+            Some(preview)
+        );
     }
 
     #[test]

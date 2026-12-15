@@ -110,11 +110,15 @@ impl Effects {
                 layer.kind = oxylayer_core::LayerKind::Raster(small);
                 layer.effects.clear();
                 layer.adjustments = Default::default();
-                layer.mask = layer.mask.as_ref().map(|m| m.resize_bilinear(nw, nh));
+                layer.resize_mask(nw, nh);
                 layer.transform.scale.x *= w / nw as f32;
                 layer.transform.scale.y *= h / nh as f32;
                 pivot.x = layer.transform.pivot.x * nw as f32;
                 pivot.y = layer.transform.pivot.y * nh as f32;
+            }
+            if layer.mask_settings.unlinked {
+                layer.mask_settings.placement = glam::Affine2::from_scale(glam::Vec2::splat(scale))
+                    * layer.mask_settings.placement;
             }
             layer.transform.scale *= scale;
             layer.transform.translation = center - pivot;

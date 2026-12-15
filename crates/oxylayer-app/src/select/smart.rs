@@ -134,11 +134,13 @@ impl OxyLayerApp {
         subject.shift_edge(self.select.smart.shift);
         subject.feather(self.select.feather);
         let mask = subject
-            .cutout_mask(image, layer.mask.as_ref())
+            .cutout_mask(image, layer.local_mask().as_ref())
             .ok_or("No usable cutout. Adjust the edges or select the subject manually.")?;
         let id = layer.id;
         self.checkpoint("Remove background");
-        self.document.selected_layer_mut().unwrap().mask = Some(mask);
+        let layer = self.document.selected_layer_mut().unwrap();
+        layer.mask = Some(mask);
+        layer.mask_settings = Default::default();
         self.mask_previews.remove(&id);
         self.thumbnails.remove(&id);
         self.select.deselect();

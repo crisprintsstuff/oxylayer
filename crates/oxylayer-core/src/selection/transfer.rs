@@ -81,6 +81,7 @@ impl Selection {
             return None;
         }
         let forward = layer.transform.to_affine2(w as f32, h as f32);
+        let mask = layer.local_mask();
         let mut alpha = vec![0; w as usize * h as usize];
         alpha
             .par_chunks_mut(w as usize)
@@ -89,8 +90,7 @@ impl Selection {
                 for (x, a) in row.iter_mut().enumerate() {
                     let index = (y * w as usize + x) * 4 + 3;
                     let original = source.as_raw()[index];
-                    if original == 0 || layer.mask.as_ref().is_some_and(|m| m.as_raw()[index] == 0)
-                    {
+                    if original == 0 || mask.as_ref().is_some_and(|m| m.as_raw()[index] == 0) {
                         continue;
                     }
                     let p = forward.transform_point2(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
@@ -143,7 +143,8 @@ impl Selection {
         part.locked = false;
         part.is_clipping_mask = false;
         part.kind = LayerKind::Raster(pixels);
-        part.mask = layer.mask.as_ref().map(|mask| crop(mask, rect));
+        part.mask = layer.local_mask().map(|mask| crop(&mask, rect));
+        part.mask_settings = Default::default();
         // A smaller buffer changes the pivot in pixels. Pin its local origin
         // to the old position before applying any user translation.
         let offset = Vec2::new(x as f32, y as f32);

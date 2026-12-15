@@ -1,5 +1,7 @@
 //! Temporary canvas-space pixel coverage. Layer masks instead live in raster
 //! coordinates, so that they travel with a layer and survive project saves.
+mod mask;
+pub use mask::MaskSettings;
 mod refine;
 mod smart;
 mod transfer;

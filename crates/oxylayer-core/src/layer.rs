@@ -47,6 +47,8 @@ pub struct Layer {
     pub is_clipping_mask: bool,
     /// Layer-local coverage in the alpha channel. RGB is ignored.
     pub mask: Option<PixelBuffer>,
+    #[serde(default, skip_serializing_if = "crate::MaskSettings::is_default")]
+    pub mask_settings: crate::MaskSettings,
     #[serde(default, skip_serializing_if = "ColorAdjustments::is_identity")]
     pub adjustments: ColorAdjustments,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -66,6 +68,7 @@ impl Layer {
             transform: Transform2D::default(),
             is_clipping_mask: false,
             mask: None,
+            mask_settings: Default::default(),
             adjustments: Default::default(),
             effects: Vec::new(),
             kind,

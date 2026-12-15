@@ -17,6 +17,9 @@ pub(super) enum Action {
     MoveInto(LayerId),
     MoveOut,
     EditMask,
+    MaskSettings,
+    ToggleMask,
+    MaskView,
     LoadAlpha,
     EditAdjustment,
     Clip,
@@ -52,6 +55,79 @@ fn thumbnail(
         egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], small.as_raw()),
         egui::TextureOptions::LINEAR,
     )
+}
+
+fn mask_thumbnail(
+    ui: &mut egui::Ui,
+    tex: &egui::TextureHandle,
+    layer: &Layer,
+    active: bool,
+    locked: bool,
+) -> Option<Action> {
+    let row = ui
+        .add(
+            egui::Image::new((tex.id(), tex.size_vec2()))
+                .fit_to_exact_size(Vec2::splat(30.))
+                .maintain_aspect_ratio(true)
+                .sense(egui::Sense::click()),
+        )
+        .on_hover_text("Click to paint • Right-click for settings\nShift-click to toggle • Alt/Option-click to view alone");
+    if layer.mask_settings.disabled {
+        ui.painter().line_segment(
+            [row.rect.left_bottom(), row.rect.right_top()],
+            Stroke::new(2.5, Color32::LIGHT_RED),
+        );
+    }
+    if layer.mask_settings.unlinked {
+        ui.painter()
+            .circle_filled(row.rect.right_bottom(), 3., Color32::LIGHT_BLUE);
+    }
+    let mut action = None;
+    row.context_menu(|ui| {
+        for (label, cmd) in [
+            ("Mask settings…", Action::MaskSettings),
+            ("Mask only", Action::MaskView),
+            (
+                if layer.mask_settings.disabled {
+                    "Enable mask"
+                } else {
+                    "Disable mask"
+                },
+                Action::ToggleMask,
+            ),
+        ] {
+            if ui
+                .add_enabled(
+                    !locked || !matches!(cmd, Action::ToggleMask),
+                    egui::Button::new(label),
+                )
+                .clicked()
+            {
+                action = Some(cmd);
+                ui.close();
+            }
+        }
+    });
+    if active {
+        ui.painter().rect_stroke(
+            row.rect,
+            2.,
+            Stroke::new(2., Color32::WHITE),
+            egui::StrokeKind::Outside,
+        );
+    }
+    if row.clicked() {
+        let mods = ui.input(|i| i.modifiers);
+        let cmd = if mods.shift {
+            Action::ToggleMask
+        } else if mods.alt {
+            Action::MaskView
+        } else {
+            Action::EditMask
+        };
+        action = Some(cmd);
+    }
+    action
 }
 
 impl OxyLayerApp {
@@ -97,7 +173,16 @@ impl OxyLayerApp {
             .state(id)
             .and_then(|s| s.parent)
             .is_some_and(|p| !self.document.unlocked(self.document.layers[p].id));
-        if parent_locked && !matches!(action, Action::Select | Action::Fold | Action::LoadAlpha) {
+        if parent_locked
+            && !matches!(
+                action,
+                Action::Select
+                    | Action::Fold
+                    | Action::LoadAlpha
+                    | Action::MaskView
+                    | Action::MaskSettings
+            )
+        {
             self.status_message = "Unlock the parent group first".into();
             return;
         }
@@ -109,7 +194,12 @@ impl OxyLayerApp {
             Action::Select => {
                 self.document.select_only(Some(id));
                 self.select.editing = None;
-                if group || self.active_tool == crate::ActiveTool::FillLayer {
+                if group
+                    || matches!(
+                        self.active_tool,
+                        crate::ActiveTool::FillLayer | crate::ActiveTool::Mask
+                    )
+                {
                     self.choose_tool(crate::ActiveTool::Arrange);
                 }
             }
@@ -150,6 +240,9 @@ impl OxyLayerApp {
                 self.document_changed();
             }
             Action::LoadAlpha => self.load_transparency(id),
+            Action::MaskSettings => self.open_mask(id),
+            Action::MaskView => self.toggle_mask_view(id),
+            Action::ToggleMask => self.toggle_mask(id),
             Action::EditMask => {
                 self.document.select_only(Some(id));
                 self.select.editing = Some(id);
@@ -480,24 +573,10 @@ impl OxyLayerApp {
                                         .entry(id)
                                         .or_insert_with(|| thumbnail(ui.ctx(), mask, None));
                                     let active = self.select.editing == Some(id);
-                                    let row = ui
-                                        .add(
-                                            egui::Image::new((tex.id(), tex.size_vec2()))
-                                                .fit_to_exact_size(Vec2::splat(30.))
-                                                .maintain_aspect_ratio(true)
-                                                .sense(egui::Sense::click()),
-                                        )
-                                        .on_hover_text("Edit layer mask");
-                                    if active {
-                                        ui.painter().rect_stroke(
-                                            row.rect,
-                                            2.,
-                                            Stroke::new(2., Color32::WHITE),
-                                            egui::StrokeKind::Outside,
-                                        );
-                                    }
-                                    if row.clicked() {
-                                        action = Some((id, Action::EditMask));
+                                    if let Some(cmd) =
+                                        mask_thumbnail(ui, tex, layer, active, state.locked)
+                                    {
+                                        action = Some((id, cmd));
                                     }
                                 }
                                 // The scroll area's content can extend past the panel.

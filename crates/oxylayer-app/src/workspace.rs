@@ -78,7 +78,7 @@ fn icon(p: &egui::Painter, tool: ActiveTool, center: Pos2, color: Color32) {
         ));
     };
     match tool {
-        ActiveTool::Arrange => {
+        ActiveTool::Arrange | ActiveTool::Mask => {
             line(&[
                 (-7., -8.),
                 (8., -1.),
@@ -301,6 +301,8 @@ impl OxyLayerApp {
                             for (action, keys) in [
                                 ("Arrange / Select / Crop", "V / M / C"),
                                 ("Lasso / Wand", "L / W"),
+                                ("Enable / disable mask", "Shift-click mask"),
+                                ("View mask only", "Alt/Option-click mask"),
                                 ("Open / apply Quick Mask", "Q"),
                                 ("Add / subtract in Quick Mask", "B / E"),
                                 ("Reverse brush for one stroke", "Alt/Option + drag"),
@@ -347,6 +349,7 @@ impl OxyLayerApp {
 impl ActiveTool {
     pub(super) fn hint(self) -> &'static str {
         match self {
+            Self::Mask => "Drag the mask to reposition it  ·  Esc cancels",
             Self::Arrange => "Drag to move  ·  Alt/Option to bypass snapping",
             Self::Crop => "Drag the crop edges  ·  Enter to apply",
             Self::Select => "Drag an outline or use W for the Wand",

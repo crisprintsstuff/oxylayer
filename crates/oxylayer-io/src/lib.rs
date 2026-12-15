@@ -168,7 +168,8 @@ impl ProjectFile {
                 .vignette_mix
                 .is_some_and(|mix| !(0.0..=1.).contains(&mix))
             || doc.layers.iter().any(|layer| {
-                layer.effects.iter().any(|e| !e.valid())
+                !layer.mask_settings.valid()
+                    || layer.effects.iter().any(|e| !e.valid())
                     || match &layer.kind {
                         LayerKind::Text(text) => !text.valid(),
                         LayerKind::Shape(shape) => !shape.valid(),

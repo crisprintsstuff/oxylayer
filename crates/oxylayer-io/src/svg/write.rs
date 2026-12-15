@@ -83,7 +83,7 @@ fn write_layers(
         if tree[i].parent.unwrap_or(tree.len()) != end || !tree[i].visible || layer.opacity <= 0. {
             continue;
         }
-        if layer.mask.is_some()
+        if layer.masking()
             || layer.is_clipping_mask
             || layer.has_active_effects()
             || layer.blend_mode != BlendMode::Normal

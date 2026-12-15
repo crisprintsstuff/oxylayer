@@ -192,9 +192,7 @@ impl OxyLayerApp {
         });
         if replace {
             let l = self.document.selected_layer_mut().unwrap();
-            if let Some(mask) = &mut l.mask {
-                *mask = mask.resize_bilinear(buffer.width(), buffer.height());
-            }
+            l.resize_mask(buffer.width(), buffer.height());
             l.kind = LayerKind::Raster(buffer);
             self.thumbnails.remove(&l.id);
             self.mask_previews.remove(&l.id);
