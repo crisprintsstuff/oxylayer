@@ -267,6 +267,7 @@ pub(crate) fn paint_element(element: &VectorElement, target: &mut PixelBuffer) {
 pub struct Drawing {
     pub size: Vec2,
     path: Option<Path>,
+    pub(crate) tile: Option<crate::ImageTile>,
     pub offset: Vec2,
     rule: FillRule,
     color: Rgba8,
@@ -321,6 +322,7 @@ impl Drawing {
         Self {
             size: dimensions.ceil() + offset * 2.,
             path,
+            tile: None,
             offset,
             rule: FillRule::Winding,
             color,
@@ -342,6 +344,11 @@ impl Drawing {
         };
         let mut map = Pixmap::new(w, h).unwrap();
         let ratio = size / self.size;
+        if let Some(tile) = &self.tile {
+            tile.paint(&mut map, ratio);
+            copy_to_buffer(&map, &mut output);
+            return output;
+        }
         let transform =
             Transform::from_scale(ratio.x, ratio.y).pre_translate(self.offset.x, self.offset.y);
         draw(

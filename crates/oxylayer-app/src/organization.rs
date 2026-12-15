@@ -22,6 +22,10 @@ impl Browser {
             let kind = match &layer.kind {
                 LayerKind::Group(_) => "group",
                 LayerKind::Adjustment => "adjustment",
+                LayerKind::Fill(f) if f.tile.is_some() => "fill image pattern",
+                LayerKind::Fill(f) if f.style.pattern.is_some() => "fill pattern",
+                LayerKind::Fill(f) if f.style.gradient.is_some() => "fill gradient",
+                LayerKind::Fill(_) => "fill solid",
                 LayerKind::Text(_) => "text",
                 LayerKind::Raster(_) => "image raster",
                 LayerKind::Shape(s) if matches!(s.shape, oxylayer_vector::VectorShape::Path(_)) => {

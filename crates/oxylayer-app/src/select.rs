@@ -313,7 +313,7 @@ impl OxyLayerApp {
     fn change_mask(&mut self, action: MaskAction) {
         let Some(layer) = self.document.selected_layer().filter(|l| {
             self.document.unlocked(l.id)
-                && (l.as_raster().is_some() || l.is_group() || l.is_adjustment())
+                && (l.pixel_dimensions().is_some() || l.is_group() || l.is_adjustment())
         }) else {
             return;
         };
@@ -324,10 +324,8 @@ impl OxyLayerApp {
                     sel.layer_mask(layer)
                 } else if layer.mask.is_none() {
                     let (w, h) = layer
-                        .as_raster()
-                        .map_or((self.document.width, self.document.height), |b| {
-                            (b.width(), b.height())
-                        });
+                        .pixel_dimensions()
+                        .unwrap_or((self.document.width, self.document.height));
                     Some(PixelBuffer::filled(w, h, Rgba8::WHITE))
                 } else {
                     return;
@@ -364,7 +362,7 @@ impl OxyLayerApp {
         let Some(layer) = self
             .document
             .selected_layer()
-            .filter(|l| l.as_raster().is_some() || l.is_group() || l.is_adjustment())
+            .filter(|l| l.pixel_dimensions().is_some() || l.is_group() || l.is_adjustment())
         else {
             return;
         };

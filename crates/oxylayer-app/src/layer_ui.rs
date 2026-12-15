@@ -105,10 +105,11 @@ impl OxyLayerApp {
             Action::Select | Action::EditAdjustment if layer.is_adjustment() => {
                 self.edit_adjustment(id)
             }
+            Action::Select if layer.is_fill() => self.edit_design(id),
             Action::Select => {
                 self.document.select_only(Some(id));
                 self.select.editing = None;
-                if group {
+                if group || self.active_tool == crate::ActiveTool::FillLayer {
                     self.choose_tool(crate::ActiveTool::Arrange);
                 }
             }
@@ -294,6 +295,7 @@ impl OxyLayerApp {
                         if ui.button("+").on_hover_text("New layer").clicked() {
                             self.add_layer();
                         }
+                        self.fill_layer_menu(ui);
                         if ui
                             .button("+ Adjustment")
                             .on_hover_text(

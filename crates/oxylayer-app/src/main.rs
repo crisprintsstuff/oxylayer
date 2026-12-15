@@ -47,6 +47,7 @@ pub enum ActiveTool {
     Brush,
     Eraser,
     Fill,
+    FillLayer,
     Gradient,
     Retouch,
     Effects,
@@ -242,6 +243,7 @@ impl OxyLayerApp {
         let action = match self.active_tool {
             ActiveTool::Text => "Edit text",
             ActiveTool::Shape => "Edit shape",
+            ActiveTool::FillLayer => "Edit fill layer",
             ActiveTool::ColorGrading => "Color adjustments",
             ActiveTool::Effects => "Effects",
             ActiveTool::Arrange => "Arrange",

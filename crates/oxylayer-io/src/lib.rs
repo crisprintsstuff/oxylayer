@@ -172,6 +172,13 @@ impl ProjectFile {
                     || match &layer.kind {
                         LayerKind::Text(text) => !text.valid(),
                         LayerKind::Shape(shape) => !shape.valid(),
+                        LayerKind::Fill(f) => {
+                            !f.valid()
+                                || layer
+                                    .mask
+                                    .as_ref()
+                                    .is_some_and(|m| (m.width(), m.height()) != (f.width, f.height))
+                        }
                         LayerKind::Raster(buf) => !valid_buffer(buf),
                         LayerKind::Group(_) | LayerKind::Adjustment => false,
                     }

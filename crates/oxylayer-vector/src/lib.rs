@@ -2,6 +2,8 @@ use kurbo::{BezPath, Circle, Ellipse, Point, Rect, RoundedRect, Shape};
 use oxylayer_pixels::{PixelBuffer, Rgba8};
 mod design;
 mod fill;
+mod fill_layer;
+pub use fill_layer::{FillLayer, ImageTile};
 mod lighting;
 pub use fill::{ColorStop, Gradient, GradientKind, Pattern, PatternKind, Spread};
 mod path;

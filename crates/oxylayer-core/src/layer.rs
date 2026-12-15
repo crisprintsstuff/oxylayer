@@ -26,6 +26,7 @@ impl Default for LayerId {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LayerKind {
     Raster(PixelBuffer),
+    Fill(oxylayer_vector::FillLayer),
     Text(TextData),
     Shape(ShapeData),
     Group(Vec<LayerId>),
@@ -75,6 +76,23 @@ impl Layer {
         Self::new(name, LayerKind::Raster(buffer))
     }
 
+    pub fn new_fill(name: impl Into<String>, fill: oxylayer_vector::FillLayer) -> Self {
+        Self::new(name, LayerKind::Fill(fill))
+    }
+
+    pub fn is_fill(&self) -> bool {
+        matches!(self.kind, LayerKind::Fill(_))
+    }
+
+    /// Image and fill masks share the layer's local pixel grid.
+    pub fn pixel_dimensions(&self) -> Option<(u32, u32)> {
+        match &self.kind {
+            LayerKind::Raster(b) => Some((b.width(), b.height())),
+            LayerKind::Fill(f) => Some((f.width, f.height)),
+            _ => None,
+        }
+    }
+
     pub fn new_text(name: impl Into<String>, text: impl Into<String>, font_size: f32) -> Self {
         Self::new(
             name,
@@ -105,14 +123,15 @@ impl Layer {
     pub fn drawing(&self) -> Option<Drawing> {
         match &self.kind {
             LayerKind::Text(text) => Some(text.drawing()),
+            LayerKind::Fill(fill) => Some(fill.drawing()),
             LayerKind::Shape(shape) => Some(shape.drawing()),
             _ => None,
         }
     }
 
     pub fn size(&self) -> Option<Vec2> {
-        if let Some(b) = self.as_raster() {
-            Some(Vec2::new(b.width() as f32, b.height() as f32))
+        if let Some((w, h)) = self.pixel_dimensions() {
+            Some(Vec2::new(w as f32, h as f32))
         } else {
             self.drawing().map(|d| d.size)
         }

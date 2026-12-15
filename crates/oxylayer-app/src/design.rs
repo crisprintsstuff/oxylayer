@@ -1,5 +1,6 @@
 mod appearance;
 mod combine;
+mod fill_layer;
 mod fonts;
 mod nodes;
 pub(crate) mod pen;
@@ -89,6 +90,7 @@ pub(super) fn editor(layer: &Layer) -> Option<ActiveTool> {
     match layer.kind {
         LayerKind::Text(_) => Some(ActiveTool::Text),
         LayerKind::Shape(_) => Some(ActiveTool::Shape),
+        LayerKind::Fill(_) => Some(ActiveTool::FillLayer),
         _ => None,
     }
 }
@@ -99,7 +101,9 @@ impl OxyLayerApp {
             self.document.select_only(Some(id));
             self.reveal_layer(id);
             self.choose_tool(tool);
-            if tool == ActiveTool::Text {
+            if tool == ActiveTool::FillLayer {
+                self.design.appearance.show_handles(id);
+            } else if tool == ActiveTool::Text {
                 self.design.focus = Some(id);
             } else if let Some(Layer {
                 kind: LayerKind::Shape(s),
@@ -157,7 +161,10 @@ impl OxyLayerApp {
             self.pen_canvas(response, painter, canvas);
             return;
         }
-        if !matches!(self.active_tool, ActiveTool::Text | ActiveTool::Shape) {
+        if !matches!(
+            self.active_tool,
+            ActiveTool::Text | ActiveTool::Shape | ActiveTool::FillLayer
+        ) {
             return;
         }
         if response.hovered() {
@@ -181,7 +188,9 @@ impl OxyLayerApp {
             }
             return;
         }
-        if self.gradient_canvas(response, painter, canvas) {
+        if self.gradient_canvas(response, painter, canvas)
+            || self.active_tool == ActiveTool::FillLayer
+        {
             return;
         }
         if self.active_tool == ActiveTool::Text && self.text_overlay(response, painter, canvas) {

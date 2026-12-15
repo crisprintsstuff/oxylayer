@@ -184,6 +184,13 @@ impl Document {
             // output resolution, including flipped or rotated artwork.
             placed.transform.translation += (drawing.size - size) * layer.transform.pivot;
             placed.transform.scale *= drawing.size / size;
+            // A fill's editable mask stays at its original resolution. Match
+            // only this temporary copy to the rasterized paint before sampling.
+            if let Some(mask) = &layer.mask {
+                if (mask.width(), mask.height()) != (rendered.width(), rendered.height()) {
+                    placed.mask = Some(mask.resize_bilinear(rendered.width(), rendered.height()));
+                }
+            }
             placed.apply_effects(&mut rendered, (size / drawing.size).max_element());
             self.composite_raster_layer(output, &placed, &rendered);
         }

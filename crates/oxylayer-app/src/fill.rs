@@ -85,6 +85,10 @@ fn shrink(layer: &mut Layer) {
     let small = (size * ratio).round().max(Vec2::ONE);
     if let Some(buffer) = layer.as_raster_mut() {
         *buffer = buffer.resize_bilinear(small.x as u32, small.y as u32);
+    } else if let oxylayer_core::LayerKind::Fill(f) = &layer.kind {
+        // Shrink the temporary paint surface with the mask. Keeping the
+        // original fill dimensions here would apply the preview scale twice.
+        layer.kind = oxylayer_core::LayerKind::Raster(f.drawing().render(ratio));
     }
     if let Some(mask) = &mut layer.mask {
         *mask = mask.resize_bilinear(small.x as u32, small.y as u32);
@@ -447,6 +451,37 @@ mod tests {
         assert_eq!(pixels.get_pixel(8, 1).unwrap().a, 0);
         app.travel_history(false);
         assert_eq!(app.snapshot(), solid);
+    }
+
+    #[test]
+    fn fill_mask_preview_preserves_local_bounds_without_resizing_the_document() {
+        let mut app = OxyLayerApp::new(None);
+        app.replace_project(
+            Project::from_image("Large", PixelBuffer::new(1536, 16)),
+            None,
+        );
+        let mut layer = Layer::new_fill(
+            "Sky",
+            oxylayer_vector::FillLayer::solid(1536, 16, Rgba8::RED),
+        );
+        layer.mask = Some(PixelBuffer::filled(1536, 16, Rgba8::WHITE));
+        let id = app.document.add_layer(layer);
+        app.choose_tool(ActiveTool::Gradient);
+        app.layer_action(id, Action::EditMask);
+        app.fill.drag = Some(Drag {
+            target: id,
+            mask: true,
+            points: [Vec2::ZERO, Vec2::new(1536., 0.)],
+        });
+        let mut preview = app.document.clone();
+        assert!(app.preview_gradient(&mut preview));
+        let image = preview.composite();
+        for (x, alpha) in [(1, 255), (768, 128), (1534, 0)] {
+            assert!(image.get_pixel(x, 8).unwrap().a.abs_diff(alpha) <= 1);
+        }
+        let original = app.document.selected_layer().unwrap();
+        assert!(original.is_fill());
+        assert_eq!(original.mask.as_ref().unwrap().width(), 1536);
     }
 
     #[test]

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add editable solid, gradient and pattern layers from **Layers → + Fill**. Drag gradient handles and stops on the canvas. Start from a selection to create a layer mask.
+- Repeat an imported image or selected artwork as a pattern with adjustable scale, angle and placement. Projects embed the tile. Older builds cannot open projects containing fill layers.
+
 - Paint selections with **Quick Mask (Q)** or **Selection Brush**. Add and subtract with a soft or hard brush, check coverage in black and white, and undo strokes independently of artwork.
 - Load a layer or group’s transparency as a selection. Smooth small gaps and specks or select an inner border before feathering.
 

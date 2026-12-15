@@ -272,7 +272,12 @@ impl Editor {
         }
     }
 
-    pub(super) fn controls(
+    pub(super) fn show_handles(&mut self, id: LayerId) {
+        self.reset();
+        self.handles = Some(id);
+    }
+
+    pub(super) fn fill_controls(
         &mut self,
         ui: &mut egui::Ui,
         id: LayerId,
@@ -349,6 +354,20 @@ impl Editor {
                         .text("Angle"),
                 );
             }
+        });
+    }
+
+    pub(super) fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: LayerId,
+        fill: &mut Rgba8,
+        s: &mut Style,
+        colors: &mut crate::colors::Colors,
+    ) {
+        self.fill_controls(ui, id, fill, s, colors);
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(6., 7.);
             ui.separator();
             ui.horizontal(|ui| {
                 toggle(
@@ -476,6 +495,7 @@ impl OxyLayerApp {
         let (fill, style) = match &mut edited.kind {
             LayerKind::Text(t) => (t.color, &mut t.style),
             LayerKind::Shape(s) => (s.color, &mut s.style),
+            LayerKind::Fill(f) => (f.color, &mut f.style),
             _ => return false,
         };
         let Some(g) = &mut style.gradient else {
