@@ -219,15 +219,9 @@ impl OxyLayerApp {
         let Some(inv) = layer.transform.to_inverse_affine2(size.x, size.y) else {
             return false;
         };
-        let zoom = self.zoom;
-        let screen = |p: Vec2| {
-            let v = matrix.transform_point2(p + d.offset) * zoom;
-            canvas.min + egui::vec2(v.x, v.y)
-        };
-        let local = |p: Pos2| {
-            let v = (p - canvas.min) / zoom;
-            inv.transform_point2(Vec2::new(v.x, v.y)) - d.offset
-        };
+        let view = self.projection(canvas);
+        let screen = |p: Vec2| view.screen(matrix.transform_point2(p + d.offset));
+        let local = |p: Pos2| inv.transform_point2(view.world(p)) - d.offset;
         let tool = &mut self.design.type_tool;
         let blue = Color32::from_rgb(65, 176, 255);
         let handle = screen(Vec2::new(frame.x, frame.y * 0.5));

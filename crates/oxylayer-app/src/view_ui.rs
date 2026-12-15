@@ -1,10 +1,15 @@
+mod navigation;
+mod projection;
 use crate::project_ui::styled_menu;
 use crate::OxyLayerApp;
 use eframe::egui::{self, Rect, Vec2};
+pub(crate) use navigation::Navigation;
+pub(crate) use projection::Projection;
 
 pub(super) const TOOL_STRIP_WIDTH: f32 = 46.0;
 pub(super) const TOOL_STRIP_MARGIN: f32 = 14.0;
 
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum CanvasZoom {
     Fit,
     ActualSize,
@@ -13,6 +18,11 @@ pub(super) enum CanvasZoom {
 
 #[derive(Clone, Copy)]
 pub(super) enum ViewCommand {
+    ZoomIn,
+    ZoomOut,
+    RotateLeft,
+    RotateRight,
+    ResetRotation,
     FitCanvas,
     ActualSize,
     Layers,
@@ -22,9 +32,14 @@ pub(super) enum ViewCommand {
     Shortcuts,
 }
 
-pub(super) const VIEW_COMMANDS: [ViewCommand; 7] = [
+pub(super) const VIEW_COMMANDS: [ViewCommand; 12] = [
     ViewCommand::FitCanvas,
     ViewCommand::ActualSize,
+    ViewCommand::ZoomIn,
+    ViewCommand::ZoomOut,
+    ViewCommand::RotateLeft,
+    ViewCommand::RotateRight,
+    ViewCommand::ResetRotation,
     ViewCommand::Layers,
     ViewCommand::Inspector,
     ViewCommand::GpuPreview,
@@ -37,6 +52,11 @@ impl ViewCommand {
         match self {
             Self::FitCanvas => "Fit Canvas",
             Self::ActualSize => "100% Zoom",
+            Self::ZoomIn => "Zoom In",
+            Self::ZoomOut => "Zoom Out",
+            Self::RotateLeft => "Rotate View Left 90°",
+            Self::RotateRight => "Rotate View Right 90°",
+            Self::ResetRotation => "Reset View Rotation",
             Self::Layers => "Layers",
             Self::Inspector => "Inspector",
             Self::Shortcuts => "Keyboard Shortcuts",
@@ -75,6 +95,11 @@ impl OxyLayerApp {
 
     pub(super) fn run_view_command(&mut self, command: ViewCommand) {
         match command {
+            ViewCommand::ZoomIn => self.navigation.steps += 1,
+            ViewCommand::ZoomOut => self.navigation.steps -= 1,
+            ViewCommand::RotateLeft => self.set_view_angle(self.navigation.angle - 90.),
+            ViewCommand::RotateRight => self.set_view_angle(self.navigation.angle + 90.),
+            ViewCommand::ResetRotation => self.set_view_angle(0.),
             ViewCommand::FitCanvas => self.canvas_zoom = CanvasZoom::Fit,
             ViewCommand::ActualSize => self.canvas_zoom = CanvasZoom::ActualSize,
             ViewCommand::Layers => self.show_layers_panel = !self.show_layers_panel,
@@ -83,6 +108,7 @@ impl OxyLayerApp {
             ViewCommand::ResetLayout => {
                 self.show_layers_panel = true;
                 self.show_inspector = true;
+                self.navigation = Default::default();
                 self.panel_widths = crate::workspace::DEFAULT_WIDTHS;
                 self.canvas_zoom = CanvasZoom::Fit;
             }
@@ -94,7 +120,7 @@ impl OxyLayerApp {
         }
     }
 
-    pub(super) fn apply_canvas_view(&mut self, workspace: Rect, pixels_per_point: f32) {
+    fn canvas_area(&self, workspace: Rect) -> Rect {
         let [layers, inspector] = crate::workspace::widths(self.panel_widths, workspace.width());
         let mut area = workspace.shrink2(Vec2::new(16.0, 34.0));
         if self.show_layers_panel {
@@ -104,14 +130,21 @@ impl OxyLayerApp {
         if self.show_inspector {
             area.max.x -= inspector + 12.0;
         }
+        area
+    }
+    pub(super) fn apply_canvas_view(&mut self, workspace: Rect, pixels_per_point: f32) {
+        let area = self.canvas_area(workspace);
+        self.navigation.pivot = area.center() - workspace.center();
         let actual_size = 1.0 / pixels_per_point;
         self.zoom = match self.canvas_zoom {
             CanvasZoom::Manual => return,
             CanvasZoom::ActualSize => actual_size,
             CanvasZoom::Fit => {
                 let size = area.size().max(Vec2::splat(1.0));
-                (size.x / self.document.width as f32)
-                    .min(size.y / self.document.height as f32)
+                let (s, c) = self.navigation.angle.to_radians().sin_cos();
+                let (w, h) = (self.document.width as f32, self.document.height as f32);
+                (size.x / (w * c.abs() + h * s.abs()))
+                    .min(size.y / (h * c.abs() + w * s.abs()))
                     .min(actual_size)
             }
         };
@@ -120,22 +153,4 @@ impl OxyLayerApp {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fit_canvas_respects_side_panels_and_actual_size_respects_dpi() {
-        let mut app = OxyLayerApp::new(None);
-        let workspace = Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(940.0, 600.0));
-        app.run_view_command(ViewCommand::FitCanvas);
-        app.apply_canvas_view(workspace, 2.0);
-        let canvas =
-            Rect::from_center_size(workspace.center() + app.pan, Vec2::splat(900.0 * app.zoom));
-        assert!(canvas.left() >= 316.0);
-        assert!(canvas.right() <= 548.0);
-
-        app.run_view_command(ViewCommand::ActualSize);
-        app.apply_canvas_view(workspace, 2.0);
-        assert_eq!(app.zoom, 0.5);
-    }
-}
+mod tests;

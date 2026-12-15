@@ -116,9 +116,9 @@ impl OxyLayerApp {
         painter: &egui::Painter,
         canvas: Rect,
     ) {
-        let zoom = self.zoom;
-        let screen = |p: Vec2| canvas.min + egui::vec2(p.x, p.y) * zoom;
-        let world = |p: Pos2| Vec2::new(p.x - canvas.min.x, p.y - canvas.min.y) / zoom;
+        let view = self.projection(canvas);
+        let screen = |v| view.screen(v);
+        let world = |p| view.world(p);
         let (origin, pos, pan, held) = response.ctx.input(|i| {
             (
                 i.pointer.press_origin(),
@@ -137,8 +137,7 @@ impl OxyLayerApp {
         };
         let click = response.clicked_by(primary);
         if !pan && (click || response.drag_started_by(primary)) {
-            if let Some(mouse) = (if click { pos } else { origin }).filter(|p| canvas.contains(*p))
-            {
+            if let Some(mouse) = (if click { pos } else { origin }).filter(|p| view.contains(*p)) {
                 if closes(mouse) {
                     self.finish_pen(true);
                     return;

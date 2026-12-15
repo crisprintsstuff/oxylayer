@@ -110,8 +110,9 @@ impl OxyLayerApp {
             self.cancel_mask_drag();
             return;
         }
+        let view = self.projection(canvas);
         let inside = |p: Pos2| {
-            canvas.contains(p)
+            view.contains(p)
                 && response.rect.contains(p)
                 && !self.paint_exclusions.iter().any(|r| r.contains(p))
         };
@@ -143,8 +144,7 @@ impl OxyLayerApp {
             return;
         }
         if let Some(p) = pos {
-            let v = (p - drag.origin) / self.zoom;
-            drag.delta = Vec2::new(v.x, v.y).round();
+            drag.delta = view.delta(p - drag.origin).round();
             self.needs_recomposite = true;
         }
         if release {

@@ -126,10 +126,8 @@ impl OxyLayerApp {
         let Some(inv) = layer.transform.to_inverse_affine2(size.x, size.y) else {
             return false;
         };
-        let screen = |p: Vec2| {
-            let position = transform.transform_point2(p + drawing.offset) * self.zoom;
-            canvas.min + egui::vec2(position.x, position.y)
-        };
+        let view = self.projection(canvas);
+        let screen = |p: Vec2| view.screen(transform.transform_point2(p + drawing.offset));
         let (pointer, origin, held) = response.ctx.input(|i| {
             (
                 i.pointer.interact_pos(),
@@ -246,8 +244,7 @@ impl OxyLayerApp {
             return false;
         };
         if let (Some(pos), Some(start)) = (pointer, origin) {
-            let delta = (pos - start) / self.zoom;
-            let target = drag.start + inv.transform_vector2(Vec2::new(delta.x, delta.y));
+            let target = drag.start + inv.transform_vector2(view.delta(pos - start));
             if target.is_finite() && target.abs().max_element() <= 16384. {
                 let (LayerKind::Shape(ShapeData {
                     shape: VectorShape::Path(data),

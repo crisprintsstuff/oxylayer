@@ -199,6 +199,9 @@ impl OxyLayerApp {
         if self.active_tool == ActiveTool::Shape && self.path_handles(response, painter, canvas) {
             return;
         }
+        let view = self.projection(canvas);
+        let origin = origin.map(|p| view.flat(p));
+        let pos = pos.map(|p| view.flat(p));
         let zoom = self.zoom;
         let world = |pos: Pos2| Vec2::new(pos.x - canvas.left(), pos.y - canvas.top()) / zoom;
         if response.clicked_by(egui::PointerButton::Primary) {
@@ -233,14 +236,23 @@ impl OxyLayerApp {
             let stroke = Stroke::new(1.5, Color32::LIGHT_BLUE);
             match self.design.primitive {
                 Primitive::Rectangle => {
-                    painter.rect_stroke(rect, 0., stroke, egui::StrokeKind::Inside);
-                }
-                Primitive::Ellipse => {
-                    painter.add(egui::Shape::ellipse_stroke(
-                        rect.center(),
-                        rect.size() * 0.5,
+                    painter.add(egui::Shape::closed_line(
+                        view.corners(rect).to_vec(),
                         stroke,
                     ));
+                }
+                Primitive::Ellipse => {
+                    let points = (0..80)
+                        .map(|i| {
+                            view.turn(
+                                rect.center()
+                                    + egui::Vec2::angled(i as f32 * std::f32::consts::TAU / 80.)
+                                        * rect.size()
+                                        * 0.5,
+                            )
+                        })
+                        .collect();
+                    painter.add(egui::Shape::closed_line(points, stroke));
                 }
                 Primitive::Star => {
                     let vertices = (0..10)
@@ -252,6 +264,7 @@ impl OxyLayerApp {
                                     * rect.width()
                                     * if i % 2 == 0 { 0.5 } else { 0.23 }
                         })
+                        .map(|p| view.turn(p))
                         .collect();
                     painter.add(egui::Shape::closed_line(vertices, stroke));
                 }

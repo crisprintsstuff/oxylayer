@@ -123,8 +123,7 @@ impl OxyLayerApp {
         pos: Pos2,
     ) {
         response.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-        let delta = (pos - canvas.min) / self.zoom;
-        let sample = self.sample_at(Vec2::new(delta.x, delta.y));
+        let sample = self.sample_at(self.projection(canvas).world(pos));
         let radius = self.colors.sampler.radius.min(5) as i32;
         let color = sample.as_ref().and_then(|s| s.average(radius));
         let panel = preview_rect(pos, painter.clip_rect(), &self.paint_exclusions);

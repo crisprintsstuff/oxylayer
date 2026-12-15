@@ -73,7 +73,9 @@ impl OxyLayerApp {
         if !matches!(self.active_tool, ActiveTool::Brush | ActiveTool::Eraser) {
             return;
         }
-        let guide = |segment| {
+        let view = self.projection(canvas);
+        let guide = |points: [Pos2; 2]| {
+            let segment = points.map(|p| view.turn(p));
             painter.line_segment(segment, Stroke::new(2., Color32::from_black_alpha(90)));
             painter.line_segment(segment, Stroke::new(1., Color32::from_rgb(117, 206, 234)));
         };
@@ -93,7 +95,8 @@ impl OxyLayerApp {
         pos: Pos2,
         points: Vec<Pos2>,
     ) {
-        let painter = painter.with_clip_rect(canvas);
+        let view = self.projection(canvas);
+        let pos = view.flat(pos);
         let brush = self.active_tool != ActiveTool::Retouch;
         let start = if brush && self.painting.is_none() && response.ctx.input(|i| i.modifiers.shift)
         {
@@ -103,8 +106,9 @@ impl OxyLayerApp {
             None
         };
         let draw = |scale: Vec2| {
-            let project =
-                |p: Pos2| canvas.center() + (p - canvas.center()) * vec2(scale.x, scale.y);
+            let project = |p: Pos2| {
+                view.turn(canvas.center() + (p - canvas.center()) * vec2(scale.x, scale.y))
+            };
             if let Some(a) = start {
                 let path = [project(a), project(pos)];
                 painter.line_segment(path, Stroke::new(2., Color32::from_black_alpha(160)));

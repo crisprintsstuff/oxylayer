@@ -23,6 +23,7 @@ pub(super) struct Tab {
     pan: egui::Vec2,
     zoom: f32,
     view: CanvasZoom,
+    angle: f32,
     pub backup: Backup,
     canvas_effects: bool,
     status: String,
@@ -73,6 +74,7 @@ impl OxyLayerApp {
             pen: std::mem::take(&mut self.design.pen),
             tool: self.active_tool,
             pan: self.pan,
+            angle: self.navigation.angle,
             zoom: self.zoom,
             view: std::mem::replace(&mut self.canvas_zoom, CanvasZoom::Fit),
             backup: std::mem::take(&mut self.backup),
@@ -93,6 +95,7 @@ impl OxyLayerApp {
         self.active_tool = tab.tool;
         self.brush_settings.is_eraser = tab.tool == ActiveTool::Eraser;
         self.pan = tab.pan;
+        self.navigation.angle = tab.angle;
         self.zoom = tab.zoom;
         self.canvas_zoom = tab.view;
         self.backup = tab.backup;
@@ -304,15 +307,18 @@ mod tests {
         app.add_layer();
         app.select_all();
         app.pan = egui::vec2(31., 9.);
+        app.navigation.angle = 37.;
         let edited = app.snapshot();
         app.open_tab(Project::from_image("two", PixelBuffer::new(8, 7)), None);
         assert!(!app.has_unsaved_changes());
+        assert_eq!(app.navigation.angle, 0.);
         assert!(app.select.pixels.is_none());
         assert!(!app.history.can_undo());
         app.open_path(&path, 4096);
         assert_eq!(app.tabs.others.len(), 2);
         assert_eq!(app.snapshot(), edited);
         assert_eq!(app.pan.x, 31.);
+        assert_eq!(app.navigation.angle, 37.);
         assert!(app.select.pixels.is_some() && app.has_unsaved_changes());
         app.travel_history(false);
         assert_eq!(app.snapshot(), one);

@@ -207,6 +207,23 @@ impl OxyLayerApp {
     fn editor_key(&mut self, key: Key, mods: egui::Modifiers) {
         use crate::edit::Command;
         use crate::layer_ui::Action;
+        if self.navigating() {
+            return;
+        }
+        if mods.command && !mods.alt {
+            use crate::view_ui::ViewCommand;
+            let view = match key {
+                Key::Plus | Key::Equals => Some(ViewCommand::ZoomIn),
+                Key::Minus => Some(ViewCommand::ZoomOut),
+                Key::Num0 => Some(ViewCommand::FitCanvas),
+                Key::Num1 => Some(ViewCommand::ActualSize),
+                _ => None,
+            };
+            if let Some(cmd) = view {
+                self.run_view_command(cmd);
+                return;
+            }
+        }
         if self.select.painting_selection() {
             self.quick_key(key, mods);
             return;
@@ -693,7 +710,8 @@ impl OxyLayerApp {
         painter: &egui::Painter,
         canvas: Rect,
     ) {
-        let Some(pos) = response.hover_pos().filter(|p| canvas.contains(*p)) else {
+        let view = self.projection(canvas);
+        let Some(pos) = response.hover_pos().filter(|p| view.contains(*p)) else {
             return;
         };
         if response.ctx.input(|i| i.key_down(Key::Space)) {
@@ -728,7 +746,7 @@ impl OxyLayerApp {
             .unwrap_or_else(|| l.transform.to_affine2(1., 1.));
             let project = |offset: glam::Vec2| {
                 let d = matrix.transform_vector2(offset) * self.zoom;
-                pos + egui::vec2(d.x, d.y)
+                view.flat(pos) + egui::vec2(d.x, d.y)
             };
             let points = if !retouch && texture.mask.is_some() {
                 [

@@ -82,17 +82,14 @@ impl OxyLayerApp {
             self.cancel_move();
             return moving;
         }
-        let zoom = self.zoom;
-        let world = |p: egui::Pos2| {
-            let d = (p - canvas.min) / zoom;
-            Vec2::new(d.x, d.y)
-        };
+        let view = self.projection(canvas);
+        let world = |p| view.world(p);
         if !self.moving_pixels() {
             if extend {
                 return false;
             }
             let inside = |p| {
-                canvas.contains(p)
+                view.contains(p)
                     && response.rect.contains(p)
                     && !self.paint_exclusions.iter().any(|r| r.contains(p))
                     && self

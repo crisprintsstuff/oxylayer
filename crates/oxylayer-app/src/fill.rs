@@ -212,12 +212,10 @@ impl OxyLayerApp {
             return;
         }
         let zoom = self.zoom;
-        let world = |pos: egui::Pos2| {
-            let p = (pos - canvas.min) / zoom;
-            Vec2::new(p.x, p.y)
-        };
+        let view = self.projection(canvas);
+        let world = |pos| view.world(pos);
         let inside = |pos: egui::Pos2| {
-            canvas.contains(pos)
+            view.contains(pos)
                 && response.rect.contains(pos)
                 && !self.paint_exclusions.iter().any(|r| r.contains(pos))
         };
@@ -310,9 +308,7 @@ impl OxyLayerApp {
         let Some(drag) = self.fill.drag else {
             return;
         };
-        let points = drag
-            .points
-            .map(|pt| canvas.min + egui::vec2(pt.x, pt.y) * self.zoom);
+        let points = drag.points.map(|pt| self.projection(canvas).screen(pt));
         p.line_segment(points, Stroke::new(3., Color32::BLACK));
         p.line_segment(points, Stroke::new(1., Color32::WHITE));
         for pt in points {

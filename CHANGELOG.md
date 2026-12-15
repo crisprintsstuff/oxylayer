@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hold R and drag to rotate the view while keeping your tool active. Shift snaps to 15° increments. Each tab keeps its own angle without affecting saved artwork or exports.
+- Zoom around the pointer with the wheel, pan with Space and a drag or scroll, and use the status bar to fit the rotated canvas, zoom to 100% or set an exact angle.
+
 - Shift-click to connect brush or eraser strokes with a straight line. Mirror marks across either or both canvas axes, including on layer masks.
 - Choose an image brush blend mode and adjust pen pressure with a response curve. Both settings travel with saved presets and brush packs.
 - Lock transparency on raster layers to recolor soft edges without changing opacity. Brush, Fill, Gradient and retouch tools respect the lock.
