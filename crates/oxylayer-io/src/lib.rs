@@ -22,10 +22,46 @@ pub enum IoError {
     Io(#[from] std::io::Error),
     #[error("Image codec error: {0}")]
     Image(#[from] image::ImageError),
+    #[error("PNG encoding error: {0}")]
+    Png(#[from] png::EncodingError),
     #[error("Serialization error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("Invalid document file format")]
     InvalidFormat,
+}
+
+// Print metadata is optional. Ignore unknown units and non-square densities.
+// A failed metadata read must never prevent opening a decodable image.
+fn image_dpi(path: &Path) -> Option<f32> {
+    use std::io::{BufReader, Seek};
+    let mut file = BufReader::new(File::open(path).ok()?);
+    let mut header = [0; 18];
+    file.read_exact(&mut header).ok()?;
+    let dpi = if header.starts_with(b"\x89PNG\r\n\x1a\n") {
+        file.rewind().ok()?;
+        let mut decoder = png::Decoder::new(file);
+        decoder.set_ignore_text_chunk(true);
+        decoder.set_ignore_iccp_chunk(true);
+        let dims = decoder.read_info().ok()?.info().pixel_dims?;
+        if dims.unit != png::Unit::Meter || dims.xppu != dims.yppu {
+            return None;
+        }
+        dims.xppu as f32 * 0.0254
+    } else if header.starts_with(&[0xff, 0xd8, 0xff, 0xe0])
+        && u16::from_be_bytes([header[4], header[5]]) >= 16
+        && &header[6..11] == b"JFIF\0"
+        && header[14..16] == header[16..18]
+    {
+        let density = u16::from_be_bytes([header[14], header[15]]) as f32;
+        match header[13] {
+            1 => density,
+            2 => density * 2.54,
+            _ => return None,
+        }
+    } else {
+        return None;
+    };
+    (1.0..=9600.).contains(&dpi.round()).then(|| dpi.round())
 }
 
 pub struct ImageCodec;
@@ -54,7 +90,11 @@ impl ImageCodec {
         if Self::is_eps(path) {
             return eps::open(path, title).map(|(project, source)| (project, Some(source)));
         }
-        Ok((Project::from_image(title, Self::load_image(path)?), None))
+        let mut project = Project::from_image(title, Self::load_image(path)?);
+        if let Some(dpi) = image_dpi(path) {
+            project.document.dpi = dpi;
+        }
+        Ok((project, None))
     }
 
     /// Loads an image file into a PixelBuffer
@@ -90,21 +130,52 @@ impl ImageCodec {
         })
     }
 
+    pub fn save_png_with_dpi(buffer: &PixelBuffer, path: &Path, dpi: u16) -> Result<(), IoError> {
+        let ppm = (f64::from(dpi) / 0.0254).round() as u32;
+        write_atomic(path, |file| {
+            let mut encoder = png::Encoder::new(file, buffer.width(), buffer.height());
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_pixel_dims(Some(png::PixelDimensions {
+                xppu: ppm,
+                yppu: ppm,
+                unit: png::Unit::Meter,
+            }));
+            let mut writer = encoder.write_header()?;
+            writer.write_image_data(buffer.as_raw())?;
+            writer.finish()?;
+            Ok(())
+        })
+    }
+
     /// Saves PixelBuffer as JPEG
     pub fn save_jpeg<P: AsRef<Path>>(
         buffer: &PixelBuffer,
         path: P,
         quality: u8,
     ) -> Result<(), IoError> {
+        Self::save_jpeg_with_dpi(buffer, path.as_ref(), quality, None)
+    }
+
+    pub fn save_jpeg_with_dpi(
+        buffer: &PixelBuffer,
+        path: &Path,
+        quality: u8,
+        dpi: Option<u16>,
+    ) -> Result<(), IoError> {
+        use image::codecs::jpeg::{JpegEncoder, PixelDensity};
         let w = buffer.width();
         let h = buffer.height();
         let img: ImageBuffer<Rgba<u8>, _> =
             ImageBuffer::from_raw(w, h, buffer.as_raw().to_vec()).expect("Valid buffer dimensions");
         // Convert to RGB for standard JPEG
         let rgb_img = DynamicImage::ImageRgba8(img).to_rgb8();
-        write_atomic(path.as_ref(), |file| {
-            image::codecs::jpeg::JpegEncoder::new_with_quality(file, quality.clamp(1, 100))
-                .encode_image(&rgb_img)?;
+        write_atomic(path, |file| {
+            let mut encoder = JpegEncoder::new_with_quality(file, quality.clamp(1, 100));
+            if let Some(dpi) = dpi {
+                encoder.set_pixel_density(PixelDensity::dpi(dpi));
+            }
+            encoder.encode_image(&rgb_img)?;
             Ok(())
         })
     }

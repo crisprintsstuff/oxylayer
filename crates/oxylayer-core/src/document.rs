@@ -12,6 +12,8 @@ pub struct Document {
     pub width: u32,
     pub height: u32,
     pub dpi: f32,
+    #[serde(default, skip_serializing_if = "crate::Sampling::is_default")]
+    pub sampling: crate::Sampling,
     pub background_color: Option<Rgba8>,
     pub layers: Vec<Layer>,
     pub selected_layer_id: Option<LayerId>,
@@ -28,6 +30,7 @@ impl Document {
             width,
             height,
             dpi: 72.0,
+            sampling: Default::default(),
             background_color: None,
             layers: Vec::new(),
             selected_layer_id: None,
@@ -130,14 +133,7 @@ impl Document {
             return false;
         }
         let origin = glam::Vec2::new(x as f32, y as f32);
-        for layer in &mut self.layers {
-            layer.transform.translation -= origin;
-            if layer.mask_settings.unlinked {
-                layer.mask_settings.placement.translation -= origin;
-            }
-        }
-        self.width = width;
-        self.height = height;
+        self.reframe(width, height, -origin);
         true
     }
 
@@ -220,10 +216,12 @@ impl Document {
         // Fast path: 1:1 identity transform at (0, 0) without rotation
         let is_identity = layer.transform.translation == glam::Vec2::ZERO
             && layer.transform.rotation == 0.0
+            && layer.transform.shear == 0.0
             && layer.transform.scale == glam::Vec2::ONE
             && buf_w == doc_w
             && buf_h == doc_h;
 
+        let nearest = self.sampling == crate::Sampling::Nearest && layer.as_raster().is_some();
         let blend = |dst: Rgba8, src: Rgba32F, opacity: f32| {
             if layer.is_clipping_mask {
                 // Source-atop. Blend colors as if the base were opaque, then
@@ -321,9 +319,18 @@ impl Document {
                         && src_pt.y >= 0.0
                         && src_pt.y < buf_h as f32
                     {
-                        let u = (src_pt.x - 0.5).max(0.0) / (buf_w - 1).max(1) as f32;
-                        let v = (src_pt.y - 0.5).max(0.0) / (buf_h - 1).max(1) as f32;
-                        let sampled = buf.sample_masked(u, v, layer.mask.as_ref());
+                        let sampled = if nearest {
+                            let (x, y) = (src_pt.x as u32, src_pt.y as u32);
+                            let mut pixel = buf.get_pixel(x, y).unwrap().to_f32();
+                            if let Some(mask) = &layer.mask {
+                                pixel.a *= mask.get_pixel(x, y).map_or(0., |m| m.a as f32 / 255.);
+                            }
+                            pixel
+                        } else {
+                            let u = (src_pt.x - 0.5).max(0.0) / (buf_w - 1).max(1) as f32;
+                            let v = (src_pt.y - 0.5).max(0.0) / (buf_h - 1).max(1) as f32;
+                            buf.sample_masked(u, v, layer.mask.as_ref())
+                        };
 
                         let dst_offset = (x_idx * 4) as usize;
                         let dst_px = Rgba8 {

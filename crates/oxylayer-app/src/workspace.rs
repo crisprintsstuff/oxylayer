@@ -315,6 +315,7 @@ impl OxyLayerApp {
                                 ("Set retouch source", "Alt or Option + click"),
                                 ("Straight brush or eraser line", "Shift-click"),
                                 ("Brush size", "[   ]"),
+                                ("Image size / Canvas size", "Mod + Alt + I / C"),
                                 ("Pan / Zoom at pointer", "Space + drag / Scroll"),
                                 ("Rotate view", "R + drag"),
                                 ("Snap rotation to 15°", "R + Shift + drag"),

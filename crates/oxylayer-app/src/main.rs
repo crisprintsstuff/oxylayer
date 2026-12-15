@@ -28,6 +28,7 @@ mod project_ui;
 mod recovery;
 mod retouch;
 mod select;
+mod sizing;
 mod tabs;
 mod view_ui;
 mod workspace;
@@ -68,6 +69,7 @@ pub struct OxyLayerApp {
     editing_control: bool,
     snapping: bool,
     new_canvas: Option<placement::CanvasSettings>,
+    sizing: Option<sizing::Settings>,
     export: Option<export::Export>,
     active_tool: ActiveTool,
     rendered: Option<PixelBuffer>,
@@ -160,6 +162,7 @@ impl OxyLayerApp {
             editing_control: false,
             snapping: true,
             new_canvas: None,
+            sizing: None,
             export: None,
             rendered: None,
             brush_settings,
@@ -321,6 +324,8 @@ impl OxyLayerApp {
         let saved = &self.saved_project.document;
         self.document_dirty = self.document.width != saved.width
             || self.document.height != saved.height
+            || self.document.dpi != saved.dpi
+            || self.document.sampling != saved.sampling
             || self.document.layers != saved.layers;
         self.needs_recomposite = true;
     }
@@ -516,7 +521,11 @@ impl eframe::App for OxyLayerApp {
                 .as_ref()
                 .and_then(native_menu::NativeMenu::next_action)
             {
+                if self.sizing.is_some() && !matches!(action, native_menu::Action::Quit) {
+                    continue;
+                }
                 match action {
+                    native_menu::Action::Size(command) => self.open_size(command),
                     native_menu::Action::File(command) => self.run_file_command(command, ctx),
                     native_menu::Action::Recent(path) => self.open_document(&path, ctx),
                     native_menu::Action::Edit(command) => {
@@ -542,6 +551,7 @@ impl eframe::App for OxyLayerApp {
             && !self.brushes.browsing()
             && self.export.is_none()
             && self.new_canvas.is_none()
+            && self.sizing.is_none()
             && self.layer_rename.is_none()
             && self.gesture.is_none()
             && !self.moving_pixels()
@@ -575,6 +585,7 @@ impl eframe::App for OxyLayerApp {
                     if in_window_menu {
                         self.file_menu(ui);
                         self.edit_menu(ui);
+                        self.image_menu(ui);
                         self.view_menu(ui);
                     }
 
@@ -672,7 +683,7 @@ impl eframe::App for OxyLayerApp {
                     ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
 
                 self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
-                let navigating = self.navigate(&response, viewport_rect);
+                let navigating = self.sizing.is_some() || self.navigate(&response, viewport_rect);
                 self.apply_canvas_view(viewport_rect, ctx.pixels_per_point());
                 let doc_w = self.document.width as f32;
                 let doc_h = self.document.height as f32;
@@ -804,6 +815,7 @@ impl eframe::App for OxyLayerApp {
         self.brush_browser(&ctx);
         self.shortcuts_dialog(&ctx);
         self.canvas_dialog(&ctx);
+        self.size_dialog(&ctx);
         self.export_dialog(&ctx);
         self.recovery_tick(&ctx);
         if self.needs_recomposite {

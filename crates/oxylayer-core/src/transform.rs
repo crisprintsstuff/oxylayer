@@ -7,7 +7,14 @@ pub struct Transform2D {
     pub translation: Vec2,
     pub rotation: f32, // In radians
     pub scale: Vec2,
+    /// Horizontal shear in the rotated frame, needed for nonuniform world scaling.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub shear: f32,
     pub pivot: Vec2, // Normalized pivot within layer bounds (0.5, 0.5 = center)
+}
+
+fn zero(value: &f32) -> bool {
+    *value == 0.
 }
 
 impl Default for Transform2D {
@@ -16,6 +23,7 @@ impl Default for Transform2D {
             translation: Vec2::ZERO,
             rotation: 0.0,
             scale: Vec2::ONE,
+            shear: 0.,
             pivot: Vec2::new(0.5, 0.5),
         }
     }
@@ -29,14 +37,35 @@ impl Transform2D {
         }
     }
 
+    pub(crate) fn resize_world(&mut self, size: Vec2, ratio: Vec2) {
+        let pivot = self.pivot * size;
+        self.translation = (self.translation + pivot) * ratio - pivot;
+        if ratio.x == ratio.y {
+            self.scale *= ratio;
+            return;
+        }
+        // Factor the stretched basis as rotation × shear × signed scale.
+        // Keeping the signs in scale preserves the user's flip controls.
+        let x = Vec2::from_angle(self.rotation);
+        let stretched = x * ratio;
+        let length = stretched.length();
+        let axis = stretched / length;
+        let y = (x.perp() + x * self.shear) * ratio;
+        let height = ratio.x * ratio.y / length;
+        self.shear = axis.dot(y) / height;
+        self.rotation = axis.to_angle();
+        self.scale *= Vec2::new(length, height);
+    }
+
     /// Computes the forward 2D affine matrix for a layer of given width and height
     pub fn to_affine2(&self, width: f32, height: f32) -> Affine2 {
         let pivot_px = Vec2::new(self.pivot.x * width, self.pivot.y * height);
 
-        // Translate to layer position -> Translate by pivot -> Rotate & Scale -> Translate back
+        let mut basis = Affine2::from_scale(self.scale);
+        basis.matrix2.y_axis.x = self.shear * self.scale.y;
         Affine2::from_translation(self.translation + pivot_px)
             * Affine2::from_angle(self.rotation)
-            * Affine2::from_scale(self.scale)
+            * basis
             * Affine2::from_translation(-pivot_px)
     }
 

@@ -44,7 +44,7 @@ impl Export {
         self.format == Format::Jpeg || !self.transparent
     }
 
-    fn write(&self, mut image: PixelBuffer, path: &Path) -> Result<(), IoError> {
+    fn write(&self, mut image: PixelBuffer, path: &Path, dpi: u16) -> Result<(), IoError> {
         let (w, h) = self.dimensions(image.width(), image.height());
         if (w, h) != (image.width(), image.height()) {
             image = image.resize_bilinear(w, h);
@@ -59,8 +59,8 @@ impl Export {
             }
         }
         match self.format {
-            Format::Png => ImageCodec::save_png(&image, path),
-            Format::Jpeg => ImageCodec::save_jpeg(&image, path, self.quality),
+            Format::Png => ImageCodec::save_png_with_dpi(&image, path, dpi),
+            Format::Jpeg => ImageCodec::save_jpeg_with_dpi(&image, path, self.quality, Some(dpi)),
             Format::Svg => unreachable!("SVG exports the document directly"),
             Format::Webp => ImageCodec::save_webp(&image, path),
         }
@@ -162,7 +162,11 @@ impl OxyLayerApp {
         let result = if options.format == Format::Svg {
             ImageCodec::save_svg(&self.snapshot(), options.selection, path)
         } else {
-            options.write(self.effects.render(&self.document), path)
+            options.write(
+                self.effects.render(&self.document),
+                path,
+                self.document.dpi.round().clamp(1., 9600.) as u16,
+            )
         };
         self.status_message = match result {
             Ok(()) => format!("Exported {}", path.display()),
@@ -191,7 +195,12 @@ mod tests {
                 matte: [0, 0, 255],
                 ..Default::default()
             };
-            settings.write(src.clone(), &file).unwrap();
+            settings.write(src.clone(), &file, 300).unwrap();
+            let (opened, _) = ImageCodec::open_image(&file).unwrap();
+            assert_eq!(
+                opened.document.dpi,
+                if format == Format::Webp { 72. } else { 300. }
+            );
             let decoded = ImageCodec::load_image(file).unwrap();
             assert_eq!((decoded.width(), decoded.height()), (16, 8));
             let p = decoded.get_pixel(0, 0).unwrap();

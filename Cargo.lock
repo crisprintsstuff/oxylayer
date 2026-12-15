@@ -2560,6 +2560,7 @@ dependencies = [
  "oxylayer-core",
  "oxylayer-filter",
  "oxylayer-vector",
+ "png",
  "serde",
  "serde_json",
  "tempfile",

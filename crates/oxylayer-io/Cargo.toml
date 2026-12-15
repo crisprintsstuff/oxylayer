@@ -11,6 +11,7 @@ glam.workspace = true
 oxylayer-core = { path = "../oxylayer-core" }
 oxylayer-filter = { path = "../oxylayer-filter" }
 image.workspace = true
+png = "0.18"
 zstd.workspace = true
 serde.workspace = true
 serde_json.workspace = true

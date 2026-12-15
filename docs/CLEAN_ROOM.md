@@ -16,6 +16,10 @@ The typefaces come from [epaint_default_fonts 0.37.0](https://docs.rs/epaint_def
 
 [HarfRust](https://docs.rs/harfrust/0.12.0/harfrust/) shapes the text. [ttf-parser](https://docs.rs/ttf-parser/0.25.1/ttf_parser/) reads glyph outlines. [tiny-skia](https://docs.rs/tiny-skia/0.11.4/tiny_skia/) renders those outlines and the existing kurbo paths. The mountain artwork in the typography screenshot was generated locally with an original Rust fixture. The title, caption and gradient disc were created in OxyLayer.
 
+## Print resolution
+
+The [PNG specification, physical pixel dimensions](https://www.w3.org/TR/png-3/#11pHYs) defines pixels per metre. OxyLayer uses the Rust png crate for this chunk. [ITU-T T.871, JPEG File Interchange Format](https://www.itu.int/rec/T-REC-T.871) describes the APP0 JFIF density units and fields. Original raster tests export and reopen a 300 DPI image in both formats.
+
 ## EPS import
 
 - Adobe Systems, *Encapsulated PostScript File Format Specification*, version 3.0, Technical Note 5002. The reader uses the DOS binary header and TIFF section offsets, EPSI hexadecimal preview rows and the bounding box comments.
