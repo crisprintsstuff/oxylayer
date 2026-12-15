@@ -2496,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "eframe",
@@ -2517,7 +2517,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-brush"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glam",
  "oxylayer-core",
@@ -2526,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -2542,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-filter"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glam",
  "oxylayer-pixels",
@@ -2553,7 +2553,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-io"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "glam",
  "image",
@@ -2572,7 +2572,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-pixels"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "rayon",
  "serde",
@@ -2580,7 +2580,7 @@ dependencies = [
 
 [[package]]
 name = "oxylayer-vector"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "epaint_default_fonts",
  "fontdb",
