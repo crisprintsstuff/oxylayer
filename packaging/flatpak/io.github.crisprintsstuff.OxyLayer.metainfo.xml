@@ -16,6 +16,11 @@
   <url type="bugtracker">https://github.com/crisprintsstuff/oxylayer/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-15">
+      <description>
+        <p>Paint with custom brushes, rotate the canvas, refine selections in Quick Mask and add editable gradient and pattern layers.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-12"/>
     <release version="0.1.1" date="2026-12-10"/>
   </releases>

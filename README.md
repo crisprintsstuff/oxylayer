@@ -4,14 +4,14 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-OxyLayer 0.2.0 adds adjustment layers, masks, retouching, editable type and vector paths, SVG and EPS import, and a resizable workspace. Use **Save As** to keep a copy of older projects. Earlier versions may skip group settings or fail to read newer layer types.
+OxyLayer 0.3.0 adds smoother brush strokes, custom brush packs, editable fill layers, Quick Mask and canvas rotation. Use **Save As** to keep a copy of older projects. OxyLayer 0.2.0 cannot open projects with fill layers and may discard new mask settings or transparency locks when saving.
 
-- [Release notes](docs/releases/v0.2.0.md) and [changelog](CHANGELOG.md)
+- [Release notes](docs/releases/v0.3.0.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
 
 ## Download
 
-Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.2.0 release includes these packages and `SHA256SUMS.txt`.
+Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.3.0 release includes these packages and `SHA256SUMS.txt`.
 
 | Platform | Packages |
 | --- | --- |
@@ -20,7 +20,7 @@ Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/
 | Linux x86-64 | Extract the portable tarball and run `oxylayer`, or install the Flatpak bundle. |
 
 ```sh
-flatpak install --user ./OxyLayer-0.2.0-linux-x86_64.flatpak
+flatpak install --user ./OxyLayer-0.3.0-linux-x86_64.flatpak
 flatpak run io.github.crisprintsstuff.OxyLayer
 ```
 
@@ -122,14 +122,14 @@ Choose **Select & Refine** and drag a rectangle, ellipse or freehand lasso. Pres
 - **Smooth** removes small islands and fills pinholes. **Expand** moves the edge outward or contracts it with a negative value. **Border** keeps a band inside the edge. Try it with **Select all** to make a frame. **Feather** softens the result. **Reset edges** restores the selection before these refinements.
 - The selection stays in canvas coordinates while you paint, erase or clear pixels on the current layer. Deselect to work on the whole layer again. Selections are temporary and never appear in exports.
 
-### Paint a selection (development build)
+### Paint a selection
 
 1. Start with a selection or paint one from scratch. To follow existing artwork, choose **Load layer transparency** in Select & Refine or right-click a layer name and choose **Load transparency**. This uses the layer or group in isolation, including its mask, opacity, effects and placement. It works on locked or hidden layers.
 2. Press **Q** for a red overlay or click **Selection Brush** for a dark overlay. Both mark protected pixels. Switch to **Black & white** to see selected pixels in white and partial coverage in gray.
 3. Press **B** to add or **E** to subtract. **X** switches modes. Hold Alt (Option on Mac) when starting a stroke to reverse it temporarily. Use **[** and **]** to resize the brush. **Hardness** controls the edge. Overlay opacity only changes the preview.
 4. Undo and Redo operate on the temporary selection while Quick Mask is open. Escape cancels an active stroke or discards the session. Press **Q** or **Enter** to apply and return to your previous tool. Switching tools also applies the selection. An edited selection becomes the starting point for further refinements. Clearing it and applying removes the selection restriction.
 
-### Copy and move selected pixels (development build)
+### Copy and move selected pixels
 
 Use **Edit** to work with pixels on a single visible image layer. Click its image thumbnail if you were painting a mask. With no pixel selection, Copy and Cut use the full canvas area. Select a smaller area first to keep the clipboard image compact.
 
@@ -161,7 +161,7 @@ Open the [Toucan image](crates/oxylayer-io/tests/fixtures/Toucan.png) and press 
 - **Crop** lets you drag out a frame, move it, resize at the corners or choose a ratio. **Crop to selection** starts a rectangular preview around the selection, including feathered pixels. Press Enter to apply or Escape to cancel. Cropping keeps off-canvas layer pixels in the editable project. Use PNG export when you only want to share visible pixels.
 - Undo and redo cover pixel changes, masks and applied crops. Drawing a selection or previewing a crop leaves the project unchanged.
 
-### Layer mask settings (development build)
+### Layer mask settings
 
 Right-click a mask thumbnail and choose **Mask settings…**. These controls work on images, fill layers, groups and adjustments.
 
@@ -173,7 +173,7 @@ Right-click a mask thumbnail and choose **Mask settings…**. These controls wor
 
 Older projects open with their existing masks enabled and linked at full density with no added feather. Earlier builds may ignore or discard the new settings. Save a separate **.oxy** copy when working across versions.
 
-## Editable fill layers (development build)
+## Editable fill layers
 
 Choose **Layers → + Fill** to add a canvas-sized layer above the current selection. Choose **Solid color**, **Gradient**, **Pattern** or **Pattern from image…**. An active pixel selection becomes an editable mask, including soft edges. Click the fill thumbnail to edit the paint or the mask thumbnail to paint coverage. Press **V** to move, rotate or scale the layer and its mask together.
 
@@ -185,7 +185,7 @@ Choose **Layers → + Fill** to add a canvas-sized layer above the current selec
 
 Fill layers support canvases up to 100 megapixels and 32,768 px per side. Save an **.oxy** copy to keep the fill editable. Older builds cannot open projects containing fill layers. Use PNG, JPEG or WebP for a flattened copy. SVG supports plain solid fills and linear or radial gradients subject to the [SVG export limits](#import-and-export-svg).
 
-## Fill and Gradient (development build)
+## Fill and Gradient
 
 Select a visible, unlocked image layer. Click its mask thumbnail to edit coverage instead. Both tools respect selections, including feathered edges, and use **Opacity** to control the strength of the edit.
 
@@ -193,9 +193,9 @@ Select a visible, unlocked image layer. Click its mask thumbnail to edit coverag
 - **Gradient (G)** blends the foreground into the background color or into transparency. Drag to preview, hold **Shift** to snap to 45° increments, and release to apply. **Esc** cancels. On masks the gradient runs from visible to hidden. Use **Reverse** to swap the ends.
 - **Linear** follows the drag. **Radial** starts at the center and uses the drag length as its radius. For either, **Extend** holds the end colors, **Repeat** starts over and **Mirror** alternates direction. **Angular** sweeps once around the start point, beginning along the drag direction.
 
-Each change takes one undo step. Gradients are applied to pixels at full resolution on release. For a separate editable layer, use [Layers → + Fill](#editable-fill-layers-development-build). To keep editable stops and handles on text or shapes, use the [layer fill controls](#fills-and-layer-styles).
+Each change takes one undo step. Gradients are applied to pixels at full resolution on release. For a separate editable layer, use [Layers → + Fill](#editable-fill-layers). To keep editable stops and handles on text or shapes, use the [layer fill controls](#fills-and-layer-styles).
 
-## Colors and palettes (development build)
+## Colors and palettes
 
 Open **Brush** (B), **Pen** (P) or **Eyedropper** (I). Click the left color to change the foreground, or enter a hex value such as `#086153` or `#abc` and press Enter. The right color is a second paint color. **X** swaps the two and **D** resets them to black and white. Neither changes the canvas background.
 
@@ -204,7 +204,7 @@ Open **Brush** (B), **Pen** (P) or **Eyedropper** (I). Click the left color to c
 - With **Eyedropper**, hover to magnify the pixels. Click or drag and release to sample and return to Brush. Hold **Shift** to set the background color. While brushing on an image, **Alt/Option-click** samples without leaving Brush.
 - **Canvas** samples the rendered image including effects. **Image layer** samples the selected raster at the corresponding position before masks, opacity and effects. Choose a single pixel or average a 3×3, 5×5 or 11×11 area in the source. Transparent pixels contribute no color. An entirely transparent sample keeps the previous color.
 
-## Brush library (development build)
+## Brush library
 
 Choose **Brush** (B) or **Eraser** (E) and open the preset list above the stroke preview. Try **Round**, **Fine ink**, **Soft airbrush**, **Chisel**, **Highlighter**, **Dotted**, **Charcoal**, **Spatter** or **Blossom**. The preview shows a scaled stroke with simulated pen pressure. Picking a brush keeps your current color and tool.
 
@@ -332,7 +332,7 @@ The status bar offers a hint for the active tool. Click **Shortcuts** there, pre
 - **Inspector** follows the active tool. Undo and redo cover strokes, layer edits, transforms and effects together.
 - **View** offers canvas navigation and controls to reopen Layers or Inspector. **File → Recent Projects** remembers the last eight opened or saved projects locally.
 
-### Canvas navigation (development build)
+### Canvas navigation
 
 Hold **R** and drag around the center of the workspace to turn the canvas. Hold **Shift** to snap to 15° increments. Release to keep the angle and continue with your current tool, or press **Esc** during the drag to cancel. For a precise angle, drag the degree value in the status bar or click it to type. **View** offers 90° turns and **Reset angle** returns the view to upright.
 

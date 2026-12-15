@@ -2,40 +2,52 @@
 
 ## Unreleased
 
+## 0.3.0
+
+### Canvas navigation
+
 - Hold R and drag to rotate the view while keeping your tool active. Shift snaps to 15° increments. Each tab keeps its own angle without affecting saved artwork or exports.
 - Zoom around the pointer with the wheel, pan with Space and a drag or scroll, and use the status bar to fit the rotated canvas, zoom to 100% or set an exact angle.
+
+### Painting
 
 - Shift-click to connect brush or eraser strokes with a straight line. Mirror marks across either or both canvas axes, including on layer masks.
 - Choose an image brush blend mode and adjust pen pressure with a response curve. Both settings travel with saved presets and brush packs.
 - Lock transparency on raster layers to recolor soft edges without changing opacity. Brush, Fill, Gradient and retouch tools respect the lock.
+- Capture movement and release positions between frames. Round fast Brush and Eraser curves by default, with an option to keep straight segments.
+- Add adjustable stabilization, separate pause and release controls, and opt-in pressure for size, opacity and flow on devices that report force. Remember these preferences locally.
 
-- Adjust mask density and feather without changing painted coverage. Move a mask independently, unlink it from the artwork or copy it to another layer. Apply a mask to image transparency with Undo support.
-- Shift-click a mask thumbnail to disable or enable it. Alt/Option-click to inspect and paint the mask in grayscale. Right-click for mask settings.
-
-- Add editable solid, gradient and pattern layers from **Layers → + Fill**. Drag gradient handles and stops on the canvas. Start from a selection to create a layer mask.
-- Repeat an imported image or selected artwork as a pattern with adjustable scale, angle and placement. Projects embed the tile. Older builds cannot open projects containing fill layers.
-
-- Paint selections with **Quick Mask (Q)** or **Selection Brush**. Add and subtract with a soft or hard brush, check coverage in black and white, and undo strokes independently of artwork.
-- Load a layer or group’s transparency as a selection. Smooth small gaps and specks or select an inner border before feathering.
-
-- Use the Edit menu to cut, copy, copy merged artwork and paste in place. Move selected pixels to a new layer by dragging with Arrange, or use Ctrl/Command+J to copy them at their original resolution.
-- Keep clipping masks attached to their base when inserting an unclipped layer into a clipping stack.
-
-- Fill connected regions, all matching pixels or an entire selection with **Fill (F)**. Adjust tolerance and opacity on images and masks.
-- Drag out linear, radial or angular gradients with **Gradient (G)**. Preview the result, reverse the colors, fade to transparency or blend a layer mask. Hold Shift to snap and press Escape to cancel.
-
-- Save named color palettes, reuse recent colors, edit hex values and swap foreground and background with X. Apply swatches to Brush, Pen, text, shapes and gradient stops.
-- Magnify and sample the canvas or a transformed raster layer. Average up to 11×11 pixels, Shift-click for the background color or Alt/Option-click while brushing.
+### Brush library
 
 - Search brush previews, star favorites and organize presets into local collections. Share filtered sets as self-contained `.oxybrush` packs without replacing existing brushes.
-
 - Add Charcoal, Spatter and Blossom brushes. Import image tips or make one from a raster layer, then save it in a local preset.
 - Adjust layer grain, scatter, size variation and rotation on Brush and Eraser. Use pen pressure for grain and scatter and set a minimum brush size.
 - Choose from nine brush presets with stroke previews. Save, update, rename and delete custom brushes locally. Adjust tip roundness, angle and spacing for Brush and Eraser.
 - Limit opacity per stroke on images and masks. Use Flow to control how quickly overlapping marks build toward the limit. Start a new stroke to build more color or erase further.
 
-- Capture movement and release positions between frames. Round fast Brush and Eraser curves by default, with an option to keep straight segments.
-- Add adjustable stabilization, separate pause and release controls, and opt-in pressure for size, opacity and flow on devices that report force. Remember these preferences locally.
+### Colors and palettes
+
+- Save named color palettes, reuse recent colors, edit hex values and swap foreground and background with X. Apply swatches to Brush, Pen, text, shapes and gradient stops.
+- Magnify and sample the canvas or a transformed raster layer. Average up to 11×11 pixels, Shift-click for the background color or Alt/Option-click while brushing.
+
+### Fills and gradients
+
+- Add editable solid, gradient and pattern layers from **Layers → + Fill**. Drag gradient handles and stops on the canvas. Start from a selection to create a layer mask.
+- Repeat an imported image or selected artwork as a pattern with adjustable scale, angle and placement. Projects embed the tile. Older builds cannot open projects containing fill layers.
+- Fill connected regions, all matching pixels or an entire selection with **Fill (F)**. Adjust tolerance and opacity on images and masks.
+- Drag out linear, radial or angular gradients with **Gradient (G)**. Preview the result, reverse the colors, fade to transparency or blend a layer mask. Hold Shift to snap and press Escape to cancel.
+
+### Selections and clipboard
+
+- Paint selections with **Quick Mask (Q)** or **Selection Brush**. Add and subtract with a soft or hard brush, check coverage in black and white, and undo strokes independently of artwork.
+- Load a layer or group’s transparency as a selection. Smooth small gaps and specks or select an inner border before feathering.
+- Use the Edit menu to cut, copy, copy merged artwork and paste in place. Move selected pixels to a new layer by dragging with Arrange, or use Ctrl/Command+J to copy them at their original resolution.
+- Keep clipping masks attached to their base when inserting an unclipped layer into a clipping stack.
+
+### Layer masks
+
+- Adjust mask density and feather without changing painted coverage. Move a mask independently, unlink it from the artwork or copy it to another layer. Apply a mask to image transparency with Undo support.
+- Shift-click a mask thumbnail to disable or enable it. Alt/Option-click to inspect and paint the mask in grayscale. Right-click for mask settings.
 
 ## 0.2.0
 
