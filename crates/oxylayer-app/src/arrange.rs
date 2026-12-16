@@ -1,4 +1,6 @@
+mod controls;
 mod smart;
+pub(super) use controls::Transforms;
 
 use crate::{ActiveTool, OxyLayerApp};
 use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, Stroke};
@@ -163,56 +165,56 @@ pub(super) fn frame(doc: &Document) -> Option<(Transform2D, Vec2)> {
         .then_some((Transform2D::new(min.x, min.y), (max - min).max(Vec2::ONE)))
 }
 
-/// Transform each world pivot by the same similarity. Reflection reverses
-/// the handedness of the local rotation. No raster or mask is resampled.
+/// Place each member's pivot with the shared frame, then compose its
+/// basis. Check all transforms before changing any member of the selection.
 pub(super) fn apply_frame(
     doc: &mut Document,
     before: &Document,
     target: Transform2D,
     (initial, size): (Transform2D, Vec2),
-) {
+) -> bool {
+    let valid = |t: Transform2D, dims: Vec2| {
+        t.to_inverse_affine2(dims.x, dims.y)
+            .is_some_and(|m| m.is_finite())
+    };
+    if !valid(target, size) {
+        return false;
+    }
     if !multiple(before) {
         if let Some(layer) = doc.selected_layer_mut() {
             layer.transform = target;
+            return true;
         }
-        return;
+        return false;
     }
-    let matrix = target.to_affine2(size.x, size.y);
-    let reflected = target.scale.x.signum() != target.scale.y.signum();
     let Some(tree) = before.layer_tree() else {
-        return;
+        return false;
     };
-    for ((layer, old), state) in doc.layers.iter_mut().zip(&before.layers).zip(tree) {
-        if !state.included {
+    let matrix = target.to_affine2(size.x, size.y);
+    let moving = target.scale == Vec2::ONE && target.rotation == 0. && target.shear == 0.;
+    let mut changes = Vec::new();
+    for (i, (old, state)) in before.layers.iter().zip(tree).enumerate() {
+        if !state.included || (old.is_group() && old.mask.is_none()) {
             continue;
         }
-        if target.scale == Vec2::ONE && target.rotation == 0. {
-            if !old.is_group() || old.mask.is_some() {
-                layer.transform.translation =
-                    old.transform.translation + (target.translation - initial.translation);
+        let mut t = old.transform;
+        if moving {
+            t.translation += target.translation - initial.translation;
+        } else if let Some(dims) = old.transform_size() {
+            let pivot = t.pivot * dims;
+            t.translation =
+                matrix.transform_point2(t.translation + pivot - initial.translation) - pivot;
+            t.apply_basis(target);
+            if !valid(t, dims) {
+                return false;
             }
-            continue;
         }
-        let Some(dims) = old.transform_size() else {
-            continue;
-        };
-        let pivot = old.transform.pivot * dims;
-        let local = old.transform.translation + pivot - initial.translation;
-        let t = &mut layer.transform;
-        t.translation = matrix.transform_point2(local) - pivot;
-        t.scale = old.transform.scale * target.scale;
-        t.shear = if reflected {
-            -old.transform.shear
-        } else {
-            old.transform.shear
-        };
-        t.rotation = target.rotation
-            + if reflected {
-                -old.transform.rotation
-            } else {
-                old.transform.rotation
-            };
+        changes.push((i, t));
     }
+    for (i, t) in changes {
+        doc.layers[i].transform = t;
+    }
+    true
 }
 
 fn canvas_target(doc: &Document, hit: LayerId, drag: bool) -> Option<LayerId> {
@@ -232,7 +234,8 @@ fn canvas_target(doc: &Document, hit: LayerId, drag: bool) -> Option<LayerId> {
 enum Mode {
     Move,
     Rotate,
-    Resize(usize),
+    Pivot,
+    Resize { index: usize, linked: bool },
 }
 
 pub(super) struct Gesture {
@@ -263,14 +266,28 @@ impl Gesture {
                 let pivot = matrix.transform_point2(size * t.pivot);
                 t.rotation += (self.start - pivot).angle_to(p - pivot);
             }
-            Mode::Resize(index) => {
+            Mode::Pivot => {
+                if let Some(inverse) = t.to_inverse_affine2(size.x, size.y) {
+                    let delta = inverse.transform_vector2(p - self.start) / size;
+                    t.set_pivot(size, (t.pivot + delta).clamp(Vec2::ZERO, Vec2::ONE));
+                }
+            }
+            Mode::Resize { index, linked } => {
                 let handle = HANDLES[index] * size;
                 let anchor = size - handle;
                 let fixed = matrix.transform_point2(anchor);
-                let axis = matrix.transform_point2(handle) - fixed;
-                let ratio = 1. + (p - self.start).dot(axis) / axis.length_squared().max(1e-8);
-                let min_ratio = 1.0 / (size * t.scale.abs()).min_element().max(1.);
-                t.scale *= ratio.max(min_ratio);
+                let minimum = Vec2::ONE / (size * t.scale.abs()).max(Vec2::ONE);
+                if linked {
+                    let axis = matrix.transform_point2(handle) - fixed;
+                    let ratio = 1. + (p - self.start).dot(axis) / axis.length_squared().max(1e-8);
+                    t.scale *= ratio.max(minimum.max_element());
+                } else if let Some(inverse) = t.to_inverse_affine2(size.x, size.y) {
+                    // Work in the original, unskewed local frame. Midpoints
+                    // affect only one dimension, corners can change both.
+                    let delta = inverse.transform_vector2(p - self.start);
+                    let ratio = Vec2::ONE + delta / size * (2. * HANDLES[index] - Vec2::ONE);
+                    t.scale *= ratio.max(minimum);
+                }
                 t.translation += fixed - t.to_affine2(size.x, size.y).transform_point2(anchor);
             }
         }
@@ -333,7 +350,7 @@ impl OxyLayerApp {
         let current = if let Some(g) = &self.gesture {
             Some((motion.unwrap_or(g.initial.0), g.initial.1))
         } else {
-            frame(&self.document)
+            self.transforms.frame(&self.document)
         };
         if let Some((t, size)) = current {
             let matrix = t.to_affine2(size.x, size.y);
@@ -366,13 +383,38 @@ impl OxyLayerApp {
                     );
                 }
             }
+            let pivot = screen(t.translation + size * t.pivot);
+            let editing_pivot = self.transforms.edit_pivot && !multiple(&self.document);
+            if editing_pivot
+                || t.pivot != Vec2::splat(0.5)
+                || matches!(self.gesture.as_ref().map(|g| g.mode), Some(Mode::Rotate))
+            {
+                let color = Color32::from_rgb(255, 196, 79);
+                painter.circle(
+                    pivot,
+                    5.,
+                    Color32::from_black_alpha(175),
+                    Stroke::new(1.5, color),
+                );
+                for axis in [egui::Vec2::X, egui::Vec2::Y] {
+                    painter.line_segment(
+                        [pivot - axis * 8., pivot + axis * 8.],
+                        Stroke::new(1., color),
+                    );
+                }
+            }
             let handle = |p: Pos2| {
-                if p.distance(rotate) < 10. {
+                if editing_pivot && p.distance(pivot) < 10. {
+                    Some(Mode::Pivot)
+                } else if p.distance(rotate) < 10. {
                     Some(Mode::Rotate)
                 } else {
                     pts.iter()
                         .position(|h| h.distance(p) < 9.)
-                        .map(Mode::Resize)
+                        .map(|index| Mode::Resize {
+                            index,
+                            linked: self.transforms.linked,
+                        })
                 }
             };
             mode = origin.and_then(handle);
@@ -398,7 +440,7 @@ impl OxyLayerApp {
                         ctx.request_repaint();
                     }
                     if let (true, Some(mode)) = (drag, mode) {
-                        if let Some(initial) = frame(&self.document) {
+                        if let Some(initial) = self.transforms.frame(&self.document) {
                             let g = Gesture {
                                 references: if matches!(mode, Mode::Move) {
                                     smart::References::new(&self.document)
@@ -425,13 +467,21 @@ impl OxyLayerApp {
                 return;
             }
             if let Some(t) = motion {
-                apply_frame(&mut self.document, &g.before.document, t, g.initial);
-                self.document_changed();
+                if apply_frame(&mut self.document, &g.before.document, t, g.initial) {
+                    self.document_changed();
+                } else {
+                    self.status_message = "Transform would make a layer too small".into();
+                }
             }
             if down {
                 self.gesture = Some(g);
             } else if self.document.layers != g.before.document.layers {
-                self.history.push_named(&g.before, "Transform");
+                let label = if matches!(g.mode, Mode::Pivot) {
+                    "Move pivot"
+                } else {
+                    "Transform"
+                };
+                self.history.push_named(&g.before, label);
             } else {
                 self.history_changed();
             }
@@ -489,7 +539,10 @@ mod tests {
                 initial: frame(&before.document).unwrap(),
                 before: before.clone(),
                 start,
-                mode: Mode::Resize(index),
+                mode: Mode::Resize {
+                    index,
+                    linked: true,
+                },
                 references: Default::default(),
             };
             let changed = gesture.transform(start + (start - fixed), None);

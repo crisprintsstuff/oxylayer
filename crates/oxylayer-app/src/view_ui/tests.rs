@@ -549,3 +549,46 @@ fn rotated_arrange_spaces_a_selection_as_one_frame_and_undoes_once() {
     let t = app.document.find_layer(pair[0]).unwrap().transform;
     assert!(t.translation.abs_diff_eq(glam::vec2(34., 24.25), 0.001));
 }
+
+#[test]
+fn rotated_view_pivot_drag_is_undoable_and_does_not_move_pixels() {
+    let (ctx, mut app) = editor();
+    let original = PixelBuffer::filled(96, 64, Rgba8::RED);
+    let before = Project::from_image("Pivot", original.clone());
+    app.replace_project(before.clone(), None);
+    app.navigation.angle = 33.;
+    app.canvas_zoom = CanvasZoom::Manual;
+    app.zoom = 3.;
+    frame(&ctx, &mut app, vec![]);
+    app.transforms.edit_pivot = true;
+    let v = view(&app);
+    let center = v.screen(glam::vec2(48., 32.));
+    let end = v.screen(glam::vec2(24., 48.));
+    drag(&ctx, &mut app, center, end);
+    let layer = app.document.selected_layer().unwrap();
+    assert!(layer
+        .transform
+        .pivot
+        .abs_diff_eq(glam::vec2(0.25, 0.75), 0.0001));
+    assert_eq!(app.history.position(), 1);
+    assert_eq!(app.document.composite(), original);
+    let changed = app.snapshot();
+    frame(
+        &ctx,
+        &mut app,
+        vec![Event::PointerMoved(end), button(end, true)],
+    );
+    frame(&ctx, &mut app, vec![Event::PointerMoved(center)]);
+    frame(&ctx, &mut app, vec![key(Key::Escape, true)]);
+    frame(
+        &ctx,
+        &mut app,
+        vec![button(center, false), key(Key::Escape, false)],
+    );
+    assert_eq!(app.snapshot(), changed);
+    assert_eq!(app.history.position(), 1);
+    app.travel_history(false);
+    assert_eq!(app.snapshot(), before);
+    app.travel_history(true);
+    assert_eq!(app.snapshot(), changed);
+}

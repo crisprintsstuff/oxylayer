@@ -186,6 +186,9 @@ impl OxyLayerApp {
         }
         t.scale *= scale;
         t.translation = center - size * 0.5;
+        if let Some(layer) = self.document.selected_layer().filter(|_| replace) {
+            t.set_pivot(size, layer.transform.pivot);
+        }
         self.checkpoint(if replace {
             "Replace image"
         } else {
@@ -215,6 +218,24 @@ mod tests {
     use super::*;
     use crate::layer_ui::Action;
     use oxylayer_io::{Effects, ProjectFile};
+
+    #[test]
+    fn replacing_preserves_the_custom_pivot_orientation_and_world_center() {
+        let mut app = OxyLayerApp::new(None);
+        let old = app.document.selected_layer_mut().unwrap();
+        old.transform.rotation = 0.46;
+        old.transform.shear = -0.3;
+        old.transform.pivot = Vec2::new(0.25, 0.75);
+        let t = old.transform;
+        let center = crate::arrange::bounds(t, old.size().unwrap())[1];
+        app.place_image("Peak", PixelBuffer::new(220, 120), true);
+        let layer = app.document.selected_layer().unwrap();
+        let after = crate::arrange::bounds(layer.transform, layer.size().unwrap())[1];
+        assert!(center.abs_diff_eq(after, 0.001));
+        assert_eq!(layer.transform.pivot, t.pivot);
+        assert_eq!(layer.transform.rotation, t.rotation);
+        assert_eq!(layer.transform.shear, t.shear);
+    }
 
     #[test]
     fn replace_viewfinder_and_round_trip_transformed_artwork() {

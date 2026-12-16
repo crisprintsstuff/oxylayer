@@ -84,7 +84,7 @@ impl OxyLayerApp {
             return false;
         };
         if let Some(i) = data.edit_node(index, edit) {
-            layer.transform.translation += (size - layer.size().unwrap()) * 0.5;
+            preserve_center(layer, size);
             self.design.anchor = Some((id, i));
             self.history.push_named(&before, "Edit path");
             self.thumbnails.remove(&id);
@@ -298,7 +298,7 @@ impl OxyLayerApp {
                 }
                 *data = revised;
                 // Drawing padding is symmetric. Compensate for any expansion.
-                layer.transform.translation += (size - layer.size().unwrap()) * 0.5;
+                preserve_center(layer, size);
                 self.thumbnails.remove(&drag.layer);
                 self.editing_control = held;
                 self.document_changed();
