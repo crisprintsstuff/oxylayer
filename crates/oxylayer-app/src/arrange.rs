@@ -308,6 +308,11 @@ impl OxyLayerApp {
         let ctx = &response.ctx;
         let zoom = self.zoom;
         let view = self.projection(canvas);
+        if self.gesture.is_none() && self.show_inspector {
+            self.browser
+                .alignment
+                .draw_key(&self.document, painter, view);
+        }
         let screen = |v| view.screen(v);
         let world = |p| view.world(p);
         let (origin, pos, space, escape, alt, down) = ctx.input(|i| {

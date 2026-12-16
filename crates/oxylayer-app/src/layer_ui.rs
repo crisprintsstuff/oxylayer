@@ -484,6 +484,12 @@ impl OxyLayerApp {
                         }
                     }
                 }
+                let fixed = if self.active_tool == crate::ActiveTool::Arrange && self.show_inspector
+                {
+                    self.browser.alignment.key(&self.document)
+                } else {
+                    None
+                };
                 let panel = scroll.show_rows(ui, 32., count, |ui, rows| {
                     for index in rows {
                         let slot = visible[index];
@@ -623,7 +629,8 @@ impl OxyLayerApp {
                                     } else {
                                         ""
                                     };
-                                    let mut name = format!("{clip}{fx}{}", layer.name);
+                                    let key = if fixed == Some(id) { "Key · " } else { "" };
+                                    let mut name = format!("{key}{clip}{fx}{}", layer.name);
                                     if let LayerKind::Group(ids) = &layer.kind {
                                         name.push_str(&format!("  ·  {}", ids.len()));
                                     }
@@ -634,6 +641,9 @@ impl OxyLayerApp {
                                                 let mut label = egui::RichText::new(name);
                                                 if layer.is_group() {
                                                     label = label.strong();
+                                                }
+                                                if fixed == Some(id) {
+                                                    label = label.color(crate::alignment::GOLD);
                                                 }
                                                 if !state.visible {
                                                     label = label.weak();
