@@ -30,7 +30,7 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 
 1. In the Viewfinder sample, choose **Replace…** to put your own image in the selected placeholder. The frame and ring stay above it. To start from scratch, use **File → New** and choose Square, Portrait, HD, 4K or custom dimensions. Swap width and height to change orientation. Use **File → Open** for an existing image or project.
 2. Choose **File → Place Image…**, drop a file, or paste a clipboard image to add it above the selected layer. OxyLayer supports PNG, JPEG, WebP, TIFF and BMP files, plus the SVG and EPS formats described below.
-3. Use **Arrange** to drag the artwork, resize with any square handle or rotate with the round handle. The inspector offers precise position, proportional size, rotation, flips and alignment. The original pixels stay intact as you arrange.
+3. Use **Arrange** to drag the artwork, resize with any square handle or rotate with the round handle. The inspector offers precise position, size, rotation, flips and alignment. The original pixels stay intact as you arrange.
 4. Add a layer with **+** in Layers, switch to **Brush** and choose a color, or sample from the rendered canvas with **Eyedropper**. Brush size is measured in layer pixels.
 5. **Save As** preserves layers and effects in an `.oxy` project. **Export…** renders the canvas without selection handles or writes supported artwork as SVG.
 
@@ -372,6 +372,15 @@ Press **V** and drag a layer between two others. Pink lines show when edges or c
 - Measurements use the transformed bounds of the selection, including transparent margins. Groups and multi-layer selections move as one frame. Only neighbors that share a row or column count toward spacing. Where there is no neighbor, the label shows the nearest canvas margin.
 
 Zooming and rotating the view preserve the pixel distances. The marks disappear when you release the pointer and stay out of projects and exports.
+
+### Advanced transforms in Arrange (development build)
+
+Press **V** and select a layer. **Lock aspect ratio** starts on. Turn it off to enter **W** and **H** independently, drag a side handle to stretch one dimension or drag a corner to change both. Handles keep the opposite point fixed, even on a rotated or skewed layer. **Esc** cancels a drag.
+
+- **Pivot** sets the fixed point for numeric resizing, rotation, skew and flips. Choose one of nine points, type X and Y percentages, or enable **Drag on canvas** and move the gold crosshair. Moving the pivot keeps the artwork in place. Switch off **Drag on canvas** to use a handle underneath the crosshair.
+- **Skew** tilts the layer along its local horizontal axis by up to 80° in either direction. **Reset** restores the original dimensions, orientation and center pivot at the current layer center.
+- Use **Presets** to save the scale factors, flips, rotation, skew and pivot of one layer. Type a name and choose **Save**. Click a saved name to apply it around the corresponding point on another layer or selection. Enter an existing name to **Update** it. Presets and the aspect lock stay local to the editor.
+- **Groups and multiple layers** use a shared frame around their current bounds. Pick a selection pivot, set the relative rotation and skew, then choose **Apply** to commit both angles in one Undo step. The frame recalculates after each transform. The selection pivot is temporary. Each layer keeps its own editable pivot in the project.
 
 ### Keyboard shortcuts
 

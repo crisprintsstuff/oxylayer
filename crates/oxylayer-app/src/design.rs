@@ -382,8 +382,7 @@ impl OxyLayerApp {
             {
                 type_tool::anchor_frame(layer, &mut edited);
             } else {
-                edited.transform.translation +=
-                    (layer.size().unwrap() - edited.size().unwrap()) * 0.5;
+                preserve_center(&mut edited, layer.size().unwrap());
             }
             // The text field handles character-level undo while focused.
             // Keep one document checkpoint per uninterrupted typing session.
@@ -598,11 +597,39 @@ fn toggle<T>(ui: &mut egui::Ui, label: &str, value: &mut Option<T>, default: T) 
     }
 }
 
+// Content edits can change the drawing's local dimensions. With a custom
+// pivot, even a symmetric change in padding shifts the transformed center.
+fn preserve_center(layer: &mut Layer, previous: Vec2) {
+    let size = layer.size().unwrap();
+    let t = &mut layer.transform;
+    let delta = previous - size;
+    t.translation += delta * t.pivot
+        + t.to_affine2(size.x, size.y)
+            .transform_vector2(delta * (Vec2::splat(0.5) - t.pivot));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use oxylayer_core::PixelBuffer;
     use oxylayer_io::Project;
+
+    #[test]
+    fn editing_text_keeps_its_transformed_center_with_a_custom_pivot() {
+        let mut layer = Layer::new_text("Name", "ALPINE", 20.);
+        layer.transform.rotation = 0.56;
+        layer.transform.shear = 0.5;
+        layer.transform.pivot = Vec2::new(0., 0.25);
+        layer.transform.scale = Vec2::new(-1.25, 1.4);
+        let previous = layer.size().unwrap();
+        let center = arrange::bounds(layer.transform, previous)[1];
+        if let LayerKind::Text(text) = &mut layer.kind {
+            text.text = "ALPINE LAKE".into();
+        }
+        preserve_center(&mut layer, previous);
+        let revised = arrange::bounds(layer.transform, layer.size().unwrap())[1];
+        assert!(revised.abs_diff_eq(center, 0.0001));
+    }
 
     #[test]
     fn insertion_hit_testing_and_history_use_editable_layers() {

@@ -446,99 +446,15 @@ impl OxyLayerApp {
             self.mask_controls(ui);
             return;
         }
-        let Some((mut t, size)) = crate::arrange::frame(&self.document) else {
+        let Some(initial) = self.transforms.frame(&self.document) else {
             ui.weak("Show the selection and unlock its members to arrange it.");
             if self.document.additional_layers.is_empty() {
                 self.mask_controls(ui);
             }
             return;
         };
-        let initial = (t, size);
-        let mut center = t.to_affine2(size.x, size.y).transform_point2(size * 0.5);
-        let mut dimensions = size * t.scale.abs();
-        let mut position = center - dimensions * 0.5;
-        let mut angle = t.rotation.to_degrees();
-        let mut changed = false;
-        ui.horizontal(|ui| {
-            ui.label("X");
-            changed |= ui
-                .add(egui::DragValue::new(&mut position.x).suffix(" px"))
-                .changed();
-            ui.label("Y");
-            changed |= ui
-                .add(egui::DragValue::new(&mut position.y).suffix(" px"))
-                .changed();
-        });
-        center = position + dimensions * 0.5;
-        ui.horizontal(|ui| {
-            for (index, label) in ["W", "H"].into_iter().enumerate() {
-                ui.label(label);
-                let mut d = dimensions[index];
-                if ui
-                    .add(
-                        egui::DragValue::new(&mut d)
-                            .range(1.0..=1_000_000.)
-                            .clamp_existing_to_range(false)
-                            .suffix(" px"),
-                    )
-                    .changed()
-                {
-                    let ratio = d / dimensions[index];
-                    t.scale *= ratio;
-                    dimensions *= ratio;
-                    changed = true;
-                }
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("Rotation");
-            if multiple {
-                for (label, delta) in [("−90°", -90f32), ("+90°", 90f32)] {
-                    if ui.button(label).clicked() {
-                        t.rotation = delta.to_radians();
-                        changed = true;
-                    }
-                }
-            } else if ui
-                .add(egui::DragValue::new(&mut angle).speed(0.5).suffix("°"))
-                .changed()
-            {
-                t.rotation = angle.to_radians();
-                changed = true;
-            }
-        });
-        ui.horizontal(|ui| {
-            if ui.button("Flip horizontal").clicked() {
-                t.scale.x *= -1.;
-                changed = true;
-            }
-            if ui.button("Flip vertical").clicked() {
-                t.scale.y *= -1.;
-                changed = true;
-            }
-        });
-        ui.separator();
-        ui.strong("Align to canvas");
         let canvas = glam::vec2(self.document.width as f32, self.document.height as f32);
-        let [min, _, max] = crate::arrange::bounds(t, size);
-        let extent = (max - min) * 0.5;
-        for (axis, names) in [["Left", "Center", "Right"], ["Top", "Middle", "Bottom"]]
-            .into_iter()
-            .enumerate()
-        {
-            ui.horizontal(|ui| {
-                for (name, target) in names.into_iter().zip([
-                    extent[axis],
-                    canvas[axis] * 0.5,
-                    canvas[axis] - extent[axis],
-                ]) {
-                    if ui.add_sized([76., 24.], egui::Button::new(name)).clicked() {
-                        center[axis] = target;
-                        changed = true;
-                    }
-                }
-            });
-        }
+        let t = self.transforms.controls(ui, initial, multiple, canvas);
         if multiple {
             ui.weak("Drag the round handle to rotate the selection.");
         } else if let Some(tool) = crate::design::editor(layer) {
@@ -557,12 +473,16 @@ impl OxyLayerApp {
         if self.document.additional_layers.is_empty() {
             self.mask_controls(ui);
         }
-        if changed {
-            t.translation += center - t.to_affine2(size.x, size.y).transform_point2(size * 0.5);
+        if t != initial.0 {
             let before = self.snapshot();
-            self.record_control(&before, ui.ctx());
-            crate::arrange::apply_frame(&mut self.document, &before.document, t, initial);
-            self.document_changed();
+            if crate::arrange::apply_frame(&mut self.document, &before.document, t, initial) {
+                if self.document.layers != before.document.layers {
+                    self.record_control(&before, ui.ctx());
+                    self.document_changed();
+                }
+            } else {
+                self.status_message = "Transform would make a layer too small".into();
+            }
         }
     }
 

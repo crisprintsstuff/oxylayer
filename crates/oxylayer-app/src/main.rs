@@ -69,6 +69,7 @@ pub struct OxyLayerApp {
     gesture: Option<arrange::Gesture>,
     editing_control: bool,
     snapping: bool,
+    transforms: arrange::Transforms,
     layout: layout::Layout,
     new_canvas: Option<placement::CanvasSettings>,
     sizing: Option<sizing::Settings>,
@@ -163,6 +164,7 @@ impl OxyLayerApp {
             gesture: None,
             editing_control: false,
             snapping: true,
+            transforms: arrange::Transforms::load(storage),
             layout: layout::Layout::load(storage),
             new_canvas: None,
             sizing: None,
@@ -509,6 +511,7 @@ impl OxyLayerApp {
 impl eframe::App for OxyLayerApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.layout.save(storage);
+        self.transforms.save(storage);
         self.brushes
             .save(storage, &self.brush_settings, self.stroke_options);
         self.colors.save(storage, self.brush_settings.color);
