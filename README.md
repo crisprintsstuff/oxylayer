@@ -115,6 +115,18 @@ Open [Tide.eps](crates/oxylayer-io/tests/fixtures/Tide.eps), select **Path 6** i
 - **Transform** the selection with the square handles, round rotation handle, arrow keys or Arrange inspector. Shared transforms include hidden members. A locked member blocks the transform. Hiding or locking a group preserves individual visibility and lock settings.
 - **Save** as `.oxy` to retain groups and editable artwork. Use a build with group support to reopen them. Older builds can ignore group visibility and locks, and editing the layer order there can break group membership.
 
+### Align and distribute layers (development build)
+
+Select two or more layers at the same level, press **V**, then choose **Align & distribute** in Arrange. To make a row, align the tops and choose **Horizontal** under **Equal gaps**. For a column, align the left edges and choose **Vertical**. Each button performs one undoable edit.
+
+- **Selection** aligns each layer to the combined bounds. Automatic distribution keeps the two outer layers in place. An exact gap keeps the leftmost or topmost layer fixed.
+- **Key layer** lets you choose a fixed reference from the selection. Look for its gold outline and the **Key** label in Layers. You can use a locked layer as the key. Other selected layers must be unlocked.
+- **Canvas** aligns each layer to a canvas edge or center. Automatic distribution places the outer layers against the canvas edges. An exact gap centers the whole row or column on the canvas.
+
+**Equal gaps** measures the space between facing edges. **Centers** spaces the layer centers evenly, which can produce different gaps for layers of different sizes. Both need three layers unless you use **Canvas**. If there is too little room for equal gaps, enter an **Exact gap** in pixels and choose a direction. Fractional values work, and zero places the edges together.
+
+OxyLayer orders layers by their centers along the chosen document axis. Rotating the view keeps that order. Bounds include transparent margins, rotation and skew. A group counts as one item and moves with its hidden members and linked masks. Use the **Transform** tab to move or resize the whole selection as one frame.
+
 ## Blend, mask and clip groups
 
 To put waves inside a sun, group the waves and place that group immediately above the sun in Layers. Select the waves and check **Clip to layer below**. Move or resize the waves with **Arrange**. The sun stays in place and defines the visible outline.

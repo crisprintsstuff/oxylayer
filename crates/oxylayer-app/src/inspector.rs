@@ -426,6 +426,9 @@ impl OxyLayerApp {
             ui.checkbox(&mut self.layout.options.smart, "Smart guides")
                 .on_hover_text("Show alignments and distances while moving. With snapping on, match equal gaps between layers.");
         });
+        if !self.document.additional_layers.is_empty() && self.alignment_controls(ui) {
+            return;
+        }
         let Some(layer) = self.document.selected_layer() else {
             ui.weak("Select a layer or place an image.");
             return;

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 #[derive(Default)]
 pub(super) struct Browser {
+    pub alignment: crate::alignment::Panel,
     pub query: String,
     pub folded: HashSet<LayerId>,
     pub focus: bool,

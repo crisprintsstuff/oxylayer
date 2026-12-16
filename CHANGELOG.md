@@ -8,6 +8,7 @@
 - Set grid spacing and subdivisions. Snap moving layers to visible grid lines and guides in Arrange, or hold Alt/Option to move freely.
 - Show temporary alignment lines and pixel distances while moving layers in Arrange. Snap to equal gaps between neighbors or repeat the spacing at either end of a row or column.
 - Unlock width and height in Arrange to stretch layers and groups independently along each axis. Set a pivot, skew the artwork and save reusable transform presets locally.
+- Align layers and groups to their selection, the canvas or a fixed key layer. Distribute centers, equalize gaps or enter an exact horizontal or vertical gap in pixels.
 
 ## 0.3.0
 

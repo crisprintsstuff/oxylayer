@@ -6,6 +6,7 @@ use oxylayer_core::{Document, HistoryManager, Layer, PixelBuffer, Rgba8};
 use oxylayer_io::{Effects, Project};
 use std::path::PathBuf;
 
+mod alignment;
 mod arrange;
 mod brush_texture;
 mod brushes;
