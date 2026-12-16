@@ -363,6 +363,16 @@ Turn on **View → Rulers** and drag from the top ruler onto the canvas for a ho
 
 Guide positions travel with each `.oxy` project. **Image Size** scales them with the artwork. **Canvas Size** and crops keep them aligned with the layers, even if a guide moves off canvas. Older builds can discard guides when resaving. Grid settings, visibility and locking stay local to the editor. All overlays stay out of image exports.
 
+### Smart guides in Arrange (development build)
+
+Press **V** and drag a layer between two others. Pink lines show when edges or centers line up. Amber labels measure the gaps in document pixels. When both gaps match, the two measurements turn mint green. You can also drag a layer to either end of a row or column to repeat the existing spacing.
+
+- **Smart guides** is on by default in the Arrange inspector. Turn it off to hide these temporary marks and stop snapping to equal gaps. The editor remembers the setting locally.
+- **Enable snapping** pulls the selection to the nearest match on each axis. Hold **Alt** (**Option** on macOS) to move freely while keeping the measurements visible. **Esc** cancels the move.
+- Measurements use the transformed bounds of the selection, including transparent margins. Groups and multi-layer selections move as one frame. Only neighbors that share a row or column count toward spacing. Where there is no neighbor, the label shows the nearest canvas margin.
+
+Zooming and rotating the view preserve the pixel distances. The marks disappear when you release the pointer and stay out of projects and exports.
+
 ### Keyboard shortcuts
 
 | Action | Windows and Linux | macOS |

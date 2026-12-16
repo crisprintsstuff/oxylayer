@@ -420,10 +420,12 @@ impl OxyLayerApp {
         });
         ui.separator();
         self.boolean_controls(ui);
-        ui.checkbox(&mut self.snapping, "Enable snapping")
-            .on_hover_text(
-                "Snap to the canvas, layers and enabled layout lines. Hold Alt/Option to bypass.",
-            );
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.snapping, "Enable snapping")
+                .on_hover_text("Snap to the canvas, layers and enabled layout lines. Hold Alt/Option to bypass.");
+            ui.checkbox(&mut self.layout.options.smart, "Smart guides")
+                .on_hover_text("Show alignments and distances while moving. With snapping on, match equal gaps between layers.");
+        });
         let Some(layer) = self.document.selected_layer() else {
             ui.weak("Select a layer or place an image.");
             return;
