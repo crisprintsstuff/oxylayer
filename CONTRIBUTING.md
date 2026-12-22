@@ -43,7 +43,11 @@ Update the README and changelog when behavior changes.
 
 1. Prepare a release PR with the new semantic version in `Cargo.toml` and
    `Cargo.lock`. Update the changelog and add `docs/releases/v<version>.md`
-   with exact filenames and tester instructions.
+   with exact filenames and tester instructions. Update the version, download
+   and upgrade text in the README and remove its "(development build)" labels.
+   Add a dated entry at the top of the releases in the Flatpak
+   `metainfo.xml`, and set the default `AppVersion` in
+   `packaging/windows/oxylayer.iss`. **Release packages** checks the last two.
 2. Run **CI** and rehearse packaging with **Release packages** on the release
    branch. The rehearsal stores packages and SHA256SUMS.txt as workflow
    artifacts.
