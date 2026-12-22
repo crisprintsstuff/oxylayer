@@ -147,7 +147,9 @@ jobs:
 
   macos:
     needs: version
-    runs-on: macos-latest
+    # Use the Intel pool to avoid Apple Silicon capacity stalls. The app is
+    # universal, and CI tests Apple Silicon on main.
+    runs-on: macos-26-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       OXYLAYER_VERSION: ${{ needs.version.outputs.version }}
