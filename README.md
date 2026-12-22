@@ -4,14 +4,14 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-OxyLayer 0.3.0 adds smoother brush strokes, custom brush packs, editable fill layers, Quick Mask and canvas rotation. Use **Save As** to keep a copy of older projects. OxyLayer 0.2.0 cannot open projects with fill layers and may discard new mask settings or transparency locks when saving.
+OxyLayer 0.4.0 adds image and canvas resizing, rulers and guides, smart alignment, independent stretching and skew, and tools to align and distribute layers. Use **Save As** to keep a copy of older projects. OxyLayer 0.3.0 can open projects saved in 0.4.0 but may ignore nearest-neighbor sampling and skew, and can discard guides when saving.
 
-- [Release notes](docs/releases/v0.3.0.md) and [changelog](CHANGELOG.md)
+- [Release notes](docs/releases/v0.4.0.md) and [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
 
 ## Download
 
-Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.3.0 release includes these packages and `SHA256SUMS.txt`.
+Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.4.0 release includes these packages and `SHA256SUMS.txt`.
 
 | Platform | Packages |
 | --- | --- |
@@ -20,7 +20,7 @@ Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/
 | Linux x86-64 | Extract the portable tarball and run `oxylayer`, or install the Flatpak bundle. |
 
 ```sh
-flatpak install --user ./OxyLayer-0.3.0-linux-x86_64.flatpak
+flatpak install --user ./OxyLayer-0.4.0-linux-x86_64.flatpak
 flatpak run io.github.crisprintsstuff.OxyLayer
 ```
 
@@ -52,7 +52,7 @@ A dot marks unsaved changes. Every 30 seconds, OxyLayer checks open tabs and wri
 
 Use **Export…** to choose PNG, JPEG or lossless WebP and preview the output dimensions. Scale resamples the rendered canvas from 1% to 400%, up to 100 megapixels and 32,768 pixels per side. PNG and WebP can keep transparency or use a solid background. JPEG always uses a background and offers a quality slider.
 
-## Image and canvas size (development build)
+## Image and canvas size
 
 Open **Image → Image Size…** to resize the whole composition, including hidden and locked layers. Enter pixels or a percentage of the original dimensions. **Lock aspect ratio** keeps the proportions of the original canvas. Turn it off to stretch the artwork. Resizing changes layer placement and scale while preserving source pixels, editable type, paths, fill layers and masks.
 
@@ -115,7 +115,7 @@ Open [Tide.eps](crates/oxylayer-io/tests/fixtures/Tide.eps), select **Path 6** i
 - **Transform** the selection with the square handles, round rotation handle, arrow keys or Arrange inspector. Shared transforms include hidden members. A locked member blocks the transform. Hiding or locking a group preserves individual visibility and lock settings.
 - **Save** as `.oxy` to retain groups and editable artwork. Use a build with group support to reopen them. Older builds can ignore group visibility and locks, and editing the layer order there can break group membership.
 
-### Align and distribute layers (development build)
+### Align and distribute layers
 
 Select two or more layers at the same level, press **V**, then choose **Align & distribute** in Arrange. To make a row, align the tops and choose **Horizontal** under **Equal gaps**. For a column, align the left edges and choose **Vertical**. Each button performs one undoable edit.
 
@@ -365,7 +365,7 @@ Scroll to zoom around the pointer. Pan with **Space** and a drag or scroll, or d
 
 Each open tab keeps its own view. Navigation leaves undo history, saved projects and exported images unchanged.
 
-### Rulers, grid and guides (development build)
+### Rulers, grid and guides
 
 Turn on **View → Rulers** and drag from the top ruler onto the canvas for a horizontal guide, or from the left ruler for a vertical guide. The rulers follow the document axes as you rotate the view. At a quarter turn, the axes swap places. Cyan markers show guide positions and gold marks track the pointer.
 
@@ -375,7 +375,7 @@ Turn on **View → Rulers** and drag from the top ruler onto the canvas for a ho
 
 Guide positions travel with each `.oxy` project. **Image Size** scales them with the artwork. **Canvas Size** and crops keep them aligned with the layers, even if a guide moves off canvas. Older builds can discard guides when resaving. Grid settings, visibility and locking stay local to the editor. All overlays stay out of image exports.
 
-### Smart guides in Arrange (development build)
+### Smart guides in Arrange
 
 Press **V** and drag a layer between two others. Pink lines show when edges or centers line up. Amber labels measure the gaps in document pixels. When both gaps match, the two measurements turn mint green. You can also drag a layer to either end of a row or column to repeat the existing spacing.
 
@@ -385,7 +385,7 @@ Press **V** and drag a layer between two others. Pink lines show when edges or c
 
 Zooming and rotating the view preserve the pixel distances. The marks disappear when you release the pointer and stay out of projects and exports.
 
-### Advanced transforms in Arrange (development build)
+### Advanced transforms in Arrange
 
 Press **V** and select a layer. **Lock aspect ratio** starts on. Turn it off to enter **W** and **H** independently, drag a side handle to stretch one dimension or drag a corner to change both. Handles keep the opposite point fixed, even on a rotated or skewed layer. **Esc** cancels a drag.
 

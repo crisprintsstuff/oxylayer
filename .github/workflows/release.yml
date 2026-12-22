@@ -32,6 +32,16 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
           test -s "docs/releases/v$version.md"
+          metainfo=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' packaging/flatpak/*.metainfo.xml | head -1)
+          if [[ "$metainfo" != "$version" ]]; then
+            echo "::error::The newest Flatpak metainfo release is $metainfo, expected $version"
+            exit 1
+          fi
+          installer=$(sed -n 's/^ *#define AppVersion "\(.*\)"$/\1/p' packaging/windows/oxylayer.iss | tr -d '\r')
+          if [[ "$installer" != "$version" ]]; then
+            echo "::error::The default AppVersion in oxylayer.iss is $installer, expected $version"
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" == release ]]; then
             test "$RELEASE_TAG" = "v$version"
             if [[ "$version" == *-* ]]; then test "$PRERELEASE" = true; fi
