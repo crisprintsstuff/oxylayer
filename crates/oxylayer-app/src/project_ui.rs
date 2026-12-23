@@ -2,11 +2,33 @@ use crate::OxyLayerApp;
 use eframe::egui::{self, Color32, Key, KeyboardShortcut, Modifiers};
 use oxylayer_core::Document;
 use oxylayer_io::{ImageCodec, Project, ProjectFile};
-use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+use rfd::{FileDialog, MessageButtons, MessageDialogResult, MessageLevel};
 use std::path::{Path, PathBuf};
 
 pub(super) const RECENT_PROJECTS_KEY: &str = "recent_projects";
 pub(super) const RECENT_PROJECTS_LIMIT: usize = 8;
+
+const SAVE: &str = "Save";
+const DISCARD: &str = "Discard";
+
+#[derive(Debug, PartialEq)]
+enum Unsaved {
+    Save,
+    Discard,
+    Cancel,
+}
+
+/// Windows message boxes ignore custom labels. They show Yes, No and Cancel
+/// and return those answers instead of the label.
+fn unsaved_choice(result: &MessageDialogResult) -> Unsaved {
+    match result {
+        MessageDialogResult::Yes => Unsaved::Save,
+        MessageDialogResult::No => Unsaved::Discard,
+        MessageDialogResult::Custom(label) if label == SAVE => Unsaved::Save,
+        MessageDialogResult::Custom(label) if label == DISCARD => Unsaved::Discard,
+        _ => Unsaved::Cancel,
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Command {
@@ -213,7 +235,9 @@ impl OxyLayerApp {
         }
         let path = path.with_extension(extension);
         if path.exists()
-            && MessageDialog::new()
+            && self
+                .message_dialog
+                .clone()
                 .set_level(MessageLevel::Warning)
                 .set_title("Replace existing file?")
                 .set_description(path.display().to_string())
@@ -242,20 +266,22 @@ impl OxyLayerApp {
         if !self.has_unsaved_changes() {
             return true;
         }
-        let choice = MessageDialog::new()
+        let choice = self
+            .message_dialog
+            .clone()
             .set_level(MessageLevel::Warning)
             .set_title("Save changes?")
             .set_description(format!("Save your changes to {}?", self.project_name()))
             .set_buttons(MessageButtons::YesNoCancelCustom(
-                "Save".into(),
-                "Discard".into(),
+                SAVE.into(),
+                DISCARD.into(),
                 "Cancel".into(),
             ))
             .show();
-        match choice {
-            MessageDialogResult::Custom(label) if label == "Save" => self.save_current(),
-            MessageDialogResult::Custom(label) if label == "Discard" => true,
-            _ => false,
+        match unsaved_choice(&choice) {
+            Unsaved::Save => self.save_current(),
+            Unsaved::Discard => true,
+            Unsaved::Cancel => false,
         }
     }
 
@@ -594,5 +620,21 @@ mod tests {
         assert!(matches!(app.document.layers[1].kind, LayerKind::Shape(_)));
         app.export_image(&Default::default(), &png);
         assert_eq!(ImageCodec::load_image(png).unwrap(), result);
+    }
+
+    #[test]
+    fn unsaved_prompt_accepts_custom_labels_and_windows_answers() {
+        use MessageDialogResult as Answer;
+        for (answer, expected) in [
+            (Answer::Yes, Unsaved::Save),
+            (Answer::No, Unsaved::Discard),
+            (Answer::Custom("Save".into()), Unsaved::Save),
+            (Answer::Custom("Discard".into()), Unsaved::Discard),
+            (Answer::Custom("Cancel".into()), Unsaved::Cancel),
+            (Answer::Cancel, Unsaved::Cancel),
+            (Answer::Ok, Unsaved::Cancel),
+        ] {
+            assert_eq!(unsaved_choice(&answer), expected, "{answer:?}");
+        }
     }
 }
