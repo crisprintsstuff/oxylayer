@@ -94,6 +94,7 @@ pub struct OxyLayerApp {
     layer_rename: Option<layer_ui::RenameLayer>,
     browser: organization::Browser,
     close_confirmed: bool,
+    message_dialog: rfd::MessageDialog,
     #[cfg(target_os = "macos")]
     native_menu: Option<native_menu::NativeMenu>,
 
@@ -187,6 +188,7 @@ impl OxyLayerApp {
             layer_rename: None,
             browser: Default::default(),
             close_confirmed: false,
+            message_dialog: Default::default(),
             #[cfg(target_os = "macos")]
             native_menu: None,
 
@@ -880,6 +882,11 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|creation| {
             let mut app = OxyLayerApp::new(creation.storage);
+            // Keep prompts in front of the editor and block input behind them.
+            #[cfg(target_os = "windows")]
+            {
+                app.message_dialog = rfd::MessageDialog::new().set_parent(creation);
+            }
             app.previews.available = creation.wgpu_render_state.is_some();
             app.previews.enabled = creation
                 .storage

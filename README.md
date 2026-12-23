@@ -4,14 +4,14 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-OxyLayer 0.4.0 adds image and canvas resizing, rulers and guides, smart alignment, independent stretching and skew, and tools to align and distribute layers. Use **Save As** to keep a copy of older projects. OxyLayer 0.3.0 can open projects saved in 0.4.0 but may ignore nearest-neighbor sampling and skew, and can discard guides when saving.
+OxyLayer 0.4.1 fixes a Windows prompt that kept the app from closing with unsaved changes. OxyLayer 0.4 adds image and canvas resizing, rulers and guides, smart alignment, independent stretching and skew, and tools to align and distribute layers. Use **Save As** to keep a copy of older projects. OxyLayer 0.3.0 can open projects saved in 0.4 but may ignore nearest-neighbor sampling and skew, and can discard guides when saving.
 
-- [Release notes](docs/releases/v0.4.0.md) and [changelog](CHANGELOG.md)
+- Release notes for [0.4.1](docs/releases/v0.4.1.md) and [0.4.0](docs/releases/v0.4.0.md), plus the [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
 
 ## Download
 
-Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.4.0 release includes these packages and `SHA256SUMS.txt`.
+Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.4.1 release includes these packages and `SHA256SUMS.txt`.
 
 | Platform | Packages |
 | --- | --- |
@@ -20,7 +20,7 @@ Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/
 | Linux x86-64 | Extract the portable tarball and run `oxylayer`, or install the Flatpak bundle. |
 
 ```sh
-flatpak install --user ./OxyLayer-0.4.0-linux-x86_64.flatpak
+flatpak install --user ./OxyLayer-0.4.1-linux-x86_64.flatpak
 flatpak run io.github.crisprintsstuff.OxyLayer
 ```
 
