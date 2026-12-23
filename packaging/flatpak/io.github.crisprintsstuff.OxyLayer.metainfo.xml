@@ -16,6 +16,11 @@
   <url type="bugtracker">https://github.com/crisprintsstuff/oxylayer/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.1" date="2026-12-23">
+      <description>
+        <p>Fix the unsaved changes prompt that kept the Windows app from closing.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-22">
       <description>
         <p>Resize images and canvases, line up layers with rulers, guides and smart spacing, and stretch, skew, align or distribute artwork precisely.</p>

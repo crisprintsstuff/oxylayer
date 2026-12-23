@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.1
+
 - Fix the unsaved changes prompt on Windows. **Yes** saves, **No** discards, and either one lets the window or tab close. The prompt stays in front of the editor.
 
 ## 0.4.0
