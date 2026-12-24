@@ -846,6 +846,15 @@ impl eframe::App for OxyLayerApp {
     }
 }
 
+/// egui reports a 2048 px placeholder until its first frame. Files opened and
+/// recovered during startup need the limit of the graphics device itself.
+fn startup_texture_limit(gpu: Option<eframe::wgpu::Limits>, ctx: &egui::Context) -> usize {
+    gpu.map_or_else(
+        || ctx.input(|i| i.max_texture_side),
+        |limits| limits.max_texture_dimension_2d as usize,
+    )
+}
+
 fn main() -> eframe::Result<()> {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--version")) {
         println!("OxyLayer {}", env!("CARGO_PKG_VERSION"));
@@ -893,7 +902,13 @@ fn main() -> eframe::Result<()> {
                 .and_then(|s| eframe::get_value(s, "gpu_arrange"))
                 .unwrap_or(false);
             app.install_platform_menu(&creation.egui_ctx);
-            let limit = creation.egui_ctx.input(|i| i.max_texture_side);
+            let limit = startup_texture_limit(
+                creation
+                    .wgpu_render_state
+                    .as_ref()
+                    .map(|state| state.device.limits()),
+                &creation.egui_ctx,
+            );
             if let Some(root) = eframe::storage_dir("oxylayer") {
                 if let Err(e) = app.start_recovery(root.join("recovery"), limit) {
                     app.status_message = format!("Recovery error. {e}");
