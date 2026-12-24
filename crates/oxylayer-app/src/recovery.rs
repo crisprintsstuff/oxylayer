@@ -143,7 +143,9 @@ impl OxyLayerApp {
             }
         }
         if skipped > 0 {
-            return Err(format!("{skipped} unreadable recovery files kept on disk"));
+            return Err(format!(
+                "{skipped} recovery files could not be opened and were kept on disk"
+            ));
         }
         Ok(())
     }
@@ -190,6 +192,39 @@ impl OxyLayerApp {
 mod tests {
     use super::*;
     use oxylayer_core::PixelBuffer;
+
+    #[test]
+    fn startup_opens_and_recovers_canvases_beyond_the_placeholder_limit() {
+        let ctx = egui::Context::default();
+        let placeholder = crate::startup_texture_limit(None, &ctx);
+        let gpu = eframe::wgpu::Limits {
+            max_texture_dimension_2d: 8192,
+            ..Default::default()
+        };
+        let limit = crate::startup_texture_limit(Some(gpu), &ctx);
+        assert_eq!((placeholder, limit), (2048, 8192));
+
+        let tmp = tempfile::tempdir().unwrap();
+        let wide = Project::from_image("Wide", PixelBuffer::new(2576, 4));
+        let source = tmp.path().join("wide.oxy");
+        ProjectFile::save_project(&wide, &source).unwrap();
+        let mut app = OxyLayerApp::new(None);
+        app.open_path(&source, limit);
+        assert_eq!(app.snapshot(), wide);
+
+        let root = tmp.path().join("recovery");
+        fs::create_dir(&root).unwrap();
+        let mut backup = Backup::default();
+        backup.update(&root, &wide).unwrap();
+        backup.slot.as_mut().unwrap().finish().unwrap();
+        drop(backup);
+        let mut app = OxyLayerApp::new(None);
+        let error = app.start_recovery(root.clone(), placeholder).unwrap_err();
+        assert!(error.contains("kept on disk"));
+        app.start_recovery(root, limit).unwrap();
+        assert_eq!(app.snapshot(), wide);
+        assert!(app.backup.recovered);
+    }
 
     #[test]
     fn crash_copy_respects_live_locks_and_reopens_without_overwriting_the_source() {

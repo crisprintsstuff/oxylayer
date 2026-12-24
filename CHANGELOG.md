@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open projects and images larger than 2048 px when OxyLayer starts with a file, and recover unsaved work on canvases that size. Startup now uses the real limit of the graphics device.
+
 ## 0.4.1
 
 - Fix the unsaved changes prompt on Windows. **Yes** saves, **No** discards, and either one lets the window or tab close. The prompt stays in front of the editor.
