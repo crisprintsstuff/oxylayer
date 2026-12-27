@@ -4,14 +4,14 @@ OxyLayer is an open-source, layered image editor for Windows, macOS, and Linux, 
 
 ![OxyLayer arranging a mountain illustration under the Viewfinder frame](docs/images/editor.jpg)
 
-OxyLayer 0.4.1 fixes a Windows prompt that kept the app from closing with unsaved changes. OxyLayer 0.4 adds image and canvas resizing, rulers and guides, smart alignment, independent stretching and skew, and tools to align and distribute layers. Use **Save As** to keep a copy of older projects. OxyLayer 0.3.0 can open projects saved in 0.4 but may ignore nearest-neighbor sampling and skew, and can discard guides when saving.
+OxyLayer 0.5.0 brings the same editor to OxyPortal and fixes opening and recovering large canvases at startup. Save your changes before upgrading. Projects use the same format as 0.4.1. Use **Save As** to keep a separate copy for 0.3.0 or earlier, since saving there can discard guides, sampling settings and skew.
 
-- Release notes for [0.4.1](docs/releases/v0.4.1.md) and [0.4.0](docs/releases/v0.4.0.md), plus the [changelog](CHANGELOG.md)
+- Release notes for [0.5.0](docs/releases/v0.5.0.md) and [0.4.1](docs/releases/v0.4.1.md), plus the [changelog](CHANGELOG.md)
 - [Contributor guide](CONTRIBUTING.md), [agent instructions](AGENTS.md), and [clean-room guidelines](docs/CLEAN_ROOM.md)
 
 ## Download
 
-Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.4.1 release includes these packages and `SHA256SUMS.txt`.
+Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/releases/latest). The 0.5.0 release includes five standalone downloads, three optional OxyPortal packages and `SHA256SUMS.txt`.
 
 | Platform | Packages |
 | --- | --- |
@@ -20,17 +20,17 @@ Get OxyLayer from [GitHub Releases](https://github.com/crisprintsstuff/oxylayer/
 | Linux x86-64 | Extract the portable tarball and run `oxylayer`, or install the Flatpak bundle. |
 
 ```sh
-flatpak install --user ./OxyLayer-0.4.1-linux-x86_64.flatpak
+flatpak install --user ./OxyLayer-0.5.0-linux-x86_64.flatpak
 flatpak run io.github.crisprintsstuff.OxyLayer
 ```
 
 OxyStudio builds with OxyLayer in **Apps** can install and update it from the official releases. On Windows that uses Setup. On macOS and Linux it uses the DMG and portable tarball, respectively. [OxyStudio](https://github.com/crisprintsstuff/OxyStudio)
 
-### OxyPortal packages (development build)
+### OxyPortal packages
 
-Upcoming releases also include an optional `.portalapp` for Windows x64, Linux x86-64 and universal macOS. Standalone OxyLayer works without OxyPortal. Both use the same editor and open the same `.oxy` projects. Preferences and recovery copies are separate.
+Choose the `.portalapp` for your platform (Windows x64, Linux x86-64 or universal macOS). Standalone OxyLayer works without OxyPortal. Both use the same editor and open the same `.oxy` projects. Preferences and recovery copies are separate.
 
-Download the [package for your platform](docs/portalapp.md) and verify it against the release's `SHA256SUMS.txt`. Open it in [OxyPortal](https://github.com/crisprintsstuff/OxyPortal) 0.1.0-beta.1 or later. Check the version and source before choosing **Trust and install**. Workers run with your user permissions. Use local installation until OxyPortal supports discovery from OxyLayer releases.
+Download the [package for your platform](docs/releases/v0.5.0.md#oxyportal-packages) and verify it against the release's `SHA256SUMS.txt`. Open it in [OxyPortal](https://github.com/crisprintsstuff/OxyPortal) 0.1.0-beta.1 or later. Check the version and source before choosing **Trust and install**. Workers run with your user permissions. Use local installation until OxyPortal supports discovery from OxyLayer releases.
 
 ## Quick start
 
