@@ -133,7 +133,8 @@ jobs:
       - name: Install Linux development libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libwayland-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+          sudo apt-get install -y libgl1-mesa-dev libwayland-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-x11-0 libgl1-mesa-dri mesa-vulkan-drivers xvfb xdotool imagemagick
       - run: cargo build --locked --profile dist -p oxylayer-app
       - name: Package the OxyPortal worker
         shell: bash
@@ -148,6 +149,26 @@ jobs:
           cp README.md LICENSE-MIT LICENSE-APACHE "dist/$name"
           test "$("dist/$name/oxylayer" --version)" = "OxyLayer $OXYLAYER_VERSION"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - name: Check out the v1 host for the install test
+        uses: actions/checkout@v6
+        with:
+          repository: crisprintsstuff/OxyPortal
+          ref: d47e7d3400e5932abd1f6261c8b6d18d106878f0
+          persist-credentials: false
+          path: target/portal-host
+      - name: Install and run the Linux package in OxyPortal and check standalone
+        timeout-minutes: 25
+        env:
+          WGPU_BACKEND: gl
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          cargo build --locked --manifest-path target/portal-host/Cargo.toml --target-dir target --profile dist -p oxyportal
+          xvfb-run -a -s "-extension MIT-SHM -screen 0 1600x1000x24" bash packaging/portalapp/smoke.sh "$OXYLAYER_VERSION"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: editor-screenshots
+          path: screenshots/*.png
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux
