@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - 'Cargo.toml'
+      - 'crates/oxylayer-tool/**'
+      - 'vendor/portal-wire/**'
+      - 'vendor/portalapp/**'
       - 'docs/releases/**'
       - 'packaging/**'
       - 'rust-toolchain.toml'
@@ -60,6 +63,11 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --profile dist -p oxylayer-app --target x86_64-pc-windows-msvc
+      - name: Package the OxyPortal worker
+        shell: bash
+        run: |
+          cargo build --locked --profile dist -p oxylayer-tool --target x86_64-pc-windows-msvc
+          bash packaging/portalapp/pack.sh "$OXYLAYER_VERSION" windows-x86_64 target/x86_64-pc-windows-msvc/dist/oxylayer-tool.exe
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build Windows packages
@@ -110,6 +118,7 @@ jobs:
           path: |
             dist/*.exe
             dist/*.zip
+            dist/*.portalapp
           if-no-files-found: error
 
   linux:
@@ -126,6 +135,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libwayland-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - run: cargo build --locked --profile dist -p oxylayer-app
+      - name: Package the OxyPortal worker
+        shell: bash
+        run: |
+          cargo build --locked --profile dist -p oxylayer-tool
+          bash packaging/portalapp/pack.sh "$OXYLAYER_VERSION" linux-x86_64 target/dist/oxylayer-tool
       - name: Build and check the portable tarball
         run: |
           name="OxyLayer-$OXYLAYER_VERSION-linux-x86_64"
@@ -137,7 +151,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.portalapp
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -161,11 +177,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --profile dist -p oxylayer-app --target aarch64-apple-darwin
       - run: cargo build --locked --profile dist -p oxylayer-app --target x86_64-apple-darwin
+      - name: Package the OxyPortal worker
+        shell: bash
+        run: |
+          cargo build --locked --profile dist -p oxylayer-tool --target aarch64-apple-darwin --target x86_64-apple-darwin
+          lipo -create target/{aarch64,x86_64}-apple-darwin/dist/oxylayer-tool -output target/oxylayer-universal
+          lipo target/oxylayer-universal -verify_arch arm64 x86_64
+          codesign --force --sign - target/oxylayer-universal
+          codesign --verify --strict target/oxylayer-universal
+          bash packaging/portalapp/pack.sh "$OXYLAYER_VERSION" macos-universal target/oxylayer-universal
       - run: packaging/macos/make_app.sh "$OXYLAYER_VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: package-macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.portalapp
           if-no-files-found: error
 
   flatpak:
@@ -228,6 +255,9 @@ jobs:
             "$stem-linux-x86_64.tar.gz"
             "$stem-linux-x86_64.flatpak"
             "$stem-macos-universal.dmg"
+            "oxylayer-$OXYLAYER_VERSION-windows-x86_64.portalapp"
+            "oxylayer-$OXYLAYER_VERSION-linux-x86_64.portalapp"
+            "oxylayer-$OXYLAYER_VERSION-macos-universal.portalapp"
           )
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt

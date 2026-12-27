@@ -1,0 +1,13 @@
+[package]
+name = "portalapp"
+version = "0.1.0-beta.1"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+semver = { version = "1", features = ["serde"] }
+sha2 = "0.10"
+tempfile = "3"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
