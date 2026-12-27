@@ -21,6 +21,8 @@ permissions:
 
 jobs:
   version:
+    # Published includes prereleases. Build metadata is outside our asset naming policy.
+    if: github.event_name != 'release' || (!github.event.release.draft && !contains(github.event.release.tag_name, '+'))
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -32,8 +34,12 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
+          version=$(bash packaging/release-version.sh "$RELEASE_TAG" "$PRERELEASE")
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            jq -e '.repository.full_name == "crisprintsstuff/oxylayer" and
+                   .repository.id == 1447762560 and .repository.owner.id == 3594146 and
+                   .repository.private == false and .release.author.id == 3594146' "$GITHUB_EVENT_PATH"
+          fi
           test -s "docs/releases/v$version.md"
           metainfo=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' packaging/flatpak/*.metainfo.xml | head -1)
           if [[ "$metainfo" != "$version" ]]; then
@@ -44,10 +50,6 @@ jobs:
           if [[ "$installer" != "$version" ]]; then
             echo "::error::The default AppVersion in oxylayer.iss is $installer, expected $version"
             exit 1
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
-            test "$RELEASE_TAG" = "v$version"
-            if [[ "$version" == *-* ]]; then test "$PRERELEASE" = true; fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -135,6 +137,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libwayland-dev libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libxkbcommon-x11-0 libgl1-mesa-dri mesa-vulkan-drivers xvfb xdotool imagemagick
+      - name: Check out the v1 host for the install test
+        uses: actions/checkout@v6
+        with:
+          repository: crisprintsstuff/OxyPortal
+          ref: 2a6942bd59835fba5486e6b8fd6c25f059a10101
+          persist-credentials: false
+          path: target/portal-host
+      - name: Build the minimum supported OxyPortal host
+        run: |
+          cargo build --locked --manifest-path target/portal-host/Cargo.toml --target-dir target --profile dist -p oxyportal
+          test "$(target/dist/oxyportal --version)" = "OxyPortal 0.0.1-alpha.1"
+      - name: Rehearse a published prerelease without uploading it
+        if: github.event_name != 'release'
+        timeout-minutes: 25
+        env:
+          WGPU_BACKEND: gl
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: bash packaging/portalapp/test-prerelease.sh
       - run: cargo build --locked --profile dist -p oxylayer-app
       - name: Package the OxyPortal worker
         shell: bash
@@ -149,20 +169,12 @@ jobs:
           cp README.md LICENSE-MIT LICENSE-APACHE "dist/$name"
           test "$("dist/$name/oxylayer" --version)" = "OxyLayer $OXYLAYER_VERSION"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
-      - name: Check out the v1 host for the install test
-        uses: actions/checkout@v6
-        with:
-          repository: crisprintsstuff/OxyPortal
-          ref: d47e7d3400e5932abd1f6261c8b6d18d106878f0
-          persist-credentials: false
-          path: target/portal-host
       - name: Install and run the Linux package in OxyPortal and check standalone
         timeout-minutes: 25
         env:
           WGPU_BACKEND: gl
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          cargo build --locked --manifest-path target/portal-host/Cargo.toml --target-dir target --profile dist -p oxyportal
           xvfb-run -a -s "-extension MIT-SHM -screen 0 1600x1000x24" bash packaging/portalapp/smoke.sh "$OXYLAYER_VERSION"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -312,8 +324,13 @@ jobs:
           cd dist
           sha256sum -c SHA256SUMS.txt
           existing="$RUNNER_TEMP/oxylayer-release-assets.tsv"
-          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" \
-            --jq 'select(.draft == false) | .assets[] | [.name, .digest] | @tsv' > "$existing"
+          release="$RUNNER_TEMP/oxylayer-release.json"
+          check_release() {
+            gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" > "$release"
+            jq -e --arg tag "$RELEASE_TAG" -f ../packaging/portalapp/verify-release.jq "$release"
+          }
+          check_release
+          jq -r '.assets[] | [.name, .digest] | @tsv' "$release" > "$existing"
           missing=()
           for asset in *; do
             digest=$(sha256sum "$asset")
@@ -329,6 +346,12 @@ jobs:
           if (( ${#missing[@]} > 0 )); then
             gh release upload "$RELEASE_TAG" "${missing[@]}"
           fi
+          check_release
+          for asset in *.portalapp; do
+            digest=$(sha256sum "$asset")
+            jq -e --arg name "$asset" --arg hash "sha256:${digest%% *}" \
+              'any(.assets[]; .name == $name and .digest == $hash)' "$release"
+          done
           cd ..
           body=$(gh release view "$RELEASE_TAG" --json body --jq .body)
           if [[ -z "${body//[[:space:]]/}" ]]; then

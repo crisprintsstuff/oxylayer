@@ -30,7 +30,7 @@ OxyStudio builds with OxyLayer in **Apps** can install and update it from the of
 
 Choose the `.portalapp` for your platform (Windows x64, Linux x86-64 or universal macOS). Standalone OxyLayer works without OxyPortal. Both use the same editor and open the same `.oxy` projects. Preferences and recovery copies are separate.
 
-Download the [package for your platform](docs/releases/v0.5.0.md#oxyportal-packages) and verify it against the release's `SHA256SUMS.txt`. Open it in [OxyPortal](https://github.com/crisprintsstuff/OxyPortal) 0.1.0-beta.1 or later. Check the version and source before choosing **Trust and install**. Workers run with your user permissions. Use local installation until OxyPortal supports discovery from OxyLayer releases.
+Download the [package for your platform](docs/releases/v0.5.0.md#oxyportal-packages) and verify it against the release's `SHA256SUMS.txt`. Open it in [OxyPortal](https://github.com/crisprintsstuff/OxyPortal) 0.0.1-alpha.1 or later. Check the version and source before choosing **Trust and install**. Workers run with your user permissions. OxyPortal also checks published stable releases and prereleases in the OxyLayer repository.
 
 ## Quick start
 

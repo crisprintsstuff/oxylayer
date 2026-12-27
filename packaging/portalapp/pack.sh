@@ -14,5 +14,5 @@ fi
 portalapp() {
     cargo run --locked --profile dist -p portalapp -- "$@"
 }
-portalapp pack oxylayer "$version" "$target" v1 0.1.0-beta.1 "$worker" dist
+portalapp pack oxylayer "$version" "$target" v1 0.0.1-alpha.1 "$worker" dist
 portalapp inspect "dist/oxylayer-$version-$target.portalapp"

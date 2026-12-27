@@ -57,11 +57,13 @@ Update the README and changelog when behavior changes.
    `metainfo.xml`, and set the default `AppVersion` in
    `packaging/windows/oxylayer.iss`. **Release packages** checks the last two.
 2. Run **CI** and rehearse packaging with **Release packages** on the release
-   branch. The rehearsal stores packages and SHA256SUMS.txt as workflow
+   branch. The Linux job also exercises a temporary prerelease without
+   publishing it. The rehearsal stores packages and SHA256SUMS.txt as workflow
    artifacts.
-3. After checks pass, a maintainer merges the PR and publishes the GitHub
-   release from the merged commit on `main`, using the matching
-   `v<version>` tag. Mark alpha and beta builds as prereleases.
+3. After checks pass, a maintainer merges the PR and the repository owner
+   publishes the GitHub release from the merged commit on `main`, using the matching
+   `v<version>` tag. Mark versions with a SemVer suffix as prereleases.
+   Omit build metadata. See the [publisher checks](docs/portalapp.md).
 4. The published release triggers **Release packages**. It validates the tag,
    builds Windows Setup and a portable ZIP, Linux tarball and Flatpak
    packages, and a universal macOS DMG. It also builds and inspects three
