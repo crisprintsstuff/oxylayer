@@ -24,6 +24,14 @@ Exercise changed editor controls and include screenshots for visual changes.
 For file handling, use original fixtures and try an open, edit, save, reopen,
 and export round trip.
 
+## OxyPortal integration
+
+Keep editor behavior in `oxylayer-app`'s library. The native launcher creates
+the window. `oxylayer-tool` adapts the editor to OxyPortal and reserves stdout
+for protocol frames. Send diagnostics to stderr. Keep recovery and preferences
+separate from standalone data. See the [upstream source record](vendor/README.md)
+and [packaging and test instructions](docs/portalapp.md).
+
 ## Pull requests
 
 Use a feature branch and open a focused pull request against `main`. Explain
@@ -56,6 +64,7 @@ Update the README and changelog when behavior changes.
    `v<version>` tag. Mark alpha and beta builds as prereleases.
 4. The published release triggers **Release packages**. It validates the tag,
    builds Windows Setup and a portable ZIP, Linux tarball and Flatpak
-   packages, and a universal macOS DMG. It checks an installed copy of the
-   Windows and Flatpak packages and attaches the five downloads with
-   SHA-256 checksums. Check the public downloads before announcing it.
+   packages, and a universal macOS DMG. It also builds and inspects three
+   OxyPortal packages. It checks installed Windows Setup, Flatpak and Linux
+   OxyPortal packages, then attaches all eight downloads with SHA-256
+   checksums. Check the public downloads before announcing it.

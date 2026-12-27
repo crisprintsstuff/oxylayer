@@ -2657,6 +2657,8 @@ dependencies = [
  "eframe",
  "egui_system_font_provider",
  "oxylayer-app",
+ "oxylayer-core",
+ "oxylayer-io",
  "portal-wire",
  "serde_json",
  "tempfile",

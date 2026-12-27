@@ -36,7 +36,12 @@ impl Storage for Preferences {
     fn flush(&mut self) {}
 }
 fn main() -> io::Result<()> {
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--version")) {
+    let argument = std::env::args_os().nth(1);
+    if argument.as_deref() == Some(std::ffi::OsStr::new("--license")) {
+        print!("{}", include_str!("../../../LICENSE-MIT"));
+        return Ok(());
+    }
+    if argument.as_deref() == Some(std::ffi::OsStr::new("--version")) {
         println!("OxyLayer {} portal-{API}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }

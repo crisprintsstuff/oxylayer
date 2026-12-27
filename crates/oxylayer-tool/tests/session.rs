@@ -1,6 +1,8 @@
 // Isolate the worker's on-disk preferences and recovery via XDG.
 #![cfg(target_os = "linux")]
 use eframe::egui::{self, epaint::ImageDelta, TextureId};
+use oxylayer_core::PixelBuffer;
+use oxylayer_io::{Project, ProjectFile};
 use portal_wire::{read_frame, receive, send, Renderer, Request, API};
 use std::{
     collections::HashSet,
@@ -32,6 +34,12 @@ impl Renderer for Sink {
 #[test]
 fn editor_round_trip() -> io::Result<()> {
     let directory = tempfile::tempdir()?;
+    let startup = directory.path().join("wide.oxy");
+    let dropped = directory.path().join("drop.oxy");
+    let project = Project::from_image("Wide", PixelBuffer::new(2576, 4));
+    ProjectFile::save_project(&project, &startup).unwrap();
+    std::fs::copy(&startup, &dropped)?;
+
     let mut process = Command::new(env!("CARGO_BIN_EXE_oxylayer-tool"))
         .env("XDG_DATA_HOME", directory.path())
         .env("XDG_CACHE_HOME", directory.path())
@@ -45,7 +53,7 @@ fn editor_round_trip() -> io::Result<()> {
         &Request::Start {
             limit: 8192,
             gpu: true,
-            files: vec![],
+            files: vec![startup],
         },
     )?;
     let (api, version): (String, String) = receive(&mut output)?;
@@ -61,7 +69,12 @@ fn editor_round_trip() -> io::Result<()> {
             max_texture_side: Some(8192),
             ..Default::default()
         };
-        send(&mut input, &Request::Paint(Box::new(frame), vec![]))?;
+        let paths = if pass == 2 {
+            vec![dropped.clone()]
+        } else {
+            vec![]
+        };
+        send(&mut input, &Request::Paint(Box::new(frame), paths))?;
         sink.draws = 0;
         read_frame(&mut output, &mut sink)?;
         if pass >= 2 {
@@ -79,5 +92,8 @@ fn editor_round_trip() -> io::Result<()> {
     let prefs = std::fs::read(data.join("preferences.json"))?;
     let settings: serde_json::Value = serde_json::from_slice(&prefs)?;
     assert!(settings["gpu_arrange"].is_string());
+    let recent = settings["recent_projects"].as_str().unwrap();
+    assert!(recent.contains("wide.oxy"));
+    assert!(recent.contains("drop.oxy"));
     Ok(())
 }

@@ -26,6 +26,12 @@ flatpak run io.github.crisprintsstuff.OxyLayer
 
 OxyStudio builds with OxyLayer in **Apps** can install and update it from the official releases. On Windows that uses Setup. On macOS and Linux it uses the DMG and portable tarball, respectively. [OxyStudio](https://github.com/crisprintsstuff/OxyStudio)
 
+### OxyPortal packages (development build)
+
+Upcoming releases also include an optional `.portalapp` for Windows x64, Linux x86-64 and universal macOS. Standalone OxyLayer works without OxyPortal. Both use the same editor and open the same `.oxy` projects. Preferences and recovery copies are separate.
+
+Download the [package for your platform](docs/portalapp.md) and verify it against the release's `SHA256SUMS.txt`. Open it in [OxyPortal](https://github.com/crisprintsstuff/OxyPortal) 0.1.0-beta.1 or later. Check the version and source before choosing **Trust and install**. Workers run with your user permissions. Use local installation until OxyPortal supports discovery from OxyLayer releases.
+
 ## Quick start
 
 1. In the Viewfinder sample, choose **Replace…** to put your own image in the selected placeholder. The frame and ring stay above it. To start from scratch, use **File → New** and choose Square, Portrait, HD, 4K or custom dimensions. Swap width and height to change orientation. Use **File → Open** for an existing image or project.

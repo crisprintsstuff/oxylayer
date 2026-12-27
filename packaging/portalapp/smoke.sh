@@ -62,10 +62,15 @@ for i in {1..45}; do
     kill -0 "$pid"
     import -window "$window" screenshots/review.png
     row=$(convert screenshots/review.png -crop 1x155+565+470 +repage -depth 8 txt:- |
-        awk -F '[:,]' 'toupper($0) ~ /#67EAC8/ && !found {print $2; found=1}')
+        awk -F '[(,)]' '$3 >= 98 && $3 <= 108 && $4 >= 229 && $4 <= 239 && $5 >= 195 && $5 <= 205 && !found {
+            print NR - 2; found=1
+        }')
     if [[ -n "$row" ]]; then break; fi
 done
-test -n "$row"
+if [[ -z "$row" ]]; then
+    echo "OxyPortal did not show the local package approval button" >&2
+    exit 1
+fi
 test ! -e "$metadata"
 xdotool mousemove --window "$window" 565 "$((470 + row + 15))" sleep 0.25 click 1
 wait_for_editor installed

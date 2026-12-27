@@ -1,5 +1,6 @@
 [workspace]
-members = [
+members = ["crates/*", "vendor/portal-wire", "vendor/portalapp"]
+default-members = [
     "crates/oxylayer-pixels",
     "crates/oxylayer-core",
     "crates/oxylayer-filter",
@@ -7,11 +8,7 @@ members = [
     "crates/oxylayer-vector",
     "crates/oxylayer-io",
     "crates/oxylayer-app",
-    "crates/oxylayer-tool",
-    "vendor/portal-wire",
-    "vendor/portalapp",
 ]
-default-members = ["crates/oxylayer-app"]
 resolver = "2"
 
 [workspace.package]

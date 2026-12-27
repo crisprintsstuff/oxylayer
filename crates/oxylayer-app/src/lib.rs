@@ -863,6 +863,7 @@ fn startup_texture_limit(gpu: Option<eframe::wgpu::Limits>, ctx: &egui::Context)
 impl OxyLayerApp {
     pub fn standalone(creation: &eframe::CreationContext<'_>) -> Self {
         let mut app = Self::new(creation.storage);
+        // Keep prompts in front of the editor and block input behind them.
         #[cfg(target_os = "windows")]
         {
             app.message_dialog = rfd::MessageDialog::new().set_parent(creation);
