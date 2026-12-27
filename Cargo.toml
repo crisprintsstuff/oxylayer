@@ -1,5 +1,6 @@
 [workspace]
-members = [
+members = ["crates/*", "vendor/portal-wire", "vendor/portalapp"]
+default-members = [
     "crates/oxylayer-pixels",
     "crates/oxylayer-core",
     "crates/oxylayer-filter",

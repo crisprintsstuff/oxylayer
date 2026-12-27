@@ -1,0 +1,19 @@
+[package]
+name = "oxylayer-tool"
+version.workspace = true
+authors.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+eframe.workspace = true
+portal-wire = { path = "../../vendor/portal-wire" }
+oxylayer-app = { path = "../oxylayer-app" }
+serde_json.workspace = true
+tempfile = "3"
+egui_system_font_provider = "0.37"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+oxylayer-core = { path = "../oxylayer-core" }
+oxylayer-io = { path = "../oxylayer-io" }

@@ -10,6 +10,16 @@ verified with your own files. Avoid proprietary source, decompiled code,
 leaked material, and copyrighted product assets. Code contributions follow
 the project's MIT or Apache-2.0 licensing.
 
+## OxyPortal
+
+The [package format](https://github.com/crisprintsstuff/OxyPortal/blob/d47e7d3400e5932abd1f6261c8b6d18d106878f0/docs/formats/portalapp.md),
+[worker protocol](https://github.com/crisprintsstuff/OxyPortal/blob/d47e7d3400e5932abd1f6261c8b6d18d106878f0/docs/rfcs/0002-tool-packages.md)
+and [portable package RFC](https://github.com/crisprintsstuff/OxyPortal/blob/d47e7d3400e5932abd1f6261c8b6d18d106878f0/docs/rfcs/0003-portalapp.md)
+document the host contract. We reuse the public Rust implementations under
+the MIT option. See the [revision and license](../vendor/README.md).
+The Linux smoke test installs our own worker and renders the editor's original
+sample artwork.
+
 ## Design & Typography
 
 The typefaces come from [epaint_default_fonts 0.37.0](https://docs.rs/epaint_default_fonts/0.37.0/epaint_default_fonts/). OxyLayer uses the unmodified Ubuntu Light and Hack Regular font bytes. Their [Ubuntu Font Licence](licenses/Ubuntu.txt) and [Hack license notices](licenses/Hack.txt) are also available under **Font licenses** in the Text inspector.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Install OxyLayer in OxyPortal from a `.portalapp` on Windows x64, Linux x86-64 or macOS (Intel and Apple Silicon). Each release builds the worker and standalone app from the same editor and includes checksums for both.
+
 - Open projects and images larger than 2048 px when OxyLayer starts with a file, and recover unsaved work on canvases that size. Startup now uses the real limit of the graphics device.
 
 ## 0.4.1
