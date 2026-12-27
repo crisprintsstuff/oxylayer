@@ -4,7 +4,7 @@
 
 ## 0.5.0
 
-- Install OxyLayer in OxyPortal from a `.portalapp` on Windows x64, Linux x86-64 or macOS (Intel and Apple Silicon). Each release builds the worker and standalone app from the same editor and includes checksums for both.
+- Install OxyLayer in OxyPortal from a `.portalapp` on Windows x64, Linux x86-64 or macOS (Intel and Apple Silicon). Stable releases and prereleases build the worker and standalone app from the same editor and include checksums for both. The worker supports OxyPortal 0.0.1-alpha.1 or later.
 - Open projects and images larger than 2048 px when OxyLayer starts with a file, and recover unsaved work on canvases that size. Startup now uses the real limit of the graphics device.
 
 ## 0.4.1

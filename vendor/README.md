@@ -13,6 +13,10 @@ The worker embeds the same notice, available with `--license`.
 - `../crates/oxylayer-tool`, its session test, the shared app entry points and
   the desktop smoke test in this repository adapt the same revision.
 
+The [minimum host tested in CI](https://github.com/crisprintsstuff/OxyPortal/tree/2a6942bd59835fba5486e6b8fd6c25f059a10101)
+uses the same wire and package implementations and supports prerelease discovery.
+The packer crate's own version is independent of the minimum host version.
+
 Refresh both crates from one reviewed revision. Check the exact egui version,
 workspace dependencies and licenses, update the host smoke test pin and
 Cargo.lock together, then rehearse all platforms. Keep format and wire changes

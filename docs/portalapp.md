@@ -30,7 +30,7 @@ custom Cargo target directory.
 The helper checks `OxyLayer <version> portal-v1` and runs the upstream
 `portalapp pack` and `portalapp inspect`. The manifest must report format 1,
 tool ID `oxylayer`, the workspace version, matching target, protocol `v1`
-and minimum host `0.1.0-beta.1`. The manifest digest covers the enclosed
+and minimum host `0.0.1-alpha.1`. The manifest digest covers the enclosed
 worker. The release checksum covers the entire archive.
 
 ## Rehearsal and release checks
@@ -40,7 +40,19 @@ contains all five standalone downloads, the three files above and
 `SHA256SUMS.txt`. Run `sha256sum -c SHA256SUMS.txt` in the extracted directory.
 A missing asset, failed inspection or failed smoke test blocks staging.
 Only the published release event attaches files to the matching OxyLayer
-`v<version>` tag. No separate tool release is needed.
+`v<version>` tag. This includes stable releases and prereleases. Drafts and
+tags containing build metadata (`+`) are skipped. Use the public
+`crisprintsstuff/oxylayer` repository (1447762560). The owner (3594146)
+must author the release. Only the owner or GitHub Actions (41898282)
+can upload packages. The attachment job checks the publisher and compares
+the digests of the uploaded packages with the staged files.
+
+For example, `v0.2.0-alpha.1` produces
+`oxylayer-0.2.0-alpha.1-linux-x86_64.portalapp`. The manifest and Start reply
+carry `0.2.0-alpha.1`. The worker reports `OxyLayer 0.2.0-alpha.1 portal-v1`.
+On PRs and manual runs the Linux job builds that example in a temporary
+source tree, installs it in the pinned minimum host and checks restart.
+Its test archive stays outside the release staging directory.
 
 Linux CI runs the standalone app and opens the built archive in a pinned
 OxyPortal under Xvfb with isolated data. It verifies the installed bytes,
@@ -48,7 +60,7 @@ rendering and restart. Review the **editor-screenshots** artifact. For each
 platform also check the following before announcing a release.
 
 1. Compare the package checksum with the trusted release. Open the local file
-   in OxyPortal 0.1.0-beta.1 or newer. Cancel first and check that the
+   in OxyPortal 0.0.1-alpha.1 or newer. Cancel first and check that the
    installed version is unchanged. Review the file and version, then choose
    **Trust and install** for the verified build. This runs native code with
    your permissions. Local installation works without release discovery.
